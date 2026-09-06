@@ -5,6 +5,25 @@ All notable changes to **@hamak/smart-data-dico** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.26.1] — 2026-09-06
+
+### Changed
+- **Faster large-project loading.** Package snapshots now coalesce concurrent
+  reads and remain cached until invalidation or a configurable short expiry;
+  overlapping frontend consumers also share the same in-flight bulk request.
+- **Bounded flat-table rendering.** Entity and attribute flat views paginate at
+  200 rows while preserving full-result filtering and sorting.
+
+### Fixed
+- **Repeated integrity model scans.** Integrity reporting derives validation,
+  constraints, and all rule scopes from one package walk and one global-rule
+  read.
+- **Organization-diagram request fan-out.** The full-model graph uses the bulk
+  package hierarchy and UUID-indexed edge construction instead of issuing
+  entity and relationship requests for every package.
+- **Competing Home calculations.** Integrity loading waits for the initial
+  package and quality snapshot, allowing it to reuse the package cache.
+
 ## [1.26.0] — 2026-09-03
 
 ### Added
