@@ -593,9 +593,19 @@ async function listPackageYamlFilePaths(packageName: string): Promise<Path[]> {
 // ~160s for 2000 entities. This short-TTL memo collapses those redundant loads
 // to a single read. It is invalidated immediately on any in-process write (via
 // writeSectionsToStorage), and the TTL bounds staleness from external edits
-// (git pull, manual edit, another user) to PACKAGE_CACHE_TTL_MS.
-const PACKAGE_CACHE_TTL_MS = 2000;
-const _packageCache = new Map<string, { model: PackageModel; expires: number }>();
+// (git pull, manual edit, another user) to PACKAGE_CACHE_TTL_MS. Cache in-flight
+// promises too: whole-model consumers start together on Home and otherwise all
+// parse the same package before the first caller has a value to cache (#217).
+const parsedPackageCacheTtl = Number(process.env.PACKAGE_CACHE_TTL_MS);
+const PACKAGE_CACHE_TTL_MS = Number.isFinite(parsedPackageCacheTtl) && parsedPackageCacheTtl >= 0
+  ? parsedPackageCacheTtl
+  : 30_000;
+interface PackageCacheEntry {
+  model?: PackageModel;
+  expires?: number;
+  pending?: Promise<PackageModel>;
+}
+const _packageCache = new Map<string, PackageCacheEntry>();
 
 /** Drop cached package model(s). Pass a name to clear one, or nothing to clear all. */
 export function invalidatePackageCache(packageName?: string): void {
@@ -610,18 +620,38 @@ storageRegistry.onBackendChange(() => invalidatePackageCache());
 
 export async function loadPackage(packageName: string): Promise<PackageModel> {
   const cached = _packageCache.get(packageName);
-  if (cached && cached.expires > Date.now()) return cached.model;
+  if (cached?.model && (cached.expires ?? 0) > Date.now()) return cached.model;
+  if (cached?.pending) return cached.pending;
 
-  const files = await listPackageYamlFilePaths(packageName);
-  const parsed: ParsedSections[] = await Promise.all(
-    files.map(async (p) => ({
-      label: String(p),
-      sections: await parseSectionsFromStorage(p, String(p)),
-    })),
-  );
-  const model = mergePackageSections(packageName, parsed);
-  _packageCache.set(packageName, { model, expires: Date.now() + PACKAGE_CACHE_TTL_MS });
-  return model;
+  const entry: PackageCacheEntry = {};
+  const pending = (async () => {
+    const files = await listPackageYamlFilePaths(packageName);
+    const parsed: ParsedSections[] = await Promise.all(
+      files.map(async (p) => ({
+        label: String(p),
+        sections: await parseSectionsFromStorage(p, String(p)),
+      })),
+    );
+    return mergePackageSections(packageName, parsed);
+  })();
+  entry.pending = pending;
+  _packageCache.set(packageName, entry);
+
+  try {
+    const model = await pending;
+    // An invalidation may have removed/replaced this entry while I/O was in
+    // flight. Do not repopulate stale data in that case.
+    if (_packageCache.get(packageName) === entry) {
+      _packageCache.set(packageName, {
+        model,
+        expires: Date.now() + PACKAGE_CACHE_TTL_MS,
+      });
+    }
+    return model;
+  } catch (error) {
+    if (_packageCache.get(packageName) === entry) _packageCache.delete(packageName);
+    throw error;
+  }
 }
 
 // ────────────────────────────────────────────────────────────────────────

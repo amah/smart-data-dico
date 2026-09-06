@@ -10,22 +10,40 @@
 //
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 
 const OUT          = resolve(process.argv[2] || './stress-dico');
 const ENTITIES     = Number(process.env.ENTITIES      || 2000);
 const RELATIONSHIPS= Number(process.env.RELATIONSHIPS || 800);
 const PACKAGES     = Number(process.env.PACKAGES      || 20);
+const SEED         = process.env.SEED || 'smart-data-dico-stress-v1';
 
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const chance = (p) => Math.random() < p;
+let rngState = Array.from(SEED).reduce(
+  (hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0,
+  2166136261,
+);
+const random = () => {
+  rngState = (rngState + 0x6d2b79f5) >>> 0;
+  let value = rngState;
+  value = Math.imul(value ^ (value >>> 15), value | 1);
+  value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+  return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+};
+const randomUuid = () => {
+  const bytes = Array.from({ length: 16 }, () => Math.floor(random() * 256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+const pick = (arr) => arr[Math.floor(random() * arr.length)];
+const chance = (p) => random() < p;
 
 // Attribute count per entity: exponential(mean 3) shifted by +2, clamped to
 // [2,15] → a right-skewed distribution with mean ≈ 5 (most entities small,
 // a few large), matching the reported "2..15, mean 5" shape.
 function fieldCount() {
-  const n = 2 + Math.floor(-Math.log(1 - Math.random()) * 3.5);
+  const n = 2 + Math.floor(-Math.log(1 - random()) * 3.5);
   return Math.min(15, Math.max(2, n));
 }
 
@@ -38,7 +56,7 @@ const ENUM_VALUES = ['PENDING','ACTIVE','CLOSED','ARCHIVED','DRAFT'];
 function makeAttribute(j) {
   const type = j === 0 ? 'uuid' : pick(TYPE_POOL);     // first attr is the PK
   const attr = {
-    uuid: randomUUID(),
+    uuid: randomUuid(),
     name: j === 0 ? 'id' : `${pick(NAME_FRAGS)}_${j}`,
     description: `Synthetic ${type} attribute #${j}`,
     type,
@@ -55,7 +73,7 @@ function makeEntity(pkgIdx, idx) {
   const name = `P${String(pkgIdx).padStart(2,'0')}_Entity_${String(idx).padStart(4,'0')}`; // globally unique
   const n = fieldCount();
   return {
-    uuid: randomUUID(),
+    uuid: randomUuid(),
     name,
     description: `Synthetic entity ${name}`,
     status: 'approved',
@@ -95,7 +113,7 @@ for (let r = 0; r < RELATIONSHIPS; r++) {
   while (b.uuid === a.uuid) b = pick(allEntities);
   const cardB = chance(0.6) ? 'many' : 'one';
   const rel = {
-    uuid: randomUUID(),
+    uuid: randomUuid(),
     description: `Synthetic relationship ${r}`,
     type: 'structural',
     // Preferred symmetric shape (#99) …
@@ -116,7 +134,8 @@ for (const [pkg, rels] of relsByPkg) {
 
 // ── summary ─────────────────────────────────────────────────────────────────
 console.log(`Generated stress dico at: ${OUT}`);
-console.log(`  packages:      ${relsByPkg.size <= PACKAGES ? PACKAGES : PACKAGES} (${PACKAGES})`);
+console.log(`  seed:          ${SEED}`);
+console.log(`  packages:      ${PACKAGES}`);
 console.log(`  entities:      ${made}`);
 console.log(`  attributes:    ${attrTotal}  (mean ${(attrTotal / made).toFixed(2)} per entity, range 2–15)`);
 console.log(`  relationships: ${RELATIONSHIPS}`);

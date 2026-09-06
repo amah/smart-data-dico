@@ -21,8 +21,7 @@
  */
 import { Entity, PhysicalConstraint } from '../models/EntitySchema.js';
 import { Rule } from '../models/Rule.js';
-import { listAllEntities, readEntityFile } from '../utils/fileOperations.js';
-import { ruleService } from './ruleService.js';
+import { listPackages, loadPackage, readGlobalRules } from '../utils/fileOperations.js';
 import { logger } from '../utils/logger.js';
 
 /** A single validation field on an attribute, flattened for the Integrity grid. */
@@ -106,32 +105,48 @@ class IntegrityService {
   /**
    * Build the unified Integrity payload.
    *
-   * Reads every entity in every microservice exactly once, derives the
-   * validation + constraint lists in-process, and joins with the
-   * existing ruleService for the third list. No filtering — the
-   * frontend handles that in useMemo.
+   * Loads every package exactly once and derives all three scopes from the
+   * resulting snapshots. The previous listAllEntities → readEntityFile walk
+   * re-entered loadPackage for every entity, then ruleService scanned the same
+   * packages several more times (#219).
    */
   async getReport(): Promise<IntegrityReport> {
     const validation: ValidationItem[] = [];
     const constraints: ConstraintItem[] = [];
+    const entityRules: Rule[] = [];
+    const packageRules: Rule[] = [];
+    const caseRules: Rule[] = [];
 
     try {
-      const entityRefs = await listAllEntities();
-      for (const ref of entityRefs) {
-        const entity = await readEntityFile(ref.microservice, ref.name);
-        if (!entity) continue;
-        validation.push(...validationItemsFromEntity(ref.microservice, entity));
-        constraints.push(...constraintItemsFromEntity(ref.microservice, entity));
+      const packageNames = await listPackages();
+      for (const packageName of packageNames) {
+        try {
+          const pkg = await loadPackage(packageName);
+          for (const entity of pkg.entities) {
+            validation.push(...validationItemsFromEntity(packageName, entity));
+            constraints.push(...constraintItemsFromEntity(packageName, entity));
+            entityRules.push(...((entity.rules as Rule[] | undefined) ?? []));
+          }
+          packageRules.push(...pkg.rules);
+          for (const c of pkg.cases) caseRules.push(...((c.rules as Rule[] | undefined) ?? []));
+        } catch (error) {
+          logger.error(`Error loading package ${packageName} for integrity report: ${error}`);
+        }
       }
     } catch (error) {
       logger.error(`Error walking entities for integrity report: ${error}`);
     }
 
-    let rules: Rule[] = [];
+    let globalRules: Rule[] = [];
     try {
-      rules = await ruleService.listRules();
+      globalRules = await readGlobalRules();
     } catch (error) {
-      logger.error(`Error listing rules for integrity report: ${error}`);
+      logger.error(`Error listing global rules for integrity report: ${error}`);
+    }
+
+    const rules = [...entityRules, ...packageRules, ...globalRules, ...caseRules];
+    for (const rule of rules) {
+      if (!rule.enforcement) rule.enforcement = 'advisory';
     }
 
     return { validation, constraints, rules };

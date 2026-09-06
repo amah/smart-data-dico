@@ -468,6 +468,7 @@ const EntityFlatTable = () => {
           resizeKey="entity-flat"
           stickyHeader
           stickyFirstColumn
+          pageSize={200}
           rowActionsWidth={96}
           rowActions={(r) => {
             const hidden = hiddenSet.has(r.entity.uuid);

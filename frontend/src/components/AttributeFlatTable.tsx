@@ -467,6 +467,7 @@ const AttributeFlatTable = () => {
           onSelectionChange={setSelection}
           resizeKey="attribute-flat"
           stickyHeader
+          pageSize={200}
           attached
           emptyMessage={
             <EmptyState

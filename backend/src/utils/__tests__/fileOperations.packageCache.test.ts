@@ -48,6 +48,24 @@ describe('loadPackage cache', () => {
     expect((await loadPackage('pkg')).entities.map(e => e.name).sort()).toEqual(['A', 'B']);
   });
 
+  it('coalesces concurrent cache misses into one physical file read', async () => {
+    seedPkg(backend, { 'A.model.yaml': YAML.stringify({ entities: [ent('a1b2c3d4-e5f6-4a7b-89ab-000000000001', 'A')] }) });
+    const originalRead = backend.read.bind(backend);
+    const read = jest.spyOn(backend, 'read').mockImplementation(async (...args) => {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      return originalRead(...args);
+    });
+
+    const results = await Promise.all([
+      loadPackage('pkg'),
+      loadPackage('pkg'),
+      loadPackage('pkg'),
+    ]);
+
+    expect(results.map(result => result.entities[0]?.name)).toEqual(['A', 'A', 'A']);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('invalidates on an in-process write (writeEntityFile)', async () => {
     seedPkg(backend, { 'A.model.yaml': YAML.stringify({ entities: [ent('a1b2c3d4-e5f6-4a7b-89ab-000000000001', 'A')] }) });
     expect((await loadPackage('pkg')).entities).toHaveLength(1);

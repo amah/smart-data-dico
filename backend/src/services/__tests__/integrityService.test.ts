@@ -6,24 +6,20 @@
  * the row-shaping logic without mocking the file system.
  *
  * The full `integrityService.getReport()` walk is exercised with mocked
- * file-system + rule-service helpers to confirm it joins the three lists
- * correctly without double-counting or losing rows.
+ * package-loading helpers to confirm it joins the three lists correctly
+ * without double-counting, losing rows, or rescanning packages.
  */
 import { Entity, AttributeType, EntityStatus, PhysicalConstraint } from '../../models/EntitySchema.js';
 
 jest.mock('../../utils/logger');
 jest.mock('../../utils/fileOperations', () => ({
-  listAllEntities: jest.fn(),
-  readEntityFile: jest.fn(),
-}));
-jest.mock('../ruleService', () => ({
-  ruleService: { listRules: jest.fn() },
+  listPackages: jest.fn(),
+  loadPackage: jest.fn(),
+  readGlobalRules: jest.fn(),
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const fileOps = require('../../utils/fileOperations');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const ruleSvc = require('../ruleService');
 
 import {
   integrityService,
@@ -41,10 +37,10 @@ const buildEntity = (overrides: Partial<Entity> = {}): Entity => ({
 });
 
 beforeEach(() => {
-  fileOps.listAllEntities.mockReset();
-  fileOps.readEntityFile.mockReset();
-  ruleSvc.ruleService.listRules.mockReset();
-  ruleSvc.ruleService.listRules.mockResolvedValue([]);
+  fileOps.listPackages.mockReset();
+  fileOps.loadPackage.mockReset();
+  fileOps.readGlobalRules.mockReset();
+  fileOps.readGlobalRules.mockResolvedValue([]);
 });
 
 // ────────────────────────────────────────────────────────────────────────
@@ -157,13 +153,10 @@ describe('constraintItemsFromEntity (#85 R5)', () => {
 
 describe('integrityService.getReport (#85 R5)', () => {
   it('joins validation + constraints + rules from all entities into one payload', async () => {
-    fileOps.listAllEntities.mockResolvedValue([
-      { microservice: 'user-service', name: 'User', path: '/x' },
-      { microservice: 'order-service', name: 'Order', path: '/y' },
-    ]);
-    fileOps.readEntityFile.mockImplementation(async (svc: string, name: string) => {
-      if (svc === 'user-service' && name === 'User') {
-        return buildEntity({
+    fileOps.listPackages.mockResolvedValue(['user-service', 'order-service']);
+    fileOps.loadPackage.mockImplementation(async (svc: string) => {
+      if (svc === 'user-service') {
+        return { entities: [buildEntity({
           uuid: 'e-user',
           name: 'User',
           attributes: [
@@ -177,10 +170,10 @@ describe('integrityService.getReport (#85 R5)', () => {
             },
           ],
           constraints: [{ kind: 'unique', name: 'uq_users_email', columns: ['email'] }],
-        });
+        })], rules: [], cases: [] };
       }
-      if (svc === 'order-service' && name === 'Order') {
-        return buildEntity({
+      if (svc === 'order-service') {
+        return { entities: [buildEntity({
           uuid: 'e-order',
           name: 'Order',
           attributes: [
@@ -194,11 +187,11 @@ describe('integrityService.getReport (#85 R5)', () => {
             },
           ],
           constraints: [{ kind: 'check', name: 'chk_total', expression: 'total >= 0' }],
-        });
+        })], rules: [], cases: [] };
       }
-      return null;
+      throw new Error('unknown package');
     });
-    ruleSvc.ruleService.listRules.mockResolvedValue([
+    fileOps.readGlobalRules.mockResolvedValue([
       { uuid: 'r-1', name: 'order-total-positive', description: '', severity: 'error', enforcement: 'save', scope: 'package', targets: [] },
     ]);
 
@@ -216,26 +209,22 @@ describe('integrityService.getReport (#85 R5)', () => {
   });
 
   it('returns an empty report when there are no entities and no rules', async () => {
-    fileOps.listAllEntities.mockResolvedValue([]);
-    ruleSvc.ruleService.listRules.mockResolvedValue([]);
+    fileOps.listPackages.mockResolvedValue([]);
     const report = await integrityService.getReport();
     expect(report).toEqual({ validation: [], constraints: [], rules: [] });
   });
 
-  it('skips entities that fail to read instead of crashing the report', async () => {
-    fileOps.listAllEntities.mockResolvedValue([
-      { microservice: 'user-service', name: 'User', path: '/x' },
-      { microservice: 'broken-service', name: 'Broken', path: '/y' },
-    ]);
-    fileOps.readEntityFile.mockImplementation(async (svc: string) => {
+  it('skips packages that fail to read instead of crashing the report', async () => {
+    fileOps.listPackages.mockResolvedValue(['user-service', 'broken-service']);
+    fileOps.loadPackage.mockImplementation(async (svc: string) => {
       if (svc === 'user-service') {
-        return buildEntity({
+        return { entities: [buildEntity({
           uuid: 'e-user',
           name: 'User',
           constraints: [{ kind: 'unique', name: 'uq', columns: ['x'] }],
-        });
+        })], rules: [], cases: [] };
       }
-      return null; // simulates a missing/corrupt file
+      throw new Error('corrupt package');
     });
 
     const report = await integrityService.getReport();
@@ -243,12 +232,33 @@ describe('integrityService.getReport (#85 R5)', () => {
     expect(report.constraints[0].service).toBe('user-service');
   });
 
-  it('continues when ruleService.listRules throws', async () => {
-    fileOps.listAllEntities.mockResolvedValue([]);
-    ruleSvc.ruleService.listRules.mockRejectedValue(new Error('boom'));
+  it('continues when global rule loading throws', async () => {
+    fileOps.listPackages.mockResolvedValue([]);
+    fileOps.readGlobalRules.mockRejectedValue(new Error('boom'));
     const report = await integrityService.getReport();
     expect(report.rules).toEqual([]);
     // validation/constraints empty too — but this proves the error didn't bubble up
     expect(report.validation).toEqual([]);
+  });
+
+  it('collects entity, package, global, and case rules without rescanning packages', async () => {
+    const rule = (uuid: string, scope: string) => ({
+      uuid, name: uuid, description: '', severity: 'warning', scope, targets: [],
+    });
+    fileOps.listPackages.mockResolvedValue(['pkg']);
+    fileOps.loadPackage.mockResolvedValue({
+      entities: [buildEntity({ rules: [rule('entity-rule', 'entity')] as any })],
+      rules: [rule('package-rule', 'package')],
+      cases: [{ rules: [rule('case-rule', 'case')] }],
+    });
+    fileOps.readGlobalRules.mockResolvedValue([rule('global-rule', 'global')]);
+
+    const report = await integrityService.getReport();
+
+    expect(fileOps.loadPackage).toHaveBeenCalledTimes(1);
+    expect(report.rules.map(r => r.uuid)).toEqual([
+      'entity-rule', 'package-rule', 'global-rule', 'case-rule',
+    ]);
+    expect(report.rules.every(r => r.enforcement === 'advisory')).toBe(true);
   });
 });

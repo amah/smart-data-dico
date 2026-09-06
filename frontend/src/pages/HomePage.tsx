@@ -160,8 +160,11 @@ const HomePage = () => {
     return () => { cancelled = true; };
   }, [run]);
 
-  // Integrity + git-status KPIs — independent fetches; best-effort.
+  // Integrity is a whole-model calculation. Defer it until the package +
+  // quality snapshot has finished so it can reuse the backend package cache
+  // instead of competing with initial Home loading (#218/#219).
   useEffect(() => {
+    if (loading) return;
     let cancelled = false;
     run('data-dictionary.integrity.getReport')
       .then((report) => {
@@ -171,6 +174,12 @@ const HomePage = () => {
       })
       .catch(() => { /* best effort */ });
 
+    return () => { cancelled = true; };
+  }, [run, loading]);
+
+  // Git status is cheap and independent, so it can populate immediately.
+  useEffect(() => {
+    let cancelled = false;
     run('data-dictionary.git.getStatus')
       .then((status: any) => {
         if (cancelled) return;

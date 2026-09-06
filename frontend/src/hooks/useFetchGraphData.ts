@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { servicesApi, relationshipApi } from '../services/api';
-import type { Entity, Relationship, GraphNode, GraphEdge } from '../types';
+import { entityApi, servicesApi, relationshipApi } from '../services/api';
+import type { Entity, Relationship, GraphNode, GraphEdge, Package } from '../types';
 
 interface FetchGraphDataResult {
   nodes: GraphNode[];
@@ -78,35 +78,21 @@ export function useFetchGraphData(service?: string, entity?: string): FetchGraph
             // ok
           }
         } else {
-          // All services
-          const servicesResponse = await servicesApi.getAllServices();
-          const svcNames = (servicesResponse.data || servicesResponse) as string[];
-
-          const results = await Promise.all(
-            svcNames.map(async (svcName: string) => {
-              try {
-                const entResp = await servicesApi.getServiceEntities(svcName);
-                const ents = (entResp.data || []) as Entity[];
-                ents.forEach((e) => { entityServiceMap[e.uuid] = svcName; });
-
-                let rels: Relationship[] = [];
-                try {
-                  rels = await relationshipApi.getPackageRelationships(svcName);
-                } catch {
-                  // ok
-                }
-                return { entities: ents, relationships: rels, service: svcName };
-              } catch {
-                return { entities: [], relationships: [], service: svcName };
-              }
-            }),
-          );
-
-          for (const r of results) {
-            allEntities.push(...r.entities);
-            allRelationships.push(...r.relationships);
-            if (r.entities.length > 0) serviceList.push(r.service);
-          }
+          // Organization scope already has a bulk package-hierarchy endpoint.
+          // The previous implementation fanned out to two requests per package,
+          // making graph loading O(package count) HTTP round-trips (#220).
+          const packages = await entityApi.getAllPackages();
+          const collect = (pkg: Package, parentPath: string[] = []) => {
+            const packagePath = [...parentPath, pkg.name];
+            const serviceName = packagePath.join('/');
+            const entities = pkg.entities ?? [];
+            allEntities.push(...entities);
+            allRelationships.push(...(pkg.relationships ?? []));
+            entities.forEach((e) => { entityServiceMap[e.uuid] = serviceName; });
+            serviceList.push(serviceName);
+            for (const child of pkg.subPackages ?? []) collect(child, packagePath);
+          };
+          for (const pkg of packages) collect(pkg);
         }
 
         if (cancelled) return;
@@ -122,11 +108,12 @@ export function useFetchGraphData(service?: string, entity?: string): FetchGraph
 
         // Build graph edges
         const entityUuids = new Set(allEntities.map((e) => e.uuid));
+        const entityByUuid = new Map(allEntities.map(e => [e.uuid, e]));
         const graphEdges: GraphEdge[] = allRelationships
           .filter((rel) => rel.source && rel.target && entityUuids.has(rel.source.entity) && entityUuids.has(rel.target.entity))
           .map((rel) => {
-            const srcEntity = allEntities.find((e) => e.uuid === rel.source.entity);
-            const tgtEntity = allEntities.find((e) => e.uuid === rel.target.entity);
+            const srcEntity = entityByUuid.get(rel.source.entity);
+            const tgtEntity = entityByUuid.get(rel.target.entity);
             // Symmetric `ends[]` shape (#99) is canonical when present; fall back
             // to the legacy `source.name` / `target.name` so older relationships
             // still surface their role labels.

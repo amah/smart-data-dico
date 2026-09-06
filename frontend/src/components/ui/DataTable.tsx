@@ -181,6 +181,9 @@ export interface DataTableProps<Row> {
    */
   maxHeight?: number | string;
 
+  /** Sort/filter all rows but mount at most this many rows at once. */
+  pageSize?: number;
+
   /** No top border / top radius — for wrapping under a Toolbar. */
   attached?: boolean;
   className?: string;
@@ -209,6 +212,7 @@ function DataTable<Row>({
   stickyHeader,
   stickyFirstColumn,
   maxHeight,
+  pageSize,
   attached,
   className = '',
 }: DataTableProps<Row>) {
@@ -270,6 +274,19 @@ function DataTable<Row>({
     return out;
   }, [rows, columns, filters, sort]);
 
+  const [pageIndex, setPageIndex] = useState(0);
+  useEffect(() => {
+    setPageIndex(0);
+  }, [rows, filters, sort, pageSize]);
+  const boundedPageSize = pageSize && pageSize > 0 ? Math.floor(pageSize) : null;
+  const pageCount = boundedPageSize
+    ? Math.max(1, Math.ceil(processedRows.length / boundedPageSize))
+    : 1;
+  const safePageIndex = Math.min(pageIndex, pageCount - 1);
+  const renderedRows = boundedPageSize
+    ? processedRows.slice(safePageIndex * boundedPageSize, (safePageIndex + 1) * boundedPageSize)
+    : processedRows;
+
   const handleHeaderClick = (col: ColumnDef<Row>) => {
     if (!col.sortable) return;
     if (!sort || sort.key !== col.key) setSort({ key: col.key, dir: 'asc' });
@@ -309,7 +326,7 @@ function DataTable<Row>({
   ].join(' ');
 
   // Selection state derivations
-  const visibleKeys = processedRows.map(getRowKey);
+  const visibleKeys = renderedRows.map(getRowKey);
   const selectedVisibleCount = selectable
     ? visibleKeys.reduce<number>((n, k) => n + (selection!.has(k) ? 1 : 0), 0)
     : 0;
@@ -508,7 +525,7 @@ function DataTable<Row>({
             {emptyMessage}
           </div>
         ) : (
-          processedRows.map(row => {
+          renderedRows.map(row => {
             const rowKey = getRowKey(row);
             const inMultiSelect = selectable && selection!.has(rowKey);
             // Highlight the row when it's either the focused single-select
@@ -577,6 +594,47 @@ function DataTable<Row>({
           })
         )}
       </div>
+
+      {boundedPageSize && processedRows.length > boundedPageSize && (
+        <div
+          aria-label="Table pagination"
+          style={{
+            position: stickyHeader ? 'sticky' : undefined,
+            bottom: stickyHeader ? 0 : undefined,
+            zIndex: stickyHeader ? 20 : undefined,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 8,
+            padding: '6px 10px',
+            background: 'var(--bg-raised)',
+            borderTop: '1px solid var(--border)',
+          }}
+        >
+          <span style={{ color: 'var(--text-subtle)', fontSize: 'var(--fs-sm)' }}>
+            {safePageIndex * boundedPageSize + 1}–{Math.min((safePageIndex + 1) * boundedPageSize, processedRows.length)} of {processedRows.length}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPageIndex(index => Math.max(0, index - 1))}
+            disabled={safePageIndex === 0}
+          >
+            Previous
+          </Button>
+          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-sm)' }}>
+            Page {safePageIndex + 1} of {pageCount}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPageIndex(index => Math.min(pageCount - 1, index + 1))}
+            disabled={safePageIndex >= pageCount - 1}
+          >
+            Next
+          </Button>
+        </div>
+      )}
 
       {showFilterRow && anyFilter && (
         <div

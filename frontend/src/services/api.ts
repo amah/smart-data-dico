@@ -3,14 +3,6 @@ import axios from 'axios';
 import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, Event } from '../types';
 import { Package } from '../types';
 
-/**
- * Fetch all package hierarchies dynamically.
- */
-export const getAllPackageHierarchies = async (): Promise<Package[]> => {
-  const response = await api.get('/packages/all');
-  return response.data.data;
-};
-
 // Create an axios instance with default config
 const api = axios.create({
   baseURL: '/api',
@@ -18,6 +10,21 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// The shell, route content, and diagrams mount together and frequently need the
+// same model snapshot. Coalesce only overlapping requests; completed reads are
+// not retained, so mutations and project switches cannot observe stale data.
+let allPackagesInFlight: Promise<Package[]> | null = null;
+const fetchAllPackages = (): Promise<Package[]> => {
+  if (allPackagesInFlight) return allPackagesInFlight;
+  allPackagesInFlight = api.get('/packages/all')
+    .then(response => response.data.data as Package[])
+    .finally(() => { allPackagesInFlight = null; });
+  return allPackagesInFlight;
+};
+
+/** Fetch all package hierarchies dynamically. */
+export const getAllPackageHierarchies = fetchAllPackages;
 
 export interface SearchIndexHealth {
   ready: boolean;
@@ -317,10 +324,7 @@ export interface SearchSuggestHit {
 
 export const entityApi = {
   // Get all packages and their entities
-  getAllPackages: async (): Promise<Package[]> => {
-    const response = await api.get('/packages/all');
-    return response.data.data; // Unwrap the data from the API response
-  },
+  getAllPackages: fetchAllPackages,
 
   /**
    * Top-bar typeahead suggestions from the server FTS5 index (#search-index).
