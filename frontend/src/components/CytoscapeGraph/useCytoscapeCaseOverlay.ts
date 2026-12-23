@@ -52,8 +52,10 @@ export function useCytoscapeCaseOverlay(
     });
 
     // Fade everything but the members and the edges between them.
-    const members = cy.nodes().filter((n) => entityUuids.has(n.id()));
-    setFade(cy, 'case', members.union(members.edgesWith(members)));
+    setFade(cy, 'case', () => {
+      const members = cy.nodes().filter((n) => entityUuids.has(n.id()));
+      return members.union(members.edgesWith(members));
+    });
 
     return () => {
       if (cy.destroyed()) return;

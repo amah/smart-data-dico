@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { relationshipApi } from '../../services/api';
-import type { Relationship, Cardinality } from '../../types';
+import type { Relationship, Cardinality, GraphEdge } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
-import { setFade } from './fadeLayers';
+import { repaintFade, setFade } from './fadeLayers';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
 interface ConnectSource { id: string; label: string; service: string }
@@ -37,7 +37,7 @@ interface EdgeCreationState {
 export function useCytoscapeEdgeCreation(
   /** The live instance (state, not a ref) so handlers bind once it exists. */
   cy: Core | null,
-  onEdgeCreated?: () => void,
+  onEdgeCreated?: (edge: GraphEdge) => void,
 ): EdgeCreationState {
   const [connecting, setConnecting] = useState(false);
   const [sourceNode, setSourceNode] = useState<EdgeCreationState['sourceNode']>(null);
@@ -148,7 +148,7 @@ export function useCytoscapeEdgeCreation(
     }
     sourceEl.addClass('connect-source');
     cy.nodes('[type = "entity"]').not(sourceEl).addClass('connect-target-hint');
-    setFade(cy, 'connect', cy.elements());
+    setFade(cy, 'connect', () => cy.elements());
     return () => {
       if (cy.destroyed()) return;
       cy.nodes().removeClass('connect-source connect-target-hint');
@@ -214,23 +214,28 @@ export function useCytoscapeEdgeCreation(
     // Saved. A drawing problem from here on must not read as a failed save, or
     // a retry would create a second relationship.
     setPendingEdge((current) => (current === pendingEdge ? null : current));
+    const edge: GraphEdge = {
+      id: relationship.uuid,
+      source: pendingEdge.sourceId,
+      target: pendingEdge.targetId,
+      label: data.description,
+      sourceCardinality: data.sourceCardinality,
+      targetCardinality: data.targetCardinality,
+      sourceName: data.sourceName || undefined,
+      targetName: data.targetName || undefined,
+    };
     try {
       // Add the edge immediately, through the same mapping as fetched edges so
       // it gets its role labels and arrowheads.
-      latest.current.cy?.add(mapGraphDataToCytoscape([], [{
-        id: relationship.uuid,
-        source: pendingEdge.sourceId,
-        target: pendingEdge.targetId,
-        label: data.description,
-        sourceCardinality: data.sourceCardinality,
-        targetCardinality: data.targetCardinality,
-        sourceName: data.sourceName || undefined,
-        targetName: data.targetName || undefined,
-      }]));
+      const { cy } = latest.current;
+      if (cy) {
+        cy.add(mapGraphDataToCytoscape([], [edge]));
+        repaintFade(cy); // it can bring a new neighbour into a search
+      }
     } catch (err) {
       console.error('Relationship saved, but it could not be drawn:', err);
     }
-    onEdgeCreated?.();
+    onEdgeCreated?.(edge);
   }, [pendingEdge, onEdgeCreated]);
 
   const cancelEdge = useCallback(() => {

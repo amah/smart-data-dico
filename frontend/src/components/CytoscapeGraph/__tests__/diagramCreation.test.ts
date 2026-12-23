@@ -163,4 +163,30 @@ describe('creating from the diagram', () => {
     expect(result.current.pendingEdge).not.toBeNull();
     expect(cy.edges()).toHaveLength(0);
   });
+
+  it('places a new entity in the centre of a zoomed and panned view', async () => {
+    vi.spyOn(servicesApi, 'createEntity').mockResolvedValue({} as never);
+    vi.spyOn(cy, 'width').mockReturnValue(1000);
+    vi.spyOn(cy, 'height').mockReturnValue(600);
+    cy.viewport({ zoom: 2, pan: { x: -300, y: 100 } });
+    const onEntityCreated = vi.fn();
+    const { result } = renderHook(() => useCytoscapeEntityCreation(cy, { ...options, onEntityCreated }));
+    act(() => result.current.startCreate('orders'));
+    await act(() => result.current.confirmCreate({ packageName: 'orders', name: 'Refund', description: '' }));
+
+    const created = cy.nodes().filter((n) => n.data('label') === 'Refund')[0];
+    expect(created.renderedPosition()).toEqual({ x: 500, y: 300 });
+    expect(onEntityCreated).toHaveBeenCalledWith(expect.objectContaining({ id: created.id(), service: 'orders' }));
+  });
+
+  it('hands over the saved relationship so a rebuild can draw it', async () => {
+    vi.spyOn(relationshipApi, 'createRelationship').mockResolvedValue({} as never);
+    const onEdgeCreated = vi.fn();
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy, onEdgeCreated));
+    act(() => result.current.startConnect(order));
+    act(() => { cy.getElementById('i').emit('tap'); });
+    await act(() => result.current.confirmEdge(form));
+
+    expect(onEdgeCreated).toHaveBeenCalledWith(expect.objectContaining({ id: cy.edges()[0].id(), source: 'o', target: 'i' }));
+  });
 });

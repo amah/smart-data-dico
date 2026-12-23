@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
-import type { Entity } from '../../types';
+import type { Entity, GraphNode } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
@@ -40,7 +40,7 @@ export function useCytoscapeEntityCreation(
   options: {
     packageOptions: string[];
     defaultPackage: string;
-    onEntityCreated?: () => void;
+    onEntityCreated?: (node: GraphNode) => void;
   },
 ): EntityCreationState {
   const [pending, setPending] = useState<PendingCreate | null>(null);
@@ -132,8 +132,8 @@ export function useCytoscapeEntityCreation(
         const { cy } = latest.current;
         if (cy) {
           const pos = pending.position ?? {
-            x: cy.width() / 2 + (cy.pan().x ? -cy.pan().x : 0),
-            y: cy.height() / 2 + (cy.pan().y ? -cy.pan().y : 0),
+            x: (cy.width() / 2 - cy.pan().x) / cy.zoom(),
+            y: (cy.height() / 2 - cy.pan().y) / cy.zoom(),
           };
           cy.add({
             group: 'nodes',
@@ -159,7 +159,9 @@ export function useCytoscapeEntityCreation(
       } catch (err) {
         console.error('Entity saved, but it could not be drawn:', err);
       }
-      optionsRef.current.onEntityCreated?.();
+      optionsRef.current.onEntityCreated?.({
+        id: entity.uuid, label: entity.name, type: 'entity', service: data.packageName, data: entity,
+      });
     },
     [pending],
   );

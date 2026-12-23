@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIgnoreOpeningClick } from './useIgnoreOpeningClick';
 import type { Stereotype } from '../../types';
 import { stereotypeApi } from '../../services/api';
 
@@ -22,6 +23,7 @@ export default function CreateEntityModal({
   error,
   saving = false,
 }: CreateEntityModalProps) {
+  const ignoreOpeningClick = useIgnoreOpeningClick();
   const [packageName, setPackageName] = useState(defaultPackage || packageOptions[0] || '');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -49,7 +51,7 @@ export default function CreateEntityModal({
   const onlyOnePackage = packageOptions.length <= 1;
 
   return (
-    <dialog className="modal modal-open" style={{ zIndex: 9999 }}>
+    <dialog className="modal modal-open" style={{ zIndex: 9999 }} onClickCapture={ignoreOpeningClick}>
       <div className="modal-box max-w-md">
         <h3 className="font-bold text-lg">Create Entity</h3>
         <p className="text-sm text-base-content/70 mt-1">
