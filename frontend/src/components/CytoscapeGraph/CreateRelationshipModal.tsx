@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useIgnoreOpeningClick } from './useIgnoreOpeningClick';
 import { defaultEndName } from './defaultEndName';
 import { Cardinality } from '../../types';
 
@@ -27,6 +28,7 @@ export default function CreateRelationshipModal({
   error,
   saving = false,
 }: CreateRelationshipModalProps) {
+  const ignoreOpeningClick = useIgnoreOpeningClick();
   const [description, setDescription] = useState(`${sourceLabel} to ${targetLabel}`);
   const [sourceCard, setSourceCard] = useState<Cardinality>(Cardinality.ONE);
   const [targetCard, setTargetCard] = useState<Cardinality>(Cardinality.MANY);
@@ -48,7 +50,7 @@ export default function CreateRelationshipModal({
   };
 
   return (
-    <dialog className="modal modal-open" style={{ zIndex: 9999 }}>
+    <dialog className="modal modal-open" style={{ zIndex: 9999 }} onClickCapture={ignoreOpeningClick}>
       <div className="modal-box max-w-md">
         <h3 className="font-bold text-lg">Create Relationship</h3>
         <p className="text-sm text-base-content/70 mt-1">

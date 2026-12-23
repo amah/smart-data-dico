@@ -77,7 +77,7 @@ export function useCytoscapeInteractions(
         // Clear selection so the :selected highlight doesn't fight focus styling.
         cy.elements().unselect();
 
-        setFade(cy, 'focus', hood);
+        setFade(cy, 'focus', () => cy.getElementById(nodeId).closedNeighborhood());
 
         node.addClass('focus-root');
         // Keep the focused node's name visible (compact) — its full detail is in
@@ -225,6 +225,12 @@ export function useCytoscapeInteractions(
     };
   }, [cy, enterFocus, exitFocus]);
 
+  // A rebuilt graph starts without focus styling, so end focus mode with the old one.
+  useEffect(() => () => {
+    focusedIdRef.current = null;
+    setFocusedId(null);
+  }, [cy]);
+
   // Esc leaves focus mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -247,13 +253,13 @@ export function useCytoscapeInteractions(
       const q = query.toLowerCase();
       cy.batch(() => {
         cy.elements().removeClass('highlighted');
-        const matches = cy.nodes().filter(
+        const findMatches = () => cy.nodes().filter(
           (n) =>
             n.data('label')?.toLowerCase().includes(q) ||
             n.data('description')?.toLowerCase().includes(q),
         );
-        matches.addClass('highlighted');
-        setFade(cy, 'search', matches.closedNeighborhood());
+        findMatches().addClass('highlighted');
+        setFade(cy, 'search', () => findMatches().closedNeighborhood());
       });
     },
     [cy],

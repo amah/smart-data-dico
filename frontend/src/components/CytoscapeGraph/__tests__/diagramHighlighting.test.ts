@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import cytoscape, { type Core } from 'cytoscape';
 import { createStylesheet } from '../cytoscapeStylesheet';
+import { repaintFade } from '../fadeLayers';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 import { useCytoscapeCaseOverlay } from '../useCytoscapeCaseOverlay';
 
@@ -99,5 +100,31 @@ describe('highlighting inside package boxes', () => {
 
     rerender({ id: undefined });
     await waitFor(() => expect(cy.elements('.dimmed, .case-root, .case-frontier')).toHaveLength(0));
+  });
+
+  it('includes entities and relationships added while a search is active', () => {
+    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    act(() => result.current.applySearchFilter('Quote'));
+    cy.add([
+      { data: { id: 'QuoteLine', label: 'QuoteLine', type: 'entity' } },
+      { data: { id: 'e2', source: 'Quote', target: 'User' } },
+    ]);
+    repaintFade(cy);
+    expect(painted(cy, 'User')).toBe(1);
+
+    act(() => result.current.enterFocus('Order'));
+    act(() => result.current.exitFocus());
+    expect(painted(cy, 'QuoteLine')).toBe(1);
+    expect(painted(cy, 'User')).toBe(1);
+    expect(painted(cy, 'Item')).toBeCloseTo(0.15);
+  });
+
+  it('ends focus mode when the graph is rebuilt', () => {
+    const { result, rerender } = renderHook(({ core }) => useCytoscapeInteractions(core), { initialProps: { core: cy } });
+    act(() => result.current.enterFocus('Order'));
+    const rebuilt = cytoscape({ headless: true, elements: [{ data: { id: 'Order', type: 'entity' } }] });
+    rerender({ core: rebuilt });
+    expect(result.current.focusedId).toBeNull();
+    rebuilt.destroy();
   });
 });

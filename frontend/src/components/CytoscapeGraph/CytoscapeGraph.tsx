@@ -4,6 +4,7 @@ import type { ElementDefinition } from 'cytoscape';
 import type { Attribute } from '../../types';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
+import { useCreatedElements } from './useCreatedElements';
 import { configApi, servicesApi } from '../../services/api';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
 import { buildViewElements } from './viewElementBuilders';
@@ -60,6 +61,7 @@ export default function CytoscapeGraph({
 
   // Fetch data
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
+  const { withCreated, addNode, addEdge } = useCreatedElements(nodes, edges);
 
   // Embeddable entities (orm.embeddable) by name → attributes, so the physical
   // info panel can flatten an @Embedded field into the owner table's columns.
@@ -77,6 +79,7 @@ export default function CytoscapeGraph({
 
   // Build Cytoscape elements
   const elements = useMemo<ElementDefinition[]>(() => {
+    const { nodes, edges } = withCreated();
     if (nodes.length === 0) return [];
 
     let parentMapping: Record<string, string> | undefined;
@@ -104,7 +107,7 @@ export default function CytoscapeGraph({
       compiledStyleRules,
     });
     return [...compoundNodes, ...entityElements];
-  }, [nodes, edges, viewMode, ormOverlay, elementStyles, compiledStyleRules]);
+  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules]);
 
   // Styles (theme-aware)
   const { stylesheet, serviceColorMap } = useCytoscapeStyles(
@@ -239,7 +242,7 @@ export default function CytoscapeGraph({
   useCytoscapeCaseOverlay(cy, caseId);
 
   // Edge creation (right-click or the info panel → connect)
-  const edgeCreation = useCytoscapeEdgeCreation(cy);
+  const edgeCreation = useCytoscapeEdgeCreation(cy, addEdge);
   const { startConnect } = edgeCreation;
   // Every entity must be a visible, clickable target, so leave focus mode and
   // close the panel that covers part of the canvas.
@@ -266,6 +269,7 @@ export default function CytoscapeGraph({
   const entityCreation = useCytoscapeEntityCreation(cy, {
     packageOptions,
     defaultPackage: service || packageOptions[0] || '',
+    onEntityCreated: addNode,
   });
 
   // Run layout after elements load (once)
