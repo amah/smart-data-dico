@@ -20,13 +20,13 @@ Smart Data Dictionary is a TypeScript application for creating, versioning, and 
 
 ## Coding Style & Architecture
 
-Use TypeScript, two-space indentation, semicolons, PascalCase for components/classes, and camelCase for functions/variables. Frontend imports may use `@/` for `frontend/src`.
+Use TypeScript, two-space indentation, semicolons, PascalCase for components/classes, and camelCase for functions/variables. Use relative frontend imports: `@/` type-checks but is not aliased in `vite.config.ts`, so it fails at runtime.
 
 Follow existing layers: routes -> controllers -> services -> storage/models. Prefer established microkernel plugins and dependency-injection tokens over cross-plugin imports. Backend ESLint rejects unused variables unless prefixed `_` and restricts direct `fs` imports; never bypass the storage contract.
 
 ## Data, Security, and Configuration
 
-YAML loading is content-driven: any package `.yaml` may contain `entities`, `relationships`, `rules`, or `perspectives`; filenames are conventions. Preserve UUIDs and keep `attribute.validation`, `entity.constraints[]`, and first-class business `Rule` objects distinct.
+YAML loading is content-driven: any package `.yaml` may contain `entities`, `relationships`, `rules`, `cases`, `actions`, `stateMachines`, or `events` (`perspectives` is a deprecated alias of `cases`); filenames are conventions. Preserve UUIDs and keep `attribute.validation`, `entity.constraints[]`, and first-class business `Rule` objects distinct.
 
 SQL execution must remain read-only. Never persist or log database passwords outside the secret-store mechanism. Development authentication supports `Bearer mock-token-for-testing`; do not commit real credentials.
 
