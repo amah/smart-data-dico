@@ -4,6 +4,7 @@ import type { InfoPanelData } from './CytoscapeGraph.types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE } from './useFormatPainter';
 import { buildNodeInfo } from './nodeInfo';
+import { useCompactScreen } from '../../hooks/useCompactScreen';
 
 interface CytoscapeInfoPanelProps {
   data: InfoPanelData;
@@ -27,19 +28,24 @@ interface CytoscapeInfoPanelProps {
   packages?: string[];
   /** Move this entity to another package. */
   onMoveEntity?: (targetPackage: string) => void;
+  /** Start a relationship from this entity (next click picks the target). */
+  onConnect?: () => void;
 }
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 760;
 const DEFAULT_WIDTH = 320;
+/** Share of the canvas height the phone sheet covers. */
+export const SHEET_FRACTION = 0.5;
 
 export default function CytoscapeInfoPanel({
-  data, onClose, onNavigate, embeddables, styles, onApplyStyle, onCopyFormat, onPasteFormat, clipboard, onToggleHidden, packages, onMoveEntity,
+  data, onClose, onNavigate, embeddables, styles, onApplyStyle, onCopyFormat, onPasteFormat, clipboard, onToggleHidden, packages, onMoveEntity, onConnect,
 }: CytoscapeInfoPanelProps) {
   const hasAppearance = !!(styles && styles.length > 0 && onApplyStyle);
   const moveTargets = (packages ?? []).filter((p) => p !== data.service);
   const canMove = !!onMoveEntity && moveTargets.length > 0;
   const showActionsMenu = data.type === 'node' && (hasAppearance || !!onToggleHidden || canMove);
+  const compact = useCompactScreen();
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const draggingRef = useRef(false);
 
@@ -72,17 +78,21 @@ export default function CytoscapeInfoPanel({
 
   return (
     <div
-      className="absolute right-0 top-0 h-full bg-base-100 border-l border-base-300 shadow-lg z-40 flex"
-      style={{ width }}
+      // A side panel, or on phones a sheet over the lower half so the diagram
+      // stays in view above it (SHEET_FRACTION).
+      className={compact
+        ? 'absolute inset-x-0 bottom-0 bg-base-100 border-t border-base-300 rounded-t-2xl shadow-lg z-40 flex [&_.btn]:min-h-11 [&_.btn-circle]:w-11 [&_.select]:h-11'
+        : 'absolute right-0 top-0 h-full bg-base-100 border-l border-base-300 shadow-lg z-40 flex'}
+      style={compact ? { height: `${SHEET_FRACTION * 100}%` } : { width }}
     >
       {/* Drag handle — resize the panel horizontally. */}
-      <div
+      {!compact && <div
         role="separator"
         aria-orientation="vertical"
         title="Drag to resize"
         onMouseDown={startResize}
         className="w-1.5 h-full shrink-0 cursor-col-resize hover:bg-primary/40 active:bg-primary/60 transition-colors"
-      />
+      />}
       <div className="flex-1 overflow-y-auto min-w-0">
         <div className="p-4">
         {/* Header — name, a compact "view details" icon, an Appearance menu, and
@@ -205,7 +215,7 @@ export default function CytoscapeInfoPanel({
                 </div>
               </div>
             )}
-            <button onClick={onClose} className="btn btn-ghost btn-sm btn-circle">
+            <button onClick={onClose} className="btn btn-ghost btn-sm btn-circle" aria-label="Close details">
               &times;
             </button>
           </div>
@@ -214,6 +224,15 @@ export default function CytoscapeInfoPanel({
         {/* Entity description, right below the header. */}
         {data.type === 'node' && data.description && (
           <p className="text-xs opacity-70 whitespace-pre-wrap mb-3">{data.description}</p>
+        )}
+
+        {data.type === 'node' && onConnect && (
+          <button className="btn btn-sm btn-outline w-full mb-3 gap-2" onClick={onConnect}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="5" cy="12" r="3" /><circle cx="19" cy="12" r="3" /><path d="M8 12h8" />
+            </svg>
+            Connect to another entity
+          </button>
         )}
 
         {/* Divider before the attribute/column detail. */}

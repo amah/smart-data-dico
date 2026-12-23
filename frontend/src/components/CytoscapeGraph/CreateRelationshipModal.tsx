@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { defaultEndName } from './defaultEndName';
 import { Cardinality } from '../../types';
 
 interface CreateRelationshipModalProps {
@@ -12,15 +13,8 @@ interface CreateRelationshipModalProps {
     targetName: string;
   }) => void;
   onCancel: () => void;
-}
-
-/**
- * Derive a default navigation property name from an entity name +
- * cardinality. E.g. "OrderItem" + many → "orderItems", "Order" + one → "order".
- */
-function defaultEndName(entityName: string, cardinality: Cardinality): string {
-  const camel = entityName.charAt(0).toLowerCase() + entityName.slice(1);
-  return cardinality === Cardinality.MANY ? camel + 's' : camel;
+  /** Why the last attempt failed; the form stays open so nothing is lost. */
+  error?: string | null;
 }
 
 export default function CreateRelationshipModal({
@@ -28,6 +22,7 @@ export default function CreateRelationshipModal({
   targetLabel,
   onConfirm,
   onCancel,
+  error,
 }: CreateRelationshipModalProps) {
   const [description, setDescription] = useState(`${sourceLabel} to ${targetLabel}`);
   const [sourceCard, setSourceCard] = useState<Cardinality>(Cardinality.ONE);
@@ -154,6 +149,12 @@ export default function CreateRelationshipModal({
           <div className="text-center text-sm text-base-content/60 font-mono">
             {sourceLabel}.{targetName || '?'} ({sourceCard}) → ({targetCard}) {targetLabel}.{sourceName || '?'}
           </div>
+
+          {error && (
+            <div role="alert" className="rounded-lg border border-error bg-error/10 px-3 py-2 text-sm text-base-content">
+              <span>Relationship was not created. {error.replace(/\.$/, '')}.</span>
+            </div>
+          )}
 
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>

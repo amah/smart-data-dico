@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
 import type { Entity } from '../../types';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 
 export interface PendingCreate {
   /** Package options offered in the modal. */
@@ -14,6 +15,8 @@ export interface PendingCreate {
 
 interface EntityCreationState {
   pending: PendingCreate | null;
+  /** Why the last attempt failed, shown in the modal. */
+  error: string | null;
   /**
    * Opens the modal. If `position` is omitted, the node is placed at the
    * current viewport center.
@@ -29,7 +32,8 @@ interface EntityCreationState {
 }
 
 export function useCytoscapeEntityCreation(
-  cyRef: React.RefObject<Core | null>,
+  /** The live instance (state, not a ref) so handlers bind once it exists. */
+  cy: Core | null,
   options: {
     packageOptions: string[];
     defaultPackage: string;
@@ -37,6 +41,7 @@ export function useCytoscapeEntityCreation(
   },
 ): EntityCreationState {
   const [pending, setPending] = useState<PendingCreate | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const optionsRef = useRef(options);
 
   useEffect(() => {
@@ -45,7 +50,6 @@ export function useCytoscapeEntityCreation(
 
   // Background right-click → open create modal at the click position
   useEffect(() => {
-    const cy = cyRef.current;
     if (!cy) return;
 
     const onBgCxttap = (evt: any) => {
@@ -53,6 +57,7 @@ export function useCytoscapeEntityCreation(
       if (evt.target !== cy) return;
       const pos = evt.position;
       const opts = optionsRef.current;
+      setError(null);
       setPending({
         packageOptions: opts.packageOptions,
         defaultPackage: opts.defaultPackage,
@@ -64,11 +69,12 @@ export function useCytoscapeEntityCreation(
     return () => {
       cy.off('cxttap', onBgCxttap);
     };
-  }, [cyRef]);
+  }, [cy]);
 
   const startCreate = useCallback(
     (defaultPackage: string, position?: { x: number; y: number }) => {
       const opts = optionsRef.current;
+      setError(null);
       setPending({
         packageOptions: opts.packageOptions,
         defaultPackage: defaultPackage || opts.defaultPackage,
@@ -80,11 +86,13 @@ export function useCytoscapeEntityCreation(
 
   const cancelCreate = useCallback(() => {
     setPending(null);
+    setError(null);
   }, []);
 
   const confirmCreate = useCallback(
     async (data: { packageName: string; name: string; description: string; stereotype?: string }) => {
       if (!pending) return;
+      setError(null);
       const entity: Entity = {
         uuid: crypto.randomUUID(),
         name: data.name,
@@ -96,7 +104,6 @@ export function useCytoscapeEntityCreation(
       try {
         await servicesApi.createEntity(data.packageName, entity);
 
-        const cy = cyRef.current;
         if (cy) {
           const pos = pending.position ?? {
             x: cy.width() / 2 + (cy.pan().x ? -cy.pan().x : 0),
@@ -128,10 +135,11 @@ export function useCytoscapeEntityCreation(
         optionsRef.current.onEntityCreated?.();
       } catch (err) {
         console.error('Failed to create entity:', err);
+        setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
       }
     },
-    [pending, cyRef],
+    [pending, cy],
   );
 
-  return { pending, startCreate, confirmCreate, cancelCreate };
+  return { pending, error, startCreate, confirmCreate, cancelCreate };
 }

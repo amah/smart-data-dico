@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import cytoscape, { type Core } from 'cytoscape';
+import { createStylesheet } from '../cytoscapeStylesheet';
+import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
+import { useCytoscapeCaseOverlay } from '../useCytoscapeCaseOverlay';
+
+const resolve = vi.fn();
+const caseService = { resolve };
+vi.mock('../../../kernel/useService', () => ({ useService: () => caseService }));
+
+/** Opacity as painted: Cytoscape multiplies in every compound ancestor. */
+const painted = (cy: Core, id: string) => (cy.getElementById(id) as any).effectiveOpacity() as number;
+
+describe('highlighting inside package boxes', () => {
+  let cy: Core;
+
+  beforeEach(() => {
+    const entity = (id: string, parent: string) => ({
+      data: { id, label: id, displayLabel: id, type: 'entity', parent, service: parent, attributes: [], pkCount: 0, attrCount: 0 },
+    });
+    cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      style: createStylesheet({ orders: '#336699', users: '#996633' }, []),
+      elements: [
+        { data: { id: 'orders', label: 'orders', service: 'orders' } },
+        { data: { id: 'users', label: 'users', service: 'users' } },
+        entity('Order', 'orders'), entity('Item', 'orders'), entity('Quote', 'orders'), entity('User', 'users'),
+        { data: { id: 'e1', source: 'Order', target: 'Item', sourceEndLabel: '', targetEndLabel: '', sourceArrow: 'none', targetArrow: 'none' } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    cy.destroy();
+    resolve.mockReset();
+  });
+
+  it('shows search matches and their neighbours at full strength and fades the rest', () => {
+    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    act(() => result.current.applySearchFilter('Item'));
+
+    expect(painted(cy, 'Item')).toBe(1);
+    expect(painted(cy, 'Order')).toBe(1);
+    expect(painted(cy, 'Quote')).toBeCloseTo(0.15);
+    // Not 0.15 * 0.15: a faded package must not fade its children twice.
+    expect(painted(cy, 'User')).toBeCloseTo(0.15);
+
+    act(() => result.current.applySearchFilter(''));
+    expect(cy.elements('.dimmed')).toHaveLength(0);
+  });
+
+  it('shows the focused entity and its neighbours at full strength', () => {
+    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    act(() => result.current.enterFocus('Order'));
+
+    expect(painted(cy, 'Order')).toBe(1);
+    expect(painted(cy, 'Item')).toBe(1);
+    expect(painted(cy, 'User')).toBeCloseTo(0.12);
+  });
+
+  it('shows case members at full strength, and clears the overlay with the case', async () => {
+    resolve.mockResolvedValue({
+      resolvedNodes: [
+        { entityUuid: 'Order', isRoot: true, isFrontier: false },
+        { entityUuid: 'Item', isRoot: false, isFrontier: true },
+      ],
+    });
+    const { rerender } = renderHook(({ id }: { id?: string }) => useCytoscapeCaseOverlay(cy, id), {
+      initialProps: { id: 'case-1' } as { id?: string },
+    });
+
+    await waitFor(() => expect(cy.getElementById('Order').hasClass('case-root')).toBe(true));
+    expect(painted(cy, 'Order')).toBe(1);
+    expect(painted(cy, 'Item')).toBe(1);
+    expect(painted(cy, 'Quote')).toBeCloseTo(0.15);
+
+    rerender({ id: undefined });
+    await waitFor(() => expect(cy.elements('.dimmed, .case-root, .case-frontier')).toHaveLength(0));
+  });
+});

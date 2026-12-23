@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import type { Core } from 'cytoscape';
+import { fitPadding } from './diagramViewport';
 import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 
 export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
@@ -21,7 +22,7 @@ export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
           nodeSep: 60,
           rankSep: 80,
           edgeSep: 30,
-          padding: 40,
+          padding: fitPadding(),
           animate: true,
           animationDuration: 300,
           ...overrides,
@@ -38,7 +39,7 @@ export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
           animate: true,
           animationDuration: 300,
           nodeDimensionsIncludeLabels: true,
-          padding: 40,
+          padding: fitPadding(),
           elk: {
             algorithm: 'layered',
             'elk.direction': elkDirection,
@@ -57,7 +58,7 @@ export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
           nodeDimensionsIncludeLabels: true,
           idealEdgeLength: 150,
           nodeRepulsion: 8000,
-          padding: 40,
+          padding: fitPadding(),
           ...overrides,
         };
       }

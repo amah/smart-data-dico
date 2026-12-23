@@ -513,6 +513,19 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
     });
   }
 
+  // A faded package recedes through its own paint, never through `opacity`:
+  // Cytoscape multiplies a parent's opacity into its children, which would fade
+  // them twice. Placed after the per-package colours so it wins over them.
+  sheets.push({
+    selector: ':parent.dimmed, :parent.focus-dim',
+    style: {
+      opacity: 1,
+      'background-opacity': 0.02,
+      'border-opacity': 0.2,
+      'text-opacity': 0.4,
+    } as any,
+  });
+
   // Element Styles (#element-style): one selector per named style, after the base
   // + pk selectors so `styleName` overrides the default node styling.
   sheets.push(...buildElementStyleSelectors(elementStyles));
