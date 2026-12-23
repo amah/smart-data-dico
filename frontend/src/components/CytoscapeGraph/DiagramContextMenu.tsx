@@ -17,6 +17,14 @@ const MENU_HEIGHT = 96;
 export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpen, onClose }: DiagramContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Give focus back on close, unless the user has already moved it elsewhere.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body) previous?.focus?.();
+    };
+  }, []);
+
   useEffect(() => {
     menuRef.current?.querySelector('button')?.focus();
   }, [x, y]);
@@ -32,6 +40,8 @@ export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpe
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
+      // Esc closes only the menu, not focus mode or the format painter as well.
+      e.stopPropagation();
       onClose();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -48,6 +58,7 @@ export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpe
       role="menu"
       aria-label={`Actions for ${entityLabel}`}
       onKeyDown={onKeyDown}
+      onContextMenu={(e) => e.preventDefault()}
       className="fixed z-50 bg-base-100 border border-base-300 rounded-lg shadow-lg py-1"
       style={{
         width: MENU_WIDTH,

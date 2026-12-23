@@ -4,7 +4,7 @@ import { useService } from '../../kernel/useService';
 import { CASE_SERVICE_TOKEN } from '../../kernel/tokens';
 import type { CaseService } from '../../plugins/data-dictionary/services/CaseService';
 import type { ResolvedCase } from '../../types';
-import { revealPackages } from './revealPackages';
+import { setFade } from './fadeLayers';
 
 export function useCytoscapeCaseOverlay(
   cy: Core | null,
@@ -33,18 +33,12 @@ export function useCytoscapeCaseOverlay(
 
     cy.batch(() => {
       // Reset all
-      cy.elements().removeClass('case-root case-member case-frontier dimmed');
-
-      // Dim everything first
-      cy.nodes().addClass('dimmed');
-      cy.edges().addClass('dimmed');
+      cy.elements().removeClass('case-root case-member case-frontier');
 
       // Highlight case members
       cy.nodes().forEach((node) => {
         const nodeId = node.id();
         if (!entityUuids.has(nodeId)) return;
-
-        node.removeClass('dimmed');
 
         if (rootUuids.has(nodeId)) {
           node.addClass('case-root');
@@ -55,18 +49,16 @@ export function useCytoscapeCaseOverlay(
         }
       });
 
-      // Un-dim edges between case members
-      cy.edges().forEach((edge) => {
-        if (entityUuids.has(edge.source().id()) && entityUuids.has(edge.target().id())) {
-          edge.removeClass('dimmed');
-        }
-      });
-
-      revealPackages(cy.nodes().filter((n) => entityUuids.has(n.id())), 'dimmed');
     });
 
+    // Fade everything but the members and the edges between them.
+    const members = cy.nodes().filter((n) => entityUuids.has(n.id()));
+    setFade(cy, 'case', members.union(members.edgesWith(members)));
+
     return () => {
-      if (!cy.destroyed()) cy.elements().removeClass('case-root case-member case-frontier dimmed');
+      if (cy.destroyed()) return;
+      cy.elements().removeClass('case-root case-member case-frontier');
+      setFade(cy, 'case', null);
     };
   }, [resolved, cy]);
 

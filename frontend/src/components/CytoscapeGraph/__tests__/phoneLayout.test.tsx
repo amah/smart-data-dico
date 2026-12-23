@@ -45,6 +45,24 @@ describe('diagram on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Dagre' })).not.toBeInTheDocument();
   });
 
+  it('closes the options on Esc, without reaching other Esc handlers, and on an outside press', async () => {
+    renderToolbar();
+    const options = screen.getByRole('button', { name: 'Options' });
+    const otherEsc = vi.fn();
+    document.addEventListener('keydown', otherEsc);
+
+    await userEvent.click(options);
+    await userEvent.keyboard('{Escape}');
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    expect(options).toHaveFocus();
+    expect(otherEsc).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', otherEsc);
+
+    await userEvent.click(options);
+    await userEvent.click(document.body);
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('starts with the legend closed', async () => {
     render(<CytoscapeLegend serviceColorMap={{ orders: '#336699' }} />);
     expect(screen.queryByText('Packages')).not.toBeInTheDocument();
@@ -78,12 +96,31 @@ describe('diagram on a phone', () => {
     vi.useRealTimers();
   });
 
+  it('does not open the details when the background is tapped straight after', () => {
+    vi.useFakeTimers();
+    const cy = cytoscape({ headless: true, elements: [{ data: { id: 'o', label: 'Order', type: 'entity' } }] });
+    const { result, unmount } = renderHook(() => useCytoscapeInteractions(cy));
+
+    act(() => { cy.getElementById('o').emit('tap'); cy.emit('tap'); });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(result.current.infoPanel).toBeNull();
+
+    unmount();
+    cy.destroy();
+    vi.useRealTimers();
+  });
+
   it('centres the selected entity in the space above the sheet', () => {
     const cy = cytoscape({ headless: true, styleEnabled: true, layout: { name: 'preset' }, elements: [{ data: { id: 'o' }, position: { x: 500, y: 900 } }] });
     const animate = vi.spyOn(cy, 'animate').mockReturnValue(cy);
     vi.spyOn(cy, 'width').mockReturnValue(360);
 
-    showAboveSheet(cy, cy.getElementById('o'), 300);
+    vi.spyOn(cy, 'height').mockReturnValue(600);
+    const resize = vi.spyOn(cy, 'resize');
+
+    showAboveSheet(cy, cy.getElementById('o'), 0.5);
+
+    expect(resize).toHaveBeenCalled(); // the size is stale right after a rotation
 
     const { zoom, pan } = animate.mock.calls[0][0] as unknown as { zoom: number; pan: { x: number; y: number } };
     expect(pan.x + zoom * 500).toBeCloseTo(180);

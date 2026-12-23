@@ -15,6 +15,8 @@ interface CreateRelationshipModalProps {
   onCancel: () => void;
   /** Why the last attempt failed; the form stays open so nothing is lost. */
   error?: string | null;
+  /** A save is in flight; blocks a second one. */
+  saving?: boolean;
 }
 
 export default function CreateRelationshipModal({
@@ -23,6 +25,7 @@ export default function CreateRelationshipModal({
   onConfirm,
   onCancel,
   error,
+  saving = false,
 }: CreateRelationshipModalProps) {
   const [description, setDescription] = useState(`${sourceLabel} to ${targetLabel}`);
   const [sourceCard, setSourceCard] = useState<Cardinality>(Cardinality.ONE);
@@ -158,7 +161,7 @@ export default function CreateRelationshipModal({
 
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Create</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating...' : 'Create'}</button>
           </div>
         </form>
       </div>

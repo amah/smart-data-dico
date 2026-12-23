@@ -3,6 +3,7 @@ import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
 import type { Entity } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { suppressNextContextMenu } from './suppressContextMenu';
 
 export interface PendingCreate {
   /** Package options offered in the modal. */
@@ -17,6 +18,8 @@ interface EntityCreationState {
   pending: PendingCreate | null;
   /** Why the last attempt failed, shown in the modal. */
   error: string | null;
+  /** A save is in flight. */
+  saving: boolean;
   /**
    * Opens the modal. If `position` is omitted, the node is placed at the
    * current viewport center.
@@ -42,6 +45,11 @@ export function useCytoscapeEntityCreation(
 ): EntityCreationState {
   const [pending, setPending] = useState<PendingCreate | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  // What is on screen now, for use after a save has been awaited.
+  const latest = useRef({ cy, pending });
+  latest.current = { cy, pending };
   const optionsRef = useRef(options);
 
   useEffect(() => {
@@ -55,6 +63,7 @@ export function useCytoscapeEntityCreation(
     const onBgCxttap = (evt: any) => {
       // Only when the user right-clicked on empty canvas, not on a node or edge
       if (evt.target !== cy) return;
+      suppressNextContextMenu();
       const pos = evt.position;
       const opts = optionsRef.current;
       setError(null);
@@ -91,8 +100,10 @@ export function useCytoscapeEntityCreation(
 
   const confirmCreate = useCallback(
     async (data: { packageName: string; name: string; description: string; stereotype?: string }) => {
-      if (!pending) return;
+      if (!pending || savingRef.current) return;
       setError(null);
+      savingRef.current = true;
+      setSaving(true);
       const entity: Entity = {
         uuid: crypto.randomUUID(),
         name: data.name,
@@ -103,7 +114,22 @@ export function useCytoscapeEntityCreation(
 
       try {
         await servicesApi.createEntity(data.packageName, entity);
+      } catch (err) {
+        console.error('Failed to create entity:', err);
+        // The form may have been cancelled, or reopened, in the meantime.
+        if (latest.current.pending === pending) {
+          setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
+        }
+        return;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
 
+      // Saved: a drawing problem from here on must not read as a failed save.
+      setPending((current) => (current === pending ? null : current));
+      try {
+        const { cy } = latest.current;
         if (cy) {
           const pos = pending.position ?? {
             x: cy.width() / 2 + (cy.pan().x ? -cy.pan().x : 0),
@@ -130,16 +156,13 @@ export function useCytoscapeEntityCreation(
           node.addClass('highlighted');
           setTimeout(() => node.removeClass('highlighted'), 1800);
         }
-
-        setPending(null);
-        optionsRef.current.onEntityCreated?.();
       } catch (err) {
-        console.error('Failed to create entity:', err);
-        setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
+        console.error('Entity saved, but it could not be drawn:', err);
       }
+      optionsRef.current.onEntityCreated?.();
     },
-    [pending, cy],
+    [pending],
   );
 
-  return { pending, error, startCreate, confirmCreate, cancelCreate };
+  return { pending, error, saving, startCreate, confirmCreate, cancelCreate };
 }
