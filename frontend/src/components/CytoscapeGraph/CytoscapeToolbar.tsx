@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCompactScreen } from '../../hooks/useCompactScreen';
 import type { Core } from 'cytoscape';
 import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import type { DiagramLayout } from '../../types';
@@ -51,6 +52,8 @@ export default function CytoscapeToolbar({
   painter,
   styles = [],
 }: CytoscapeToolbarProps) {
+  const compact = useCompactScreen();
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [layoutNameInput, setLayoutNameInput] = useState('');
@@ -107,27 +110,81 @@ export default function CytoscapeToolbar({
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="flex flex-wrap items-center gap-2 p-2 bg-base-200 rounded-t-lg border-b border-base-300">
+  // Format painter — copy a style from an entity (info panel) or paint with the
+  // clipboard style: click the brush (once = one target, double-click = keep on),
+  // then click entities. Esc / Done stops.
+  const painterControls = painter && (() => {
+    const clip = painter.clipboard;
+    const clipLabel = clip === null ? ''
+      : clip === CLEAR_STYLE ? 'Default'
+      : (styles.find((s) => s.name === clip)?.label || clip);
+    const empty = clip === null;
+    return (
+      <div className="flex items-center gap-1">
+        <button
+          className={`btn btn-xs ${painter.armed ? 'btn-primary' : 'btn-ghost'}`}
+          onClick={painter.toggle}
+          onDoubleClick={painter.armSticky}
+          disabled={empty}
+          title={empty
+            ? 'Copy a style first — select an entity, then “Copy format” in its panel'
+            : painter.armed
+              ? `Painting «${clipLabel}»${painter.sticky ? ' (keep on — Esc to stop)' : ' — click an entity'}. Double-click to keep on.`
+              : `Paint «${clipLabel}» — click the brush then click entities (double-click = keep on)`}
+        >
+          🖌 {painter.armed ? (painter.sticky ? 'Painting…' : 'Paint') : 'Format'}
+          {clipLabel && `: ${clipLabel}`}
+        </button>
+        {painter.armed && (
+          <button className="btn btn-xs btn-ghost" onClick={painter.disarm} title="Stop painting (Esc)">
+            Done
+          </button>
+        )}
+      </div>
+    );
+  })();
+
+  const searchInput = (
+    <input
+      type="text"
+      // 16px text on phones: iOS zooms the page into smaller inputs.
+      className={compact
+        ? 'input input-bordered h-11 flex-1 min-w-0 text-base'
+        : 'input input-xs input-bordered w-40'}
+      placeholder="Search nodes..."
+      aria-label="Search nodes"
+      value={searchQuery}
+      onChange={(e) => handleSearch(e.target.value)}
+    />
+  );
+
+  // Commands that act on the canvas close the phone options so the result shows.
+  const andClose = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
+    setOptionsOpen(false);
+    action(...args);
+  };
+
+  const controls = (
+    <>
       {/* Layout */}
       <div className="join">
         <button
           className={`join-item btn btn-xs ${layoutName === 'dagre' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={() => onLayoutChange('dagre')}
+          onClick={andClose(() => onLayoutChange('dagre'))}
           title="Hierarchical layout (Dagre)"
         >
           Dagre
         </button>
         <button
           className={`join-item btn btn-xs ${layoutName === 'elk' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={() => onLayoutChange('elk')}
+          onClick={andClose(() => onLayoutChange('elk'))}
           title="Structured layout with orthogonal edges (ELK)"
         >
           ELK
         </button>
         <button
           className={`join-item btn btn-xs ${layoutName === 'fcose' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={() => onLayoutChange('fcose')}
+          onClick={andClose(() => onLayoutChange('fcose'))}
           title="Force-directed layout"
         >
           Force
@@ -149,7 +206,7 @@ export default function CytoscapeToolbar({
         </div>
       )}
 
-      <button className="btn btn-xs btn-ghost" onClick={onRunLayout} title="Re-run layout">
+      <button className="btn btn-xs btn-ghost" onClick={andClose(onRunLayout)} title="Re-run layout">
         Re-layout
       </button>
 
@@ -166,68 +223,30 @@ export default function CytoscapeToolbar({
       {onAddEntity && (
         <button
           className="btn btn-xs btn-primary"
-          onClick={onAddEntity}
+          onClick={andClose(onAddEntity)}
           title="Add entity (or right-click empty canvas)"
         >
           + Entity
         </button>
       )}
 
-      {/* Format painter — copy a style from an entity (info panel) or paint with the
-          clipboard style: click the brush (once = one target, double-click = keep on),
-          then click entities. Esc / Done stops. */}
-      {painter && (() => {
-        const clip = painter.clipboard;
-        const clipLabel = clip === null ? ''
-          : clip === CLEAR_STYLE ? 'Default'
-          : (styles.find((s) => s.name === clip)?.label || clip);
-        const empty = clip === null;
-        return (
-          <div className="flex items-center gap-1">
-            <button
-              className={`btn btn-xs ${painter.armed ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={painter.toggle}
-              onDoubleClick={painter.armSticky}
-              disabled={empty}
-              title={empty
-                ? 'Copy a style first — select an entity, then “Copy format” in its panel'
-                : painter.armed
-                  ? `Painting «${clipLabel}»${painter.sticky ? ' (keep on — Esc to stop)' : ' — click an entity'}. Double-click to keep on.`
-                  : `Paint «${clipLabel}» — click the brush then click entities (double-click = keep on)`}
-            >
-              🖌 {painter.armed ? (painter.sticky ? 'Painting…' : 'Paint') : 'Format'}
-              {clipLabel && `: ${clipLabel}`}
-            </button>
-            {painter.armed && (
-              <button className="btn btn-xs btn-ghost" onClick={painter.disarm} title="Stop painting (Esc)">
-                Done
-              </button>
-            )}
-          </div>
-        );
-      })()}
+      {!(compact && painter?.armed) && painterControls}
 
-      <div className="divider divider-horizontal mx-0 h-6" />
+      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
 
       {/* Zoom */}
       <div className="join">
         <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomIn} title="Zoom in">+</button>
         <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomOut} title="Zoom out">-</button>
-        <button className="join-item btn btn-xs btn-ghost" onClick={handleFit} title="Recenter and fit the model">Recenter</button>
+        {/* Phones have the Recenter button on the canvas. */}
+        {!compact && <button className="join-item btn btn-xs btn-ghost" onClick={handleFit} title="Recenter and fit the model">Recenter</button>}
       </div>
 
-      <div className="divider divider-horizontal mx-0 h-6" />
+      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
 
       {/* Search */}
-      <input
-        type="text"
-        className="input input-xs input-bordered w-40"
-        placeholder="Search nodes..."
-        value={searchQuery}
-        onChange={(e) => handleSearch(e.target.value)}
-      />
-
-      <div className="divider divider-horizontal mx-0 h-6" />
+      {!compact && searchInput}
+      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
 
       {/* Save / Load */}
       <div className="dropdown dropdown-end">
@@ -242,7 +261,7 @@ export default function CytoscapeToolbar({
             <div key={l.id} className="flex items-center gap-1">
               <button
                 className="btn btn-xs btn-ghost flex-1 justify-start"
-                onClick={() => onLoadLayout(l.id)}
+                onClick={andClose(() => onLoadLayout(l.id))}
               >
                 {l.name}
               </button>
@@ -301,6 +320,37 @@ export default function CytoscapeToolbar({
           </li>
         </ul>
       </div>
+    </>
+  );
+
+  if (compact) {
+    return (
+      <div className="relative bg-base-200 rounded-t-lg border-b border-base-300">
+        <div className="flex items-center gap-2 p-2 [&_.btn]:h-11">
+          {searchInput}
+          {painter?.armed && painterControls}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost border-base-300"
+            aria-expanded={optionsOpen}
+            onClick={() => setOptionsOpen((v) => !v)}
+          >
+            Options
+          </button>
+        </div>
+        {optionsOpen && (
+          // Overlays the canvas: pushing it down would resize and re-fit the diagram.
+          <div className="absolute inset-x-0 top-full z-50 flex flex-wrap items-center gap-2 p-2 bg-base-200 border-b border-base-300 shadow-lg [&_.btn]:h-11 [&_.btn]:min-w-11 [&_.input]:h-11 [&_.input]:text-base">
+            {controls}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 p-2 bg-base-200 rounded-t-lg border-b border-base-300">
+      {controls}
     </div>
   );
 }

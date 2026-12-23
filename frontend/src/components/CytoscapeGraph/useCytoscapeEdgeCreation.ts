@@ -2,18 +2,24 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { relationshipApi } from '../../services/api';
 import type { Relationship, Cardinality } from '../../types';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
+
+interface ConnectSource { id: string; label: string; service: string }
 
 interface EdgeCreationState {
   /** Currently in "connect mode" — waiting for target click */
   connecting: boolean;
   /** Source node info for the pending connection */
-  sourceNode: { id: string; label: string; service: string } | null;
+  sourceNode: ConnectSource | null;
   /** Context menu state */
   contextMenu: { x: number; y: number; nodeId: string; nodeLabel: string; nodeService: string } | null;
   /** When both source and target are selected, show the modal */
   pendingEdge: { sourceId: string; sourceLabel: string; targetId: string; targetLabel: string; service: string } | null;
-  /** Start connect mode from context menu */
-  startConnect: () => void;
+  /** Why the last attempt failed, shown in the modal. */
+  error: string | null;
+  /** Start connect mode from this entity; the next entity clicked is the target. */
+  startConnect: (source: ConnectSource) => void;
   /** Cancel connect mode */
   cancelConnect: () => void;
   /** Close context menu */
@@ -25,13 +31,15 @@ interface EdgeCreationState {
 }
 
 export function useCytoscapeEdgeCreation(
-  cyRef: React.RefObject<Core | null>,
+  /** The live instance (state, not a ref) so handlers bind once it exists. */
+  cy: Core | null,
   onEdgeCreated?: () => void,
 ): EdgeCreationState {
   const [connecting, setConnecting] = useState(false);
   const [sourceNode, setSourceNode] = useState<EdgeCreationState['sourceNode']>(null);
   const [contextMenu, setContextMenu] = useState<EdgeCreationState['contextMenu']>(null);
   const [pendingEdge, setPendingEdge] = useState<EdgeCreationState['pendingEdge']>(null);
+  const [error, setError] = useState<string | null>(null);
   const connectingRef = useRef(false);
   const sourceNodeRef = useRef<EdgeCreationState['sourceNode']>(null);
 
@@ -42,7 +50,6 @@ export function useCytoscapeEdgeCreation(
   }, [connecting, sourceNode]);
 
   useEffect(() => {
-    const cy = cyRef.current;
     if (!cy) return;
 
     // Right-click context menu
@@ -54,9 +61,11 @@ export function useCytoscapeEdgeCreation(
       const container = cy.container();
       const rect = container?.getBoundingClientRect();
 
+      const pointer = evt.originalEvent as MouseEvent | undefined;
+
       setContextMenu({
-        x: (rect?.left || 0) + renderedPos.x,
-        y: (rect?.top || 0) + renderedPos.y,
+        x: pointer?.clientX ?? (rect?.left || 0) + renderedPos.x,
+        y: pointer?.clientY ?? (rect?.top || 0) + renderedPos.y,
         nodeId: node.id(),
         nodeLabel: node.data('label'),
         nodeService: node.data('service'),
@@ -73,6 +82,7 @@ export function useCytoscapeEdgeCreation(
 
       evt.stopPropagation();
 
+      setError(null);
       setPendingEdge({
         sourceId: sourceNodeRef.current.id,
         sourceLabel: sourceNodeRef.current.label,
@@ -106,33 +116,37 @@ export function useCytoscapeEdgeCreation(
       cy.off('tap', 'node[type = "entity"]', onNodeTapForConnect);
       cy.off('tap', onBgTapForConnect);
     };
-  }, [cyRef]);
+  }, [cy]);
 
-  const startConnect = useCallback(() => {
-    if (!contextMenu) return;
-    const cy = cyRef.current;
-
-    setSourceNode({
-      id: contextMenu.nodeId,
-      label: contextMenu.nodeLabel,
-      service: contextMenu.nodeService,
-    });
+  const startConnect = useCallback((source: ConnectSource) => {
+    setSourceNode(source);
     setConnecting(true);
     setContextMenu(null);
 
     // Visual: highlight source, dim others
     if (cy) {
       cy.nodes().removeClass('connect-source connect-target-hint');
-      cy.getElementById(contextMenu.nodeId).addClass('connect-source');
-      cy.nodes('[type = "entity"]').not(`#${contextMenu.nodeId}`).addClass('connect-target-hint');
+      const sourceEl = cy.getElementById(source.id);
+      sourceEl.addClass('connect-source');
+      cy.nodes('[type = "entity"]').not(sourceEl).addClass('connect-target-hint');
     }
-  }, [contextMenu, cyRef]);
+  }, [cy]);
 
   const cancelConnect = useCallback(() => {
     setConnecting(false);
     setSourceNode(null);
-    cyRef.current?.nodes().removeClass('connect-source connect-target-hint');
-  }, [cyRef]);
+    cy?.nodes().removeClass('connect-source connect-target-hint');
+  }, [cy]);
+
+  // Esc leaves connect mode.
+  useEffect(() => {
+    if (!connecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelConnect();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [connecting, cancelConnect]);
 
   const closeContextMenu = useCallback(() => {
     setContextMenu(null);
@@ -146,6 +160,7 @@ export function useCytoscapeEdgeCreation(
     targetName: string;
   }) => {
     if (!pendingEdge) return;
+    setError(null);
 
     const relationship: Relationship = {
       uuid: crypto.randomUUID(),
@@ -165,31 +180,30 @@ export function useCytoscapeEdgeCreation(
     try {
       await relationshipApi.createRelationship(pendingEdge.service, relationship);
 
-      // Add edge to graph immediately
-      const cy = cyRef.current;
-      if (cy) {
-        cy.add({
-          group: 'edges',
-          data: {
-            id: relationship.uuid,
-            source: pendingEdge.sourceId,
-            target: pendingEdge.targetId,
-            label: data.description,
-            sourceCardinality: data.sourceCardinality,
-            targetCardinality: data.targetCardinality,
-          },
-        });
-      }
+      // Add the edge immediately, through the same mapping as fetched edges so
+      // it gets its role labels and arrowheads.
+      cy?.add(mapGraphDataToCytoscape([], [{
+        id: relationship.uuid,
+        source: pendingEdge.sourceId,
+        target: pendingEdge.targetId,
+        label: data.description,
+        sourceCardinality: data.sourceCardinality,
+        targetCardinality: data.targetCardinality,
+        sourceName: data.sourceName || undefined,
+        targetName: data.targetName || undefined,
+      }]));
 
       setPendingEdge(null);
       onEdgeCreated?.();
     } catch (err) {
       console.error('Failed to create relationship:', err);
+      setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
     }
-  }, [pendingEdge, cyRef, onEdgeCreated]);
+  }, [pendingEdge, cy, onEdgeCreated]);
 
   const cancelEdge = useCallback(() => {
     setPendingEdge(null);
+    setError(null);
   }, []);
 
   return {
@@ -197,6 +211,7 @@ export function useCytoscapeEdgeCreation(
     sourceNode,
     contextMenu,
     pendingEdge,
+    error,
     startConnect,
     cancelConnect,
     closeContextMenu,

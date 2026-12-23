@@ -15,14 +15,17 @@ import { useFormatPainter, CLEAR_STYLE } from './useFormatPainter';
 import { useCytoscapePersistence } from './useCytoscapePersistence';
 import { useCytoscapeCaseOverlay } from './useCytoscapeCaseOverlay';
 import CytoscapeToolbar from './CytoscapeToolbar';
+import { useCompactScreen } from '../../hooks/useCompactScreen';
+import { recenterDiagram, showAboveSheet } from './diagramViewport';
 import CytoscapeTooltip from './CytoscapeTooltip';
-import CytoscapeInfoPanel from './CytoscapeInfoPanel';
+import CytoscapeInfoPanel, { SHEET_FRACTION } from './CytoscapeInfoPanel';
 import CytoscapeLegend from './CytoscapeLegend';
 import { useCytoscapeEdgeCreation } from './useCytoscapeEdgeCreation';
 import CreateRelationshipModal from './CreateRelationshipModal';
 import { useCytoscapeEntityCreation } from './useCytoscapeEntityCreation';
 import CreateEntityModal from './CreateEntityModal';
 import DiagramViewportControl from './DiagramViewportControl';
+import DiagramContextMenu from './DiagramContextMenu';
 
 export default function CytoscapeGraph({
   service: serviceProp,
@@ -148,6 +151,22 @@ export default function CytoscapeGraph({
       painter.interceptTap,
     );
 
+  const compact = useCompactScreen();
+  // Phones need to zoom out further for the whole model to fit.
+  useEffect(() => {
+    cy?.minZoom(compact ? 0.15 : 0.3);
+  }, [cy, compact]);
+
+  // On phones the details open as a bottom sheet: keep what they describe in
+  // the visible part of the canvas above it.
+  const detailId = infoPanel?.id;
+  useEffect(() => {
+    if (!compact || !cy || !detailId) return;
+    const node = cy.getElementById(detailId);
+    const focused = focusedId === detailId;
+    showAboveSheet(cy, focused ? node.closedNeighborhood() : node, cy.height() * (1 - SHEET_FRACTION), focused);
+  }, [compact, cy, detailId, focusedId]);
+
   // Apply a style to the currently-detailed entity (info-panel list + Paste),
   // reflecting the change back into the panel.
   const applyStyleFromPanel = useCallback(
@@ -210,10 +229,26 @@ export default function CytoscapeGraph({
   );
 
   // Case overlay (renamed from perspective in #121)
-  useCytoscapeCaseOverlay(cyRef, caseId);
+  useCytoscapeCaseOverlay(cy, caseId);
 
-  // Edge creation (right-click → connect)
-  const edgeCreation = useCytoscapeEdgeCreation(cyRef);
+  // Edge creation (right-click or the info panel → connect)
+  const edgeCreation = useCytoscapeEdgeCreation(cy);
+  const { startConnect } = edgeCreation;
+  // Every entity must be a visible, clickable target, so leave focus mode and
+  // close the panel that covers part of the canvas.
+  const connectFrom = useCallback(
+    (id: string, label: string, svc: string) => {
+      exitFocus();
+      setInfoPanel(null);
+      if (compact && cy) {
+        // Opening the details zoomed in; bring the other entities back into view.
+        cy.stop();
+        recenterDiagram(cy);
+      }
+      startConnect({ id, label, service: svc });
+    },
+    [cy, compact, exitFocus, setInfoPanel, startConnect],
+  );
 
   // Entity creation (background right-click or toolbar "+")
   const packageOptions = useMemo(() => {
@@ -221,7 +256,7 @@ export default function CytoscapeGraph({
     if (service) set.add(service);
     return Array.from(set).sort();
   }, [services, service]);
-  const entityCreation = useCytoscapeEntityCreation(cyRef, {
+  const entityCreation = useCytoscapeEntityCreation(cy, {
     packageOptions,
     defaultPackage: service || packageOptions[0] || '',
   });
@@ -343,15 +378,18 @@ export default function CytoscapeGraph({
           </div>
         )}
 
-        {/* Tooltip overlay */}
-        {tooltip && <CytoscapeTooltip data={tooltip} />}
+        {/* Tooltip overlay — yields to the menu, the form, and a panel that
+            already describes the hovered entity. */}
+        {tooltip && !edgeCreation.contextMenu && !edgeCreation.pendingEdge && !entityCreation.pending
+          && !(infoPanel?.type === 'node' && infoPanel.label === tooltip.label && infoPanel.service === tooltip.service)
+          && <CytoscapeTooltip data={tooltip} />}
 
         {/* Focus mode banner — exit affordance while an entity is focused. */}
         {focusedId && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-base-100 border border-base-300 shadow-lg px-3 py-1.5 rounded-full flex items-center gap-3 text-sm">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100%-1rem)] bg-base-100 border border-base-300 shadow-lg px-3 py-1.5 rounded-full flex items-center gap-3 text-sm">
             <span className="opacity-70">Focused — direct neighbours only</span>
-            <button className="btn btn-xs btn-ghost" onClick={exitFocus}>
-              Exit focus (Esc)
+            <button className="btn btn-xs max-sm:h-11 btn-ghost shrink-0" onClick={exitFocus}>
+              Exit focus{!compact && ' (Esc)'}
             </button>
           </div>
         )}
@@ -371,47 +409,35 @@ export default function CytoscapeGraph({
             onToggleHidden={toggleHiddenFromPanel}
             packages={allPackages}
             onMoveEntity={moveEntityFromPanel}
+            onConnect={infoPanel.id && infoPanel.service
+              ? () => connectFrom(infoPanel.id!, infoPanel.label, infoPanel.service!)
+              : undefined}
           />
         )}
 
         {/* Context menu */}
         {edgeCreation.contextMenu && (
-          <div
-            className="fixed z-50 bg-base-100 border border-base-300 rounded-lg shadow-lg py-1 min-w-[160px]"
-            style={{ left: edgeCreation.contextMenu.x, top: edgeCreation.contextMenu.y }}
-          >
-            <button
-              className="w-full text-left px-4 py-2 hover:bg-base-200 text-sm"
-              onClick={edgeCreation.startConnect}
-            >
-              Connect to...
-            </button>
-            <button
-              className="w-full text-left px-4 py-2 hover:bg-base-200 text-sm"
-              onClick={() => {
-                handleNodeClick(
-                  edgeCreation.contextMenu!.nodeService,
-                  edgeCreation.contextMenu!.nodeLabel,
-                );
-                edgeCreation.closeContextMenu();
-              }}
-            >
-              Open entity
-            </button>
-            <button
-              className="w-full text-left px-4 py-2 hover:bg-base-200 text-sm text-base-content/50"
-              onClick={edgeCreation.closeContextMenu}
-            >
-              Cancel
-            </button>
-          </div>
+          <DiagramContextMenu
+            x={edgeCreation.contextMenu.x}
+            y={edgeCreation.contextMenu.y}
+            entityLabel={edgeCreation.contextMenu.nodeLabel}
+            onConnect={() => {
+              const { nodeId, nodeLabel, nodeService } = edgeCreation.contextMenu!;
+              connectFrom(nodeId, nodeLabel, nodeService);
+            }}
+            onOpen={() => {
+              handleNodeClick(edgeCreation.contextMenu!.nodeService, edgeCreation.contextMenu!.nodeLabel);
+              edgeCreation.closeContextMenu();
+            }}
+            onClose={edgeCreation.closeContextMenu}
+          />
         )}
 
         {/* Connect mode banner */}
         {edgeCreation.connecting && edgeCreation.sourceNode && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-content px-4 py-2 rounded-lg shadow-lg flex items-center gap-3 text-sm">
-            <span>Click a target entity to connect from <strong>{edgeCreation.sourceNode.label}</strong></span>
-            <button className="btn btn-xs btn-ghost" onClick={edgeCreation.cancelConnect}>Cancel</button>
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100%-1rem)] bg-primary text-primary-content px-4 py-2 rounded-lg shadow-lg flex items-center gap-3 text-sm">
+            <span>{compact ? 'Tap' : 'Click'} a target entity to connect from <strong>{edgeCreation.sourceNode.label}</strong></span>
+            <button className="btn btn-xs max-sm:h-11 btn-ghost shrink-0" onClick={edgeCreation.cancelConnect}>Cancel{!compact && ' (Esc)'}</button>
           </div>
         )}
       </div>
@@ -423,6 +449,7 @@ export default function CytoscapeGraph({
           targetLabel={edgeCreation.pendingEdge.targetLabel}
           onConfirm={edgeCreation.confirmEdge}
           onCancel={edgeCreation.cancelEdge}
+          error={edgeCreation.error}
         />
       )}
 
@@ -433,6 +460,7 @@ export default function CytoscapeGraph({
           defaultPackage={entityCreation.pending.defaultPackage}
           onConfirm={entityCreation.confirmCreate}
           onCancel={entityCreation.cancelCreate}
+          error={entityCreation.error}
         />
       )}
     </div>

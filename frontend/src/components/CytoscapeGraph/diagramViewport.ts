@@ -1,11 +1,43 @@
-import type { Core } from 'cytoscape';
+import type { Core, Collection } from 'cytoscape';
+import { isCompactScreen } from '../../hooks/useCompactScreen';
+
+/** Space kept around a fitted model; phones can't spare much. */
+export function fitPadding(): number {
+  return isCompactScreen() ? 16 : 40;
+}
+
+/** Entity names are about 10px tall at this zoom. */
+const READABLE_ZOOM = 0.6;
+
+/**
+ * Bring elements into the part of the canvas above a bottom sheet. With `fit`
+ * they are zoomed to fill that area, below the focus banner; otherwise the zoom
+ * only changes if names would be too small to read.
+ */
+export function showAboveSheet(cy: Core, eles: Collection, visibleHeight: number, fit = false): void {
+  if (cy.destroyed() || eles.length === 0) return;
+  const box = eles.boundingBox();
+  const margin = 16;
+  const top = fit ? 56 : 0; // the focus banner
+  const zoom = fit
+    ? Math.max(cy.minZoom(), Math.min(1, (cy.width() - 2 * margin) / box.w, (visibleHeight - top - 2 * margin) / box.h))
+    : Math.max(cy.zoom(), READABLE_ZOOM);
+  cy.stop();
+  cy.animate({
+    zoom,
+    pan: {
+      x: cy.width() / 2 - zoom * (box.x1 + box.w / 2),
+      y: (top + visibleHeight) / 2 - zoom * (box.y1 + box.h / 2),
+    },
+  }, { duration: 250 });
+}
 
 /**
  * Re-synchronise Cytoscape with its container before fitting all elements.
  * This makes recovery reliable after the canvas has resized or been panned
  * completely away from the model.
  */
-export function recenterDiagram(cy: Core | null, padding = 40): void {
+export function recenterDiagram(cy: Core | null, padding = fitPadding()): void {
   if (!cy || cy.destroyed()) return;
   cy.resize();
   if (cy.elements().length > 0) cy.fit(undefined, padding);

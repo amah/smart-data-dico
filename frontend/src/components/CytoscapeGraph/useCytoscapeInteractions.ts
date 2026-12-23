@@ -1,7 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
+import { isCompactScreen } from '../../hooks/useCompactScreen';
+import { fitPadding } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
 import type { Attribute } from '../../types';
+import { revealPackages } from './revealPackages';
 
 interface InteractionState {
   tooltip: TooltipData | null;
@@ -21,6 +24,9 @@ export function focusSubtitle(pkCount: number, attrCount: number): string {
   const pk = pkCount > 0 ? 'PK · ' : '';
   return `${pk}${attrCount} attr${attrCount === 1 ? '' : 's'}`;
 }
+
+/** Just past Cytoscape's own double-tap window (250 ms). */
+const DOUBLE_TAP_MS = 270;
 
 export function useCytoscapeInteractions(
   cy: Core | null,
@@ -49,7 +55,7 @@ export function useCytoscapeInteractions(
       // Clear the neighbour key-facts subtitle overrides.
       cy.nodes().forEach((n) => { n.removeStyle('label font-size width height text-valign'); });
     });
-    cy.animate({ fit: { eles: cy.elements(), padding: 40 } }, { duration: 350 });
+    cy.animate({ fit: { eles: cy.elements(), padding: fitPadding() } }, { duration: 350 });
     focusedIdRef.current = null;
     setFocusedId(null);
     setInfoPanel(null);
@@ -72,6 +78,7 @@ export function useCytoscapeInteractions(
 
         cy.elements().addClass('focus-dim');
         hood.removeClass('focus-dim');
+        revealPackages(hood, 'focus-dim');
 
         node.addClass('focus-root');
         // Keep the focused node's name visible (compact) — its full detail is in
@@ -128,13 +135,21 @@ export function useCytoscapeInteractions(
     // Single tap → open the side panel (details). Double tap → focus.
     // Navigation to the entity page is via the panel's "View Entity Details".
     // Skip while edge-creation connect mode is active (that hook owns the tap).
+    let pendingDetails: ReturnType<typeof setTimeout> | undefined;
     const onNodeTap = (evt: any) => {
       const node = evt.target;
       if (node.isParent()) return;
       if (cy.nodes('.connect-source').length > 0) return;
       // Format painter armed → paint this node instead of opening the panel.
       if (interceptNodeTapRef.current?.(node)) return;
-      setInfoPanel(nodePanelData(node));
+      clearTimeout(pendingDetails);
+      if (!isCompactScreen()) {
+        setInfoPanel(nodePanelData(node));
+        return;
+      }
+      // On phones the details sheet covers and moves the diagram, so wait until
+      // this can't be the first half of a double tap.
+      pendingDetails = setTimeout(() => setInfoPanel(nodePanelData(node)), DOUBLE_TAP_MS);
     };
 
     // Edge tap - show relationship details
@@ -159,6 +174,7 @@ export function useCytoscapeInteractions(
     const onNodeDblTap = (evt: any) => {
       const node = evt.target;
       if (node.isParent()) return;
+      clearTimeout(pendingDetails);
       enterFocus(node.id());
     };
 
@@ -178,6 +194,14 @@ export function useCytoscapeInteractions(
 
     cy.on('mouseover', 'node[type = "entity"]', onMouseOver);
     cy.on('mouseout', 'node', onMouseOut);
+    // Cytoscape sends no mouseout when the pointer leaves the canvas itself, or
+    // when a form opens over it, which would leave the tooltip stuck.
+    const container = cy.container();
+    const onLeaveCanvas = () => {
+      cy.nodes('.hover').removeClass('hover');
+      setTooltip(null);
+    };
+    container?.addEventListener('mouseleave', onLeaveCanvas);
     cy.on('tap', 'node', onNodeTap);
     cy.on('tap', 'edge', onEdgeTap);
     cy.on('dbltap', 'node[type = "entity"]', onNodeDblTap);
@@ -185,8 +209,10 @@ export function useCytoscapeInteractions(
     cy.on('tap', onBgTap);
 
     return () => {
+      clearTimeout(pendingDetails);
       cy.off('mouseover', 'node[type = "entity"]', onMouseOver);
       cy.off('mouseout', 'node', onMouseOut);
+      container?.removeEventListener('mouseleave', onLeaveCanvas);
       cy.off('tap', 'node', onNodeTap);
       cy.off('tap', 'edge', onEdgeTap);
       cy.off('dbltap', 'node[type = "entity"]', onNodeDblTap);
@@ -223,7 +249,8 @@ export function useCytoscapeInteractions(
         );
         matches.removeClass('dimmed').addClass('highlighted');
         matches.connectedEdges().removeClass('dimmed');
-        matches.neighborhood('node').removeClass('dimmed');
+        const neighbours = matches.neighborhood('node').removeClass('dimmed');
+        revealPackages(matches.union(neighbours), 'dimmed');
       });
     },
     [cy],

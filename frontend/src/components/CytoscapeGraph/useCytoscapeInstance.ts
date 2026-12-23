@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { fitPadding } from './diagramViewport';
 import cytoscape, { type Core, type ElementDefinition, type StylesheetStyle } from 'cytoscape';
 // @ts-expect-error - no types for cytoscape-dagre
 import dagre from 'cytoscape-dagre';
@@ -86,7 +87,7 @@ export function useCytoscapeInstance(
       raf = requestAnimationFrame(() => {
         if (cy.destroyed()) return;
         cy.resize();
-        if (cy.elements().length > 0) cy.fit(undefined, 40);
+        if (cy.elements().length > 0) cy.fit(undefined, fitPadding());
       });
     });
     observer.observe(el);

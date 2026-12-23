@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isCompactScreen } from '../../hooks/useCompactScreen';
 import type { ViewMode } from './viewMode';
 
 interface CytoscapeLegendProps {
@@ -18,7 +19,8 @@ export default function CytoscapeLegend({
   orm = false,
   onToggleOrm,
 }: CytoscapeLegendProps) {
-  const [open, setOpen] = useState(true);
+  // Closed at first on phones, where it would cover much of the diagram.
+  const [open, setOpen] = useState(() => !isCompactScreen());
 
   const services = Object.entries(serviceColorMap);
   if (services.length === 0 && !showCaseStates && !onToggleOrm && viewMode === 'structural') return null;
@@ -27,7 +29,7 @@ export default function CytoscapeLegend({
     return (
       <div className="absolute bottom-2 left-2 z-30">
         <button
-          className="btn btn-xs btn-ghost bg-base-100 border border-base-300 shadow-sm"
+          className="btn btn-xs max-sm:h-11 max-sm:px-4 btn-ghost bg-base-100 border border-base-300 shadow-sm"
           onClick={() => setOpen(true)}
           title="Show legend"
         >
@@ -43,8 +45,9 @@ export default function CytoscapeLegend({
         <span className="font-semibold uppercase tracking-wide opacity-70">Legend</span>
         <button
           onClick={() => setOpen(false)}
-          className="btn btn-ghost btn-xs btn-circle"
+          className="btn btn-ghost btn-xs btn-circle max-sm:w-11 max-sm:h-11"
           title="Hide legend"
+          aria-label="Hide legend"
         >
           &times;
         </button>

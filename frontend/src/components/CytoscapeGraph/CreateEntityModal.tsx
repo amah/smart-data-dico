@@ -8,6 +8,8 @@ interface CreateEntityModalProps {
   defaultPackage: string;
   onConfirm: (data: { packageName: string; name: string; description: string; stereotype?: string }) => void;
   onCancel: () => void;
+  /** Why the last attempt failed; the form stays open so nothing is lost. */
+  error?: string | null;
 }
 
 export default function CreateEntityModal({
@@ -15,6 +17,7 @@ export default function CreateEntityModal({
   defaultPackage,
   onConfirm,
   onCancel,
+  error,
 }: CreateEntityModalProps) {
   const [packageName, setPackageName] = useState(defaultPackage || packageOptions[0] || '');
   const [name, setName] = useState('');
@@ -101,6 +104,12 @@ export default function CreateEntityModal({
               ))}
             </select>
           </div>
+
+          {error && (
+            <div role="alert" className="rounded-lg border border-error bg-error/10 px-3 py-2 text-sm text-base-content">
+              <span>Entity was not created. {error.replace(/\.$/, '')}.</span>
+            </div>
+          )}
 
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>

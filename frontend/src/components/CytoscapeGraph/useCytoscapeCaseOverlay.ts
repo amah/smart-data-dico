@@ -4,9 +4,10 @@ import { useService } from '../../kernel/useService';
 import { CASE_SERVICE_TOKEN } from '../../kernel/tokens';
 import type { CaseService } from '../../plugins/data-dictionary/services/CaseService';
 import type { ResolvedCase } from '../../types';
+import { revealPackages } from './revealPackages';
 
 export function useCytoscapeCaseOverlay(
-  cyRef: React.RefObject<Core | null>,
+  cy: Core | null,
   caseId?: string,
 ) {
   const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
@@ -15,20 +16,15 @@ export function useCytoscapeCaseOverlay(
   useEffect(() => {
     if (!caseId) {
       setResolved(null);
-      // Clear overlay classes
-      const cy = cyRef.current;
-      if (cy) {
-        cy.elements().removeClass('case-root case-member case-frontier dimmed');
-      }
       return;
     }
 
     caseService.resolve(caseId).then(setResolved).catch(() => setResolved(null));
   }, [caseId, caseService]);
 
-  // Apply overlay when resolved data or cy changes
+  // Apply the overlay whenever the resolved case or the graph instance changes,
+  // and clear it when the case goes away.
   useEffect(() => {
-    const cy = cyRef.current;
     if (!cy || !resolved) return;
 
     const entityUuids = new Set(resolved.resolvedNodes.map((n) => n.entityUuid));
@@ -65,8 +61,14 @@ export function useCytoscapeCaseOverlay(
           edge.removeClass('dimmed');
         }
       });
+
+      revealPackages(cy.nodes().filter((n) => entityUuids.has(n.id())), 'dimmed');
     });
-  }, [resolved, cyRef.current?.elements().length]);
+
+    return () => {
+      if (!cy.destroyed()) cy.elements().removeClass('case-root case-member case-frontier dimmed');
+    };
+  }, [resolved, cy]);
 
   return { resolved };
 }
