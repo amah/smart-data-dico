@@ -25,6 +25,8 @@ export function useCytoscapeInstance(
   containerRef: React.RefObject<HTMLDivElement | null>,
   elements: ElementDefinition[],
   stylesheet: StylesheetStyle[],
+  /** While set, replaces the fit-everything that follows a resize. */
+  refitRef?: React.RefObject<(() => void) | null>,
 ) {
   const cyRef = useRef<Core | null>(null);
   // State mirror of cyRef so consumer hooks (useCytoscapeInteractions, etc.)
@@ -87,7 +89,8 @@ export function useCytoscapeInstance(
       raf = requestAnimationFrame(() => {
         if (cy.destroyed()) return;
         cy.resize();
-        if (cy.elements().length > 0) cy.fit(undefined, fitPadding());
+        if (refitRef?.current) refitRef.current();
+        else if (cy.elements().length > 0) cy.fit(undefined, fitPadding());
       });
     });
     observer.observe(el);
@@ -95,7 +98,7 @@ export function useCytoscapeInstance(
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [cy, containerRef]);
+  }, [cy, containerRef, refitRef]);
 
   return { cyRef, cy };
 }

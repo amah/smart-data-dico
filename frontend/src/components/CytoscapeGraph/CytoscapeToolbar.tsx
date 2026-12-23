@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import type { Core } from 'cytoscape';
 import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
@@ -54,6 +54,31 @@ export default function CytoscapeToolbar({
 }: CytoscapeToolbarProps) {
   const compact = useCompactScreen();
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  // The phone options close on Esc or a press outside them.
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // leave focus mode and the painter alone
+      setOptionsOpen(false);
+      optionsButtonRef.current?.focus();
+    };
+    const onPress = (e: PointerEvent) => {
+      if (!toolbarRef.current?.contains(e.target as Node)) setOptionsOpen(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPress, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPress, true);
+    };
+  }, [optionsOpen]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [layoutNameInput, setLayoutNameInput] = useState('');
@@ -113,6 +138,13 @@ export default function CytoscapeToolbar({
   // Format painter — copy a style from an entity (info panel) or paint with the
   // clipboard style: click the brush (once = one target, double-click = keep on),
   // then click entities. Esc / Done stops.
+  const toggleBrush = () => {
+    painter?.toggle();
+    // Uncover the entities to paint, once a double tap (keep on) is ruled out.
+    clearTimeout(closeTimer.current);
+    if (optionsOpen) closeTimer.current = setTimeout(() => setOptionsOpen(false), 350);
+  };
+
   const painterControls = painter && (() => {
     const clip = painter.clipboard;
     const clipLabel = clip === null ? ''
@@ -123,7 +155,7 @@ export default function CytoscapeToolbar({
       <div className="flex items-center gap-1">
         <button
           className={`btn btn-xs ${painter.armed ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={painter.toggle}
+          onClick={toggleBrush}
           onDoubleClick={painter.armSticky}
           disabled={empty}
           title={empty
@@ -160,6 +192,7 @@ export default function CytoscapeToolbar({
 
   // Commands that act on the canvas close the phone options so the result shows.
   const andClose = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
+    if (optionsOpen) optionsButtonRef.current?.focus();
     setOptionsOpen(false);
     action(...args);
   };
@@ -198,7 +231,7 @@ export default function CytoscapeToolbar({
             <button
               key={dir}
               className={`join-item btn btn-xs ${layoutDirection === dir ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => onDirectionChange(dir)}
+              onClick={andClose(() => onDirectionChange(dir))}
             >
               {dir}
             </button>
@@ -230,7 +263,7 @@ export default function CytoscapeToolbar({
         </button>
       )}
 
-      {!(compact && painter?.armed) && painterControls}
+      {painterControls}
 
       {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
 
@@ -325,11 +358,12 @@ export default function CytoscapeToolbar({
 
   if (compact) {
     return (
-      <div className="relative bg-base-200 rounded-t-lg border-b border-base-300">
+      <div ref={toolbarRef} className="relative bg-base-200 rounded-t-lg border-b border-base-300">
         <div className="flex items-center gap-2 p-2 [&_.btn]:h-11">
           {searchInput}
-          {painter?.armed && painterControls}
+          {painter?.armed && !optionsOpen && painterControls}
           <button
+            ref={optionsButtonRef}
             type="button"
             className="btn btn-sm btn-ghost border-base-300"
             aria-expanded={optionsOpen}

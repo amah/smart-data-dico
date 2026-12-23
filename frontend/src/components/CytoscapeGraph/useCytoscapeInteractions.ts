@@ -4,7 +4,7 @@ import { isCompactScreen } from '../../hooks/useCompactScreen';
 import { fitPadding } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
 import type { Attribute } from '../../types';
-import { revealPackages } from './revealPackages';
+import { setFade } from './fadeLayers';
 
 interface InteractionState {
   tooltip: TooltipData | null;
@@ -50,8 +50,9 @@ export function useCytoscapeInteractions(
 
   const exitFocus = useCallback(() => {
     if (!cy || !focusedIdRef.current) return;
+    setFade(cy, 'focus', null);
     cy.batch(() => {
-      cy.elements().removeClass('focus-dim focus-root focus-neighbor');
+      cy.elements().removeClass('focus-root focus-neighbor');
       // Clear the neighbour key-facts subtitle overrides.
       cy.nodes().forEach((n) => { n.removeStyle('label font-size width height text-valign'); });
     });
@@ -71,14 +72,12 @@ export function useCytoscapeInteractions(
 
       cy.batch(() => {
         // Reset any prior focus styling first (switching focus between nodes).
-        cy.elements().removeClass('focus-dim focus-root focus-neighbor');
+        cy.elements().removeClass('focus-root focus-neighbor');
         cy.nodes().forEach((n) => { n.removeStyle('label font-size width height text-valign'); });
         // Clear selection so the :selected highlight doesn't fight focus styling.
         cy.elements().unselect();
 
-        cy.elements().addClass('focus-dim');
-        hood.removeClass('focus-dim');
-        revealPackages(hood, 'focus-dim');
+        setFade(cy, 'focus', hood);
 
         node.addClass('focus-root');
         // Keep the focused node's name visible (compact) — its full detail is in
@@ -137,12 +136,12 @@ export function useCytoscapeInteractions(
     // Skip while edge-creation connect mode is active (that hook owns the tap).
     let pendingDetails: ReturnType<typeof setTimeout> | undefined;
     const onNodeTap = (evt: any) => {
+      clearTimeout(pendingDetails);
       const node = evt.target;
       if (node.isParent()) return;
       if (cy.nodes('.connect-source').length > 0) return;
       // Format painter armed → paint this node instead of opening the panel.
       if (interceptNodeTapRef.current?.(node)) return;
-      clearTimeout(pendingDetails);
       if (!isCompactScreen()) {
         setInfoPanel(nodePanelData(node));
         return;
@@ -154,6 +153,7 @@ export function useCytoscapeInteractions(
 
     // Edge tap - show relationship details
     const onEdgeTap = (evt: any) => {
+      clearTimeout(pendingDetails);
       const edge = evt.target;
       const sourceNode = cy.getElementById(edge.data('source'));
       const targetNode = cy.getElementById(edge.data('target'));
@@ -173,14 +173,17 @@ export function useCytoscapeInteractions(
     // zoom-driven attribute expansion.
     const onNodeDblTap = (evt: any) => {
       const node = evt.target;
-      if (node.isParent()) return;
       clearTimeout(pendingDetails);
+      if (node.isParent()) return;
+      // While connecting, every entity has to stay a clickable target.
+      if (cy.nodes('.connect-source').length > 0) return;
       enterFocus(node.id());
     };
 
     // Double-tap a package box (compound parent node) → open its diagram. The
     // parent's label is the package/service name.
     const onPackageDblTap = (evt: any) => {
+      if (cy.nodes('.connect-source').length > 0) return;
       const label = evt.target.data('label') || evt.target.data('service');
       if (label) onOpenPackageRef.current?.(label);
     };
@@ -188,6 +191,7 @@ export function useCytoscapeInteractions(
     // Background tap clears the info panel and leaves focus mode.
     const onBgTap = (evt: any) => {
       if (evt.target !== cy) return; // ignore taps that hit an element
+      clearTimeout(pendingDetails);
       setInfoPanel(null);
       exitFocus();
     };
@@ -235,22 +239,21 @@ export function useCytoscapeInteractions(
       if (!cy) return;
 
       if (!query.trim()) {
-        cy.elements().removeClass('dimmed highlighted');
+        cy.elements().removeClass('highlighted');
+        setFade(cy, 'search', null);
         return;
       }
 
       const q = query.toLowerCase();
       cy.batch(() => {
-        cy.elements().addClass('dimmed').removeClass('highlighted');
+        cy.elements().removeClass('highlighted');
         const matches = cy.nodes().filter(
           (n) =>
             n.data('label')?.toLowerCase().includes(q) ||
             n.data('description')?.toLowerCase().includes(q),
         );
-        matches.removeClass('dimmed').addClass('highlighted');
-        matches.connectedEdges().removeClass('dimmed');
-        const neighbours = matches.neighborhood('node').removeClass('dimmed');
-        revealPackages(matches.union(neighbours), 'dimmed');
+        matches.addClass('highlighted');
+        setFade(cy, 'search', matches.closedNeighborhood());
       });
     },
     [cy],

@@ -10,6 +10,8 @@ interface CreateEntityModalProps {
   onCancel: () => void;
   /** Why the last attempt failed; the form stays open so nothing is lost. */
   error?: string | null;
+  /** A save is in flight; blocks a second one. */
+  saving?: boolean;
 }
 
 export default function CreateEntityModal({
@@ -18,6 +20,7 @@ export default function CreateEntityModal({
   onConfirm,
   onCancel,
   error,
+  saving = false,
 }: CreateEntityModalProps) {
   const [packageName, setPackageName] = useState(defaultPackage || packageOptions[0] || '');
   const [name, setName] = useState('');
@@ -113,7 +116,7 @@ export default function CreateEntityModal({
 
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={!canSubmit}>Create</button>
+            <button type="submit" className="btn btn-primary" disabled={!canSubmit || saving}>{saving ? 'Creating...' : 'Create'}</button>
           </div>
         </form>
       </div>

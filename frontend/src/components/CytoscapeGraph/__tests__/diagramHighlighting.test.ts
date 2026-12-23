@@ -60,6 +60,18 @@ describe('highlighting inside package boxes', () => {
     expect(painted(cy, 'User')).toBeCloseTo(0.12);
   });
 
+  it('shows a focused entity that the current search had faded, then returns to the search', () => {
+    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    act(() => result.current.applySearchFilter('Quote'));
+    act(() => result.current.enterFocus('User'));
+    expect(painted(cy, 'User')).toBe(1);
+    expect(painted(cy, 'Quote')).toBeCloseTo(0.12);
+
+    act(() => result.current.exitFocus());
+    expect(painted(cy, 'Quote')).toBe(1);
+    expect(painted(cy, 'User')).toBeCloseTo(0.15);
+  });
+
   it('shows case members at full strength, and clears the overlay with the case', async () => {
     resolve.mockResolvedValue({
       resolvedNodes: [
@@ -73,6 +85,15 @@ describe('highlighting inside package boxes', () => {
 
     await waitFor(() => expect(cy.getElementById('Order').hasClass('case-root')).toBe(true));
     expect(painted(cy, 'Order')).toBe(1);
+    expect(painted(cy, 'Item')).toBe(1);
+    expect(painted(cy, 'Quote')).toBeCloseTo(0.15);
+
+    // A search takes over from the case, and hands back to it when cleared.
+    const search = renderHook(() => useCytoscapeInteractions(cy));
+    act(() => search.result.current.applySearchFilter('Quote'));
+    expect(painted(cy, 'Quote')).toBe(1);
+    expect(painted(cy, 'Item')).toBeCloseTo(0.15);
+    act(() => search.result.current.applySearchFilter(''));
     expect(painted(cy, 'Item')).toBe(1);
     expect(painted(cy, 'Quote')).toBeCloseTo(0.15);
 

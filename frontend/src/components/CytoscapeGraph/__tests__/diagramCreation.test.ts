@@ -5,6 +5,7 @@ import { relationshipApi, servicesApi } from '../../../services/api';
 import { Cardinality } from '../../../types';
 import { useCytoscapeEdgeCreation } from '../useCytoscapeEdgeCreation';
 import { useCytoscapeEntityCreation } from '../useCytoscapeEntityCreation';
+import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 
 const options = { packageOptions: ['orders'], defaultPackage: 'orders' };
 const order = { id: 'o', label: 'Order', service: 'orders' };
@@ -69,6 +70,70 @@ describe('creating from the diagram', () => {
 
     expect(result.current.connecting).toBe(false);
     expect(cy.nodes('.connect-source, .connect-target-hint')).toHaveLength(0);
+  });
+
+  it('ignores a second submit while the first is saving', async () => {
+    let finish!: () => void;
+    const reply = new Promise<void>((resolve) => { finish = resolve; });
+    const createEdge = vi.spyOn(relationshipApi, 'createRelationship').mockReturnValue(reply as never);
+    const createEntity = vi.spyOn(servicesApi, 'createEntity').mockReturnValue(reply as never);
+    const edge = renderHook(() => useCytoscapeEdgeCreation(cy)).result;
+    const entity = renderHook(() => useCytoscapeEntityCreation(cy, options)).result;
+    act(() => edge.current.startConnect(order));
+    act(() => { cy.getElementById('i').emit('tap'); });
+    act(() => entity.current.startCreate('orders'));
+
+    const newEntity = { packageName: 'orders', name: 'Refund', description: '' };
+    act(() => {
+      void edge.current.confirmEdge(form); void edge.current.confirmEdge(form);
+      void entity.current.confirmCreate(newEntity); void entity.current.confirmCreate(newEntity);
+    });
+    expect(edge.current.saving).toBe(true);
+    expect(entity.current.saving).toBe(true);
+    await act(async () => { finish(); await reply; });
+
+    expect(createEdge).toHaveBeenCalledOnce();
+    expect(createEntity).toHaveBeenCalledOnce();
+    expect(edge.current.saving).toBe(false);
+    expect(entity.current.saving).toBe(false);
+  });
+
+  it('does not report a saved relationship as failed when it cannot be drawn', async () => {
+    vi.spyOn(relationshipApi, 'createRelationship').mockResolvedValue({} as never);
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy));
+    act(() => result.current.startConnect(order));
+    act(() => { cy.getElementById('i').emit('tap'); });
+    vi.spyOn(cy, 'add').mockImplementation(() => { throw new Error('no such node'); });
+
+    await act(() => result.current.confirmEdge(form));
+    expect(result.current.error).toBeNull();
+    expect(result.current.pendingEdge).toBeNull();
+  });
+
+  it('keeps connect mode marked when the graph is rebuilt', () => {
+    const { result, rerender } = renderHook(({ core }) => useCytoscapeEdgeCreation(core), { initialProps: { core: cy } });
+    act(() => result.current.startConnect(order));
+    const rebuilt = cytoscape({ headless: true, elements: cy.elements().jsons() as never });
+    rerender({ core: rebuilt });
+
+    expect(result.current.connecting).toBe(true);
+    expect(rebuilt.getElementById('o').hasClass('connect-source')).toBe(true);
+    rebuilt.destroy();
+  });
+
+  it('does not enter focus mode while connecting', () => {
+    const { result } = renderHook(() => ({ edge: useCytoscapeEdgeCreation(cy), view: useCytoscapeInteractions(cy) }));
+    act(() => result.current.edge.startConnect(order));
+    act(() => { cy.getElementById('o').emit('dbltap'); });
+    expect(result.current.view.focusedId).toBeNull();
+  });
+
+  it('cancels the browser menu that follows a right-click, once', () => {
+    renderHook(() => useCytoscapeEntityCreation(cy, options));
+    act(() => { cy.emit('cxttap'); });
+    const rightClick = () => fireEvent.contextMenu(document.body); // false when cancelled
+    expect(rightClick()).toBe(false);
+    expect(rightClick()).toBe(true);
   });
 
   it('keeps the entity form open with the reason when saving fails', async () => {

@@ -114,7 +114,8 @@ export default function CytoscapeGraph({
   );
 
   // Create Cytoscape instance
-  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet);
+  const refitRef = useRef<(() => void) | null>(null);
+  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet, refitRef);
 
   // Re-apply styles when cyRef changes (for theme sync)
   useCytoscapeStyles(cyRef, services, elementStyles);
@@ -162,9 +163,15 @@ export default function CytoscapeGraph({
   const detailId = infoPanel?.id;
   useEffect(() => {
     if (!compact || !cy || !detailId) return;
-    const node = cy.getElementById(detailId);
     const focused = focusedId === detailId;
-    showAboveSheet(cy, focused ? node.closedNeighborhood() : node, cy.height() * (1 - SHEET_FRACTION), focused);
+    const showDetailed = () => {
+      const node = cy.getElementById(detailId);
+      showAboveSheet(cy, focused ? node.closedNeighborhood() : node, SHEET_FRACTION, focused);
+    };
+    showDetailed();
+    // Do the same after a rotation, instead of fitting the whole model.
+    refitRef.current = showDetailed;
+    return () => { refitRef.current = null; };
   }, [compact, cy, detailId, focusedId]);
 
   // Apply a style to the currently-detailed entity (info-panel list + Paste),
@@ -450,6 +457,7 @@ export default function CytoscapeGraph({
           onConfirm={edgeCreation.confirmEdge}
           onCancel={edgeCreation.cancelEdge}
           error={edgeCreation.error}
+          saving={edgeCreation.saving}
         />
       )}
 
@@ -461,6 +469,7 @@ export default function CytoscapeGraph({
           onConfirm={entityCreation.confirmCreate}
           onCancel={entityCreation.cancelCreate}
           error={entityCreation.error}
+          saving={entityCreation.saving}
         />
       )}
     </div>

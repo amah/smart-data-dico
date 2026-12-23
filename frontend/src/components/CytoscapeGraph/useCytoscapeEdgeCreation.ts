@@ -4,6 +4,8 @@ import { relationshipApi } from '../../services/api';
 import type { Relationship, Cardinality } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
+import { setFade } from './fadeLayers';
+import { suppressNextContextMenu } from './suppressContextMenu';
 
 interface ConnectSource { id: string; label: string; service: string }
 
@@ -18,6 +20,8 @@ interface EdgeCreationState {
   pendingEdge: { sourceId: string; sourceLabel: string; targetId: string; targetLabel: string; service: string } | null;
   /** Why the last attempt failed, shown in the modal. */
   error: string | null;
+  /** A save is in flight. */
+  saving: boolean;
   /** Start connect mode from this entity; the next entity clicked is the target. */
   startConnect: (source: ConnectSource) => void;
   /** Cancel connect mode */
@@ -40,6 +44,11 @@ export function useCytoscapeEdgeCreation(
   const [contextMenu, setContextMenu] = useState<EdgeCreationState['contextMenu']>(null);
   const [pendingEdge, setPendingEdge] = useState<EdgeCreationState['pendingEdge']>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  // What is on screen now, for use after a save has been awaited.
+  const latest = useRef({ cy, pendingEdge });
+  latest.current = { cy, pendingEdge };
   const connectingRef = useRef(false);
   const sourceNodeRef = useRef<EdgeCreationState['sourceNode']>(null);
 
@@ -57,6 +66,7 @@ export function useCytoscapeEdgeCreation(
       const node = evt.target;
       if (!node.isNode || !node.isNode() || node.isParent()) return;
 
+      suppressNextContextMenu();
       const renderedPos = node.renderedPosition();
       const container = cy.container();
       const rect = container?.getBoundingClientRect();
@@ -93,8 +103,6 @@ export function useCytoscapeEdgeCreation(
 
       setConnecting(false);
       setSourceNode(null);
-      // Remove visual hint
-      cy.nodes().removeClass('connect-source connect-target-hint');
     };
 
     // Background click cancels connect mode
@@ -103,7 +111,6 @@ export function useCytoscapeEdgeCreation(
       if (evt.target === cy) {
         setConnecting(false);
         setSourceNode(null);
-        cy.nodes().removeClass('connect-source connect-target-hint');
       }
     };
 
@@ -122,21 +129,32 @@ export function useCytoscapeEdgeCreation(
     setSourceNode(source);
     setConnecting(true);
     setContextMenu(null);
-
-    // Visual: highlight source, dim others
-    if (cy) {
-      cy.nodes().removeClass('connect-source connect-target-hint');
-      const sourceEl = cy.getElementById(source.id);
-      sourceEl.addClass('connect-source');
-      cy.nodes('[type = "entity"]').not(sourceEl).addClass('connect-target-hint');
-    }
-  }, [cy]);
+  }, []);
 
   const cancelConnect = useCallback(() => {
     setConnecting(false);
     setSourceNode(null);
-    cy?.nodes().removeClass('connect-source connect-target-hint');
-  }, [cy]);
+  }, []);
+
+  // Mark the source and its possible targets, all at full strength. Tied to the
+  // instance too, so the marks survive the graph being rebuilt.
+  const sourceId = connecting ? sourceNode?.id : undefined;
+  useEffect(() => {
+    if (!cy || !sourceId) return;
+    const sourceEl = cy.getElementById(sourceId);
+    if (sourceEl.length === 0) {
+      cancelConnect();
+      return;
+    }
+    sourceEl.addClass('connect-source');
+    cy.nodes('[type = "entity"]').not(sourceEl).addClass('connect-target-hint');
+    setFade(cy, 'connect', cy.elements());
+    return () => {
+      if (cy.destroyed()) return;
+      cy.nodes().removeClass('connect-source connect-target-hint');
+      setFade(cy, 'connect', null);
+    };
+  }, [cy, sourceId, cancelConnect]);
 
   // Esc leaves connect mode.
   useEffect(() => {
@@ -159,8 +177,10 @@ export function useCytoscapeEdgeCreation(
     sourceName: string;
     targetName: string;
   }) => {
-    if (!pendingEdge) return;
+    if (!pendingEdge || savingRef.current) return;
     setError(null);
+    savingRef.current = true;
+    setSaving(true);
 
     const relationship: Relationship = {
       uuid: crypto.randomUUID(),
@@ -179,10 +199,25 @@ export function useCytoscapeEdgeCreation(
 
     try {
       await relationshipApi.createRelationship(pendingEdge.service, relationship);
+    } catch (err) {
+      console.error('Failed to create relationship:', err);
+      // The form may have been cancelled, or reopened for another pair.
+      if (latest.current.pendingEdge === pendingEdge) {
+        setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
+      }
+      return;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
 
+    // Saved. A drawing problem from here on must not read as a failed save, or
+    // a retry would create a second relationship.
+    setPendingEdge((current) => (current === pendingEdge ? null : current));
+    try {
       // Add the edge immediately, through the same mapping as fetched edges so
       // it gets its role labels and arrowheads.
-      cy?.add(mapGraphDataToCytoscape([], [{
+      latest.current.cy?.add(mapGraphDataToCytoscape([], [{
         id: relationship.uuid,
         source: pendingEdge.sourceId,
         target: pendingEdge.targetId,
@@ -192,14 +227,11 @@ export function useCytoscapeEdgeCreation(
         sourceName: data.sourceName || undefined,
         targetName: data.targetName || undefined,
       }]));
-
-      setPendingEdge(null);
-      onEdgeCreated?.();
     } catch (err) {
-      console.error('Failed to create relationship:', err);
-      setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
+      console.error('Relationship saved, but it could not be drawn:', err);
     }
-  }, [pendingEdge, cy, onEdgeCreated]);
+    onEdgeCreated?.();
+  }, [pendingEdge, onEdgeCreated]);
 
   const cancelEdge = useCallback(() => {
     setPendingEdge(null);
@@ -212,6 +244,7 @@ export function useCytoscapeEdgeCreation(
     contextMenu,
     pendingEdge,
     error,
+    saving,
     startConnect,
     cancelConnect,
     closeContextMenu,

@@ -10,12 +10,15 @@ export function fitPadding(): number {
 const READABLE_ZOOM = 0.6;
 
 /**
- * Bring elements into the part of the canvas above a bottom sheet. With `fit`
+ * Bring elements into the part of the canvas above a bottom sheet, which covers
+ * `sheetFraction` of its height. With `fit`
  * they are zoomed to fill that area, below the focus banner; otherwise the zoom
  * only changes if names would be too small to read.
  */
-export function showAboveSheet(cy: Core, eles: Collection, visibleHeight: number, fit = false): void {
+export function showAboveSheet(cy: Core, eles: Collection, sheetFraction: number, fit = false): void {
   if (cy.destroyed() || eles.length === 0) return;
+  cy.resize(); // the size may be stale right after a rotation
+  const visibleHeight = cy.height() * (1 - sheetFraction);
   const box = eles.boundingBox();
   const margin = 16;
   const top = fit ? 56 : 0; // the focus banner
