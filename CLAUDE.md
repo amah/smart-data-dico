@@ -8,36 +8,47 @@ Smart Data Dictionary Management System — a full-stack app for creating, editi
 
 ## Commands
 
+### Root
+- **Build everything (what npm ships):** `npm run build` — `vite build` + an esbuild bundle of the backend (`scripts/build-backend.mjs`). There are no npm workspaces: run `npm ci` separately in the root, `backend/` and `frontend/`.
+- **Run the built app:** `npm start` (`bin/cli.js`; accepts `--port`, `--data-dir`)
+
 ### Backend (`cd backend`)
-- **Dev server:** `npm run dev` (nodemon + tsx, port 3001)
-- **Build:** `npm run build` (tsc)
+- **Dev server:** `npm run dev` (nodemon + tsx, port 3001). Use `DATA_DIR=/path/to/project npm run dev` for another project.
+- **Build / type-check:** `npm run build` (tsc)
 - **Test all:** `npm test`
-- **Single test:** `npx jest path/to/test.ts`
+- **Single test:** `npx jest path/to/test.ts --coverage=false` (coverage is on by default in `jest.config.cjs`)
+- **Validate a dictionary project:** `npm run validate:dico -- <projectDir>` (same loader and validators as the app; run after hand-editing YAML)
+- **MCP server from source:** `npm run mcp`
 - **Test with coverage:** `npm run test:coverage`
 - **Lint:** `npm run lint`
 
 ### Frontend (`cd frontend`)
-- **Dev server:** `npm run dev` (Vite, port 3000, proxies `/api`, `/fs`, `/api/git` to backend on 3001)
-- **Build:** `npm run build` (tsc + vite build)
+- **Dev server:** `npm run dev` (Vite, port 3000, proxies `/api` and `/fs` to backend on 3001)
+- **Build:** `npm run build` (vite build only — it does **not** type-check; use `npx tsc --noEmit`)
 - **Test all:** `npm test`
 - **Single test:** `npx vitest run path/to/test.ts`
+- **E2E:** `npm run e2e` (Playwright; needs both dev servers already running)
 - **Test watch mode:** `npm run test:watch`
 - **Test with coverage:** `npm run test:coverage`
 - **Lint:** `npm run lint`
 
 ## Architecture
 
-### Monorepo with two apps
+### Monorepo layout
 - **`backend/`** — Express + TypeScript (ESM via `tsx`). Layered: controllers → services → models. Data persisted as YAML files under the project root — one top-level folder per package (e.g. `samples/eshop/order-service/`) and project-level system files under `.dico/`.
 - **`frontend/`** — React 18 + Vite + TypeScript (ESM). Styled with Tailwind CSS + DaisyUI. Uses @hamak/app-framework microkernel with Redux store, Cytoscape.js for visualization.
+- **`desktop/`** — Electron shell around the built app; its own package, released separately via `desktop-v*` tags.
 
 ### Backend layers
 
-Backend is a plain Express app; the framework provides only the FS and git route mounts.
+Backend is a plain Express app; the framework provides only the FS and git route mounts (deliberate, see `docs/adr/`).
 
-- **Routes** (`src/routes/index.ts`): All API endpoints (~90 routes) defined in one file
-- **Controllers** (`src/controllers/`): Request handlers for auth, dictionaries, services, versions, diagrams, stereotypes, perspectives, import/export
-- **Services** (`src/services/`): Business logic — `serviceService.ts` (entities, search, impact; plus `setEntityHidden`/`setEntityStyle` for the view features), `dictionaryService.ts` (packages), `stereotypeService.ts`, `perspectiveService.ts` (BFS resolution), `importService.ts`, `exportService.ts`, `qualityService.ts`, `visibilityService.ts` (hide policy: `system.hidden` flag + `hideRules[]`, #hide-model-data). All domain services consume `IStorageBackend`. **AI authoring guidance** is centralised in `services/ai/authoringRules.ts` (`AUTHORING_RULES`) — the single source of truth the integrated agent injects into its system prompt (designer mode, both provider paths); `docs/SKILL.md`/`docs/format-reference.md` mirror it (guarded by a sync test). `fileOperations.ts` (slice 5) and `schemaEntityWriter.ts` (slice 5b) are fully migrated. An ESLint `no-restricted-imports` rule on `fs` and `fs/promises` blocks new direct-`fs` imports outside an allow-list (slice 5c; see `backend/.eslintrc.cjs`). Three legacy production sites — `controllers/modelMetadataController.ts`, `routes/project.routes.ts`, `services/dicoConfigService.ts` — are temporarily allow-listed pending follow-up migrations. Bootstrap, storage internals, scripts, and tests are permanently allow-listed.
+- **Routes** (`src/routes/`): `index.ts` only composes per-domain routers — `data-dictionary/*.routes.ts`, `ai/*.routes.ts`, and `<area>.routes.ts` files. Add endpoints to the matching domain file.
+- **Controllers** (`src/controllers/`): Request handlers for auth, dictionaries, services, diagrams, stereotypes, cases, rules, actions, events, state machines, integrity, diffs, import/export, AI chat
+- **Services** (`src/services/`): Business logic — `serviceService.ts` (entities, search, impact; plus `setEntityHidden`/`setEntityStyle` for the view features), `dictionaryService.ts` (packages), `stereotypeService.ts`, `caseService.ts` (BFS resolution), `importService.ts`, `exportService.ts`, `qualityService.ts`, `visibilityService.ts` (hide policy: `system.hidden` flag + `hideRules[]`, #hide-model-data). All domain services consume `IStorageBackend`. **AI authoring guidance** is centralised in `services/ai/authoringRules.ts` (`AUTHORING_RULES`) — the single source of truth the integrated agent injects into its system prompt (designer mode, both provider paths); `docs/SKILL.md`/`docs/format-reference.md` mirror it (guarded by a sync test). `fileOperations.ts` (slice 5) and `schemaEntityWriter.ts` (slice 5b) are fully migrated. An ESLint `no-restricted-imports` rule on `fs` and `fs/promises` blocks new direct-`fs` imports outside an allow-list (slice 5c; see `backend/.eslintrc.cjs`). Storage internals, bootstrap, scripts, tests and code that works outside the active project (project switching, reverse-engineering, secret store, search index, personal skills) are allow-listed.
+- **Storage** (`src/storage/`): `contract/` defines `IStorageBackend` and its registry; `git/` is the filesystem implementation, `memory/` the in-memory one used by tests and the validator. `projection/` maps logical, UUID-addressed elements onto the multi-kind YAML files (`LogicalProjection`, `UuidIndex`), and `RawFsWatcher` invalidates it on external edits (`DICO_WATCH_RAW=0` disables). Parsed packages are cached briefly in `utils/fileOperations.ts` (`PACKAGE_CACHE_TTL_MS`), so package YAML writes must go through its writers or call `invalidatePackageCache`.
+- **MCP server** (`src/mcp/`): stdio server (`bin/dico-mcp.js`) exposing the same services to external AI clients. Separate from `mcpClientRegistry.ts`, which lets the in-app chat consume external MCP servers.
+- **Search** (`src/services/search/`): SQLite FTS5 index cached under `~/.dico-app/`; needs Node ≥22.5 and falls back to non-indexed search.
 - **SQL run** (`src/services/sql/`): Executes AI-generated queries against a package's physical database, read-only. `sqlGuards.ts` hard-enforces a single SELECT/WITH (`assertReadOnlySelect`, comment/literal-stripping so `;` and DML keywords inside strings are ignored). `connectionCache.ts` holds DB credentials **in memory only, per package, with a sliding TTL (~30 min) — never persisted, never logged, password redacted from every response** (`redact()`). `executors.ts` opens a server-side cursor per dialect (pg `DECLARE CURSOR`/`FETCH FORWARD` in a `READ ONLY` tx, oracle `resultSet.getRows`, mysql/mssql streams wrapped by `bufferedRowCursor.ts`, sqlite via Node's built-in `node:sqlite` buffered into chunks) so the grid fetches chunks on demand without re-running the query; `resultRegistry.ts` tracks open cursors with TTL + LRU eviction. `sqlRunService.ts` ties it together (connect/run/fetchMore/close). Passwords can be *saved* via `secretStore.ts` (#209: Electron safeStorage → keytar → `DICO_SECRET_KEY` AES-GCM; refuses plaintext) and connection *parameters* via `connectionLibrary.ts` — a global per-app-user named library in `~/.dico-app/dico-app.json` (`GET/POST/PUT/DELETE /api/sql/connections`, secret-strip at any depth, passwords only in the secret store under `conn::<id>::<userTag>`); `POST /api/sql/connect` accepts a `connectionId` and resolves the password server-side. The pg/mysql2/mssql/oracledb drivers are **optional peer dependencies**, loaded lazily (`loadDriver`, with fallback resolution from the launch dir / global npm root / `DICO_DRIVER_PATH` for npx runs) with an actionable "npm install <driver>" error when absent; SQLite uses the built-in `node:sqlite` (Node ≥22.5 `--experimental-sqlite`, which the CLI enables automatically). Postgres and SQLite are verified against real databases; mysql/mssql/oracle still need live verification.
 - **Models** (`src/models/`): TypeScript interfaces + JSON Schema validation (`EntitySchema.ts`, `Dictionary.ts`)
 - **Middleware** (`src/middleware/`): Basic auth + JWT auth with role-based access (ADMIN, EDITOR, VIEWER)
@@ -45,48 +56,49 @@ Backend is a plain Express app; the framework provides only the FS and git route
 - **Adapters** (`src/adapters/`): `EntityFileAdapter.ts` wraps `@hamak/filesystem-server-impl`, `YamlFileInfoEnricher.ts` adds entity metadata to file listings
 - **Utils** (`src/utils/fileOperations.ts`): YAML file I/O, git commits via `@hamak/ui-remote-git-fs-backend`
 - **SQL routes** (`src/routes/sql.routes.ts`): `POST /api/sql/connect` (cache read-only creds; ADMIN/EDITOR), `GET`/`DELETE /api/sql/connection/:packageName`, `POST /api/sql/run` (guard→open cursor→first chunk; 400 guard / 409 no-connection / **422 db-error**, which the client surfaces to the AI chat for analysis), `POST /api/sql/fetch` (next chunk by `resultId`; 410 if gone), `POST /api/sql/close`.
-- **Framework routes**: `/fs` (filesystem via `@hamak/filesystem-server-impl`), `/api/git` (git via `@hamak/ui-remote-git-fs-backend`)
+- **Framework routes** (mounted in `src/server.ts`): `/fs` and its alias `/fs/raw` (filesystem via `@hamak/filesystem-server-impl`), `/fs/logical` (our UUID-addressed element API), `/api/git` (git via `@hamak/ui-remote-git-fs-backend`)
 
 ### Frontend — Microkernel Plugin Architecture
-The frontend uses `@hamak/app-framework` microkernel with these plugins (registered in `src/kernel/bootstrap.ts`):
+The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered in `src/kernel/bootstrap.ts` and contribute services, commands and reducers; **page routes are all declared in `src/App.tsx`**, not in the plugins. A plugin's `dependsOn` must list every plugin whose DI token it resolves (enforced by `src/__tests__/plugin-dependency-graph.test.ts`).
 
-- **store** — Redux store via `@hamak/ui-store-impl` with 10 domain slices
-- **shell** — Layout/theming via `@hamak/ui-shell-impl`, synced with DaisyUI themes
+- **store** — Redux store; the domain reducers are registered in `bootstrap.ts`
+- **store-fs** — filesystem-backed store over the `dictionaries` workspace (depends on `store`, `remote-fs`)
+- **shell** — Layout/theming, synced with DaisyUI themes
 - **auth** — Authentication wrapping existing `authApi`, session restore
-- **data-dictionary** — Routes and commands for `/packages/**`, `/services/**`, `/dictionaries/**`
-- **visualization** — Routes for `/visualization/**`, `/diagram/**` (Cytoscape.js)
-- **search** — Routes for `/search`, `/entities/flat`, `/flat/**`
-- **version-control** — Routes for `/version/**`, save/publish/workspaces/merge
-- **perspective** — Routes for `/perspectives/**`, BFS resolution, graph overlay
-- **remote-fs** — `@hamak/ui-remote-fs-impl` pointing to backend `/fs`
-- **remote-git** — `@hamak/ui-remote-git-fs-impl` pointing to backend `/api/git`
-- **notification** — Toast notifications with command-based API
+- **data-dictionary** — Package/entity/case/rule/action/state-machine pages, services and slices
+- **visualization** — Diagrams (Cytoscape.js)
+- **search** — Search and flat views
+- **remote-fs** — filesystem client for backend `/fs`
+- **git** — git client for backend `/api/git`; provides `GIT_SERVICE_TOKEN`
+- **logging**, **notification** — logging and toast notifications (notification depends on logging)
+- **reverse-engineer** — `/reverse-engineer`: derive a model from an existing codebase
 - **ai-assistance** — Chat panel, conversation history, prompt CRUD, slash commands; consumes data-dictionary services for grounding. Fenced ```sql blocks get a **▶ Run** button → `SqlRunModal` (read-only connect form prefilled from the package physical config, chunked results grid that fetches more on scroll, and on a syntax/DB error surfaces the failed query + error into the chat thread via an `ai-chat:sql-error` event, so the agent explains it and replies with a corrected query). API client: `sqlRunApi` in `services/api.ts`. The agent authors all concepts (createEntity/…/createStateMachine) and, via the agent-tool registry, plugin tools (reverse-engineer, element-style). It injects `AUTHORING_RULES` (the shared format contract) into its system prompt in designer mode. Tool-call ordering: the OpenAI-compatible direct client (`aiDirectClient.ts`) emits only tool events during the loop and the controller streams the final reply **once, after** them — so the answer never streams before its tool calls (matching the Anthropic/Vercel path).
 
 ### Frontend organization
 - **Kernel** (`src/kernel/`): `bootstrap.ts` (Host + plugin registration), `tokens.ts` (DI tokens)
 - **Plugins** (`src/plugins/`): One directory per plugin with plugin factory, services, hooks
-- **Store** (`src/store/slices/`): Redux slices — auth, services, entity, dictionary, diagram, packages, stereotypes, perspectives, version, search
+- **Store**: Redux slices in `src/store/slices/`, plus cases, rules, actions and stateMachines in `src/plugins/data-dictionary/slices/`
 - **Pages** (`src/pages/`): Route-level components
 - **Components** (`src/components/`): Reusable UI
 - **Services** (`src/services/api.ts`): Axios client with organized sub-APIs
 - **Types** (`src/types/index.ts`): Shared TypeScript interfaces
-- **Path alias:** `@/` maps to `src/`
+- **Imports:** use relative paths. `@/` is declared in `tsconfig.json` but not in `vite.config.ts`, so it type-checks but won't resolve at runtime.
 
 ### Auth
-- JWT-based authentication with Auth0 on frontend
+- JWT-based authentication. `PROFILE=local` (the default) skips auth entirely; `team` and `server` enforce it.
 - Dev mode supports mock token: `Bearer mock-token-for-testing`
 - Three roles: ADMIN (full), EDITOR (create/update), VIEWER (read-only)
 - Mock dev users: admin/admin123, editor/editor123, viewer/viewer123
 
 ### Data model
 
-Multi-kind YAML (#106): any `.yaml` file inside a package folder may carry any subset of four top-level sections — `entities:`, `relationships:`, `rules:`, `perspectives:`. The loader is **content-driven**: it scans every file in the package folder, merges the sections, and raises a hard error with both paths on identifier collisions (same entity name, rule uuid, perspective uuid, relationship uuid). Filenames are a human convention only — `*.model.yaml` for mixed content, `*.perspective.yaml` for perspective-centric files, `package.yaml` reserved as the package marker.
+Multi-kind YAML (#106): any `.yaml` file inside a package folder may carry any subset of seven top-level sections — `entities:`, `relationships:`, `rules:`, `cases:`, `actions:`, `stateMachines:`, `events:`. `docs/format-reference.md` is the full on-disk spec. The loader is **content-driven**: it scans every file in the package folder, merges the sections, and raises a hard error with both paths on identifier collisions (e.g. same entity name, rule uuid, case uuid, relationship uuid). Filenames are a human convention only — `*.model.yaml` for mixed content, `*.case.yaml` for cases, `*.actions.yaml`, `*.events.yaml`, `*.statemachine.yaml`, `package.yaml` reserved as the package marker.
 
 - **Entities** belong to packages. Live in any `.yaml` under the package folder as an `entities:` entry. Default convention: one entity per `<Name>.model.yaml`. Entities carry attributes, metadata, stereotype, status, and (inline since #106) `reviewComments` and `rules`.
 - **Relationships** at package level in a `relationships:` section (conventionally `relationships.model.yaml`), with source/target entity UUIDs and cardinality.
 - **Stereotypes** define metadata schemas per element type. Stored in `<project-root>/.dico/stereotypes.yaml` or as schema-entities under `.dico/schemas/<slug>.entity.yaml` (#165). In the eshop sample, the schema-entity form is canonical and the legacy YAML is empty (`[]`). The reserved metadata key `displayName` on schema-entities holds the human-readable display name when it differs from the slug (e.g. `pii` → `PII`, `aggregate-root` → `Aggregate Root`). UUID stability: schema-entity UUIDs are generated once at migration time, committed to git, and never regenerated.
-- **Perspectives** define business views with BFS entity resolution and path-based annotations. Live anywhere in a package as a `perspectives:` section; default convention is one perspective per `<Name>.perspective.yaml` inside the owning package. The legacy project-root `perspectives/` folder is gone (#106).
+- **Cases** (renamed from **Perspectives** in #121) define business views with BFS entity resolution and path-based annotations. Live anywhere in a package as a `cases:` section; default convention is one per `<Name>.case.yaml`. Use "case" in new code: the `perspectives:` YAML key, `/perspectives` pages and `/api/perspectives` remain only as deprecated aliases.
+- **Actions, events and state machines** model behavior and live in their own package-level sections.
 - **Review comments** and **entity-scoped rules**: inlined on the entity as `entity.reviewComments` and `entity.rules`. The legacy `*.comments.yaml` / `*.rules.yaml` sidecars were eliminated in #106.
 - **Diagrams** stored as JSON files in `<project-root>/.dico/diagrams/`.
 
@@ -116,7 +128,7 @@ These three words are kept strictly separate. **Do not collapse them.**
 |---|---|---|---|
 | **Validation** | `attribute.validation` (nested object alongside `type` and `required`) | Data steward modelling the attribute | `maxLength`, `minLength`, `pattern`, `format`, `enum`, `minimum`, `maximum`, `precision`, `scale` |
 | **Constraint** | `entity.constraints[]` (top-level array of `PhysicalConstraint`) | DBA / persistence layer | `unique`, `check`, `foreignKey`, `index` — captured from SQL DDL or live DB introspection |
-| **Rule** | First-class `Rule` object (entity sidecar / package / perspective) | Business / domain expert | "Order total = sum of line items", "Active users must have a verified email" — cross-attribute, conditional, or lifecycle invariants |
+| **Rule** | First-class `Rule` object (entity / package / case / global) | Business / domain expert | "Order total = sum of line items", "Active users must have a verified email" — cross-attribute, conditional, or lifecycle invariants |
 
 **Do not** synthesize Rules from validation fields (the auto-synthesizer was deleted in #85 R2 — every entry it produced was already type metadata). The Integrity page (`/integrity`, see R5) is the single pane of glass that shows all three categories together with per-category filters.
 
@@ -124,16 +136,15 @@ These three words are kept strictly separate. **Do not collapse them.**
 - **Backend:** Jest + ts-jest (CJS transform with `moduleNameMapper` for `.js` extension stripping) + Supertest. Tests in `src/**/__tests__/`. Config: `jest.config.cjs`.
 - **Frontend:** Vitest + React Testing Library + MSW for API mocking. Setup in `src/test/setup.ts`.
 
-### @hamak/app-framework packages used
-- `@hamak/microkernel-api`, `@hamak/microkernel-spi`, `@hamak/microkernel-impl` — Core kernel with DI, commands, hooks
-- `@hamak/ui-store-api`, `@hamak/ui-store-impl` — Redux store management
-- `@hamak/ui-shell-api`, `@hamak/ui-shell-impl` — Shell/layout/theming
-- `@hamak/ui-remote-fs-api`, `@hamak/ui-remote-fs-impl` — Remote filesystem client
-- `@hamak/ui-remote-git-fs-impl` — Remote git client (frontend)
-- `@hamak/ui-remote-git-fs-backend` — Git service + routes (backend)
-- `@hamak/filesystem-server-api`, `@hamak/filesystem-server-impl` — Filesystem server with workspace management (backend)
-- `@hamak/notification` — Notification system (subpath exports: ., /api, /spi)
-- `@hamak/logging` — Pluggable logging system (subpath exports: ., /api, /spi)
+### Framework packages
+`vite.config.ts` aliases `@hamak/ui-store-api` to `@hamak/ui-store/api` so all `@hamak/*` packages share the same DI token Symbols. Removing the alias breaks token resolution when plugins activate.
+
+Two packages are single installs with subpath exports (`.`, `/api`, `/spi`), not `-api`/`-impl` pairs (the frontend tests check that these two lines exist):
+- `@hamak/notification` — toast notifications
+- `@hamak/logging` — pluggable logging
 
 ### API docs
 Swagger UI available at `/api-docs` when backend is running.
+
+### Releases
+Release and commit conventions are in `AGENTS.md`. Publishing and tagging are manual and need explicit maintainer approval.
