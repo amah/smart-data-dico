@@ -3,6 +3,7 @@ import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
 import type { Entity, GraphNode } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { moveToFreeSpot } from './freeSpot';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
 export interface PendingCreate {
@@ -22,7 +23,7 @@ interface EntityCreationState {
   saving: boolean;
   /**
    * Opens the modal. If `position` is omitted, the node is placed at the
-   * current viewport center.
+   * current viewport center, or the nearest free spot if that is taken.
    */
   startCreate: (defaultPackage: string, position?: { x: number; y: number }) => void;
   confirmCreate: (data: {
@@ -151,8 +152,10 @@ export function useCytoscapeEntityCreation(
             },
             position: pos,
           });
-          // Brief highlight pulse so the user can spot the new node
           const node = cy.getElementById(entity.uuid);
+          // A right-click chose its own spot; the view centre may be taken.
+          if (!pending.position) moveToFreeSpot(cy, node);
+          // Brief highlight pulse so the user can spot the new node
           node.addClass('highlighted');
           setTimeout(() => node.removeClass('highlighted'), 1800);
         }
