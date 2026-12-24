@@ -5,7 +5,7 @@ import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
-import { recenterDiagram } from './diagramViewport';
+import { recenterDiagram, zoomDiagram } from './diagramViewport';
 
 interface CytoscapeToolbarProps {
   cyRef: React.RefObject<Core | null>;
@@ -31,6 +31,16 @@ interface CytoscapeToolbarProps {
   // Format painter (#element-style) — style entities from the diagram.
   painter?: FormatPainter;
   styles?: ElementStyle[];
+}
+
+/** One labelled row of the phone options. */
+function PhoneGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <div className="mb-1 text-sm font-medium" aria-hidden="true">{label}</div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
+  );
 }
 
 export default function CytoscapeToolbar({
@@ -97,13 +107,11 @@ export default function CytoscapeToolbar({
   };
 
   const handleZoomIn = () => {
-    const cy = cyRef.current;
-    if (cy) cy.zoom({ level: cy.zoom() * 1.2, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+    zoomDiagram(cyRef.current, 1.2);
   };
 
   const handleZoomOut = () => {
-    const cy = cyRef.current;
-    if (cy) cy.zoom({ level: cy.zoom() / 1.2, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+    zoomDiagram(cyRef.current, 1 / 1.2);
   };
 
   const handleFit = () => {
@@ -181,9 +189,9 @@ export default function CytoscapeToolbar({
       type="text"
       // 16px text on phones: iOS zooms the page into smaller inputs.
       className={compact
-        ? 'input input-bordered h-11 flex-1 min-w-0 text-base'
+        ? 'input input-bordered h-11 flex-1 min-w-0 px-3 text-base'
         : 'input input-xs input-bordered w-40'}
-      placeholder="Search nodes..."
+      placeholder={compact ? 'Search' : 'Search nodes...'}
       aria-label="Search nodes"
       value={searchQuery}
       onChange={(e) => handleSearch(e.target.value)}
@@ -196,6 +204,30 @@ export default function CytoscapeToolbar({
     setOptionsOpen(false);
     action(...args);
   };
+
+  const layoutList = (
+    <>
+      {layouts.map((l) => (
+        <div key={l.id} className="flex items-center gap-1">
+          <button
+            className="btn btn-xs btn-ghost flex-1 justify-start"
+            onClick={andClose(() => onLoadLayout(l.id))}
+          >
+            {l.name}
+          </button>
+          <button
+            className="btn btn-xs btn-ghost text-error"
+            onClick={() => onDeleteLayout(l.id)}
+          >
+            &times;
+          </button>
+        </div>
+      ))}
+      {layouts.length === 0 && (
+        <div className="text-xs opacity-50 px-2 py-1">No saved layouts</div>
+      )}
+    </>
+  );
 
   const controls = (
     <>
@@ -265,21 +297,20 @@ export default function CytoscapeToolbar({
 
       {painterControls}
 
-      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
+      <div className="divider divider-horizontal mx-0 h-6" />
 
       {/* Zoom */}
       <div className="join">
         <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomIn} title="Zoom in">+</button>
         <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomOut} title="Zoom out">-</button>
-        {/* Phones have the Recenter button on the canvas. */}
-        {!compact && <button className="join-item btn btn-xs btn-ghost" onClick={handleFit} title="Recenter and fit the model">Recenter</button>}
+        <button className="join-item btn btn-xs btn-ghost" onClick={handleFit} title="Recenter and fit the model">Recenter</button>
       </div>
 
-      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
+      <div className="divider divider-horizontal mx-0 h-6" />
 
       {/* Search */}
-      {!compact && searchInput}
-      {!compact && <div className="divider divider-horizontal mx-0 h-6" />}
+      {searchInput}
+      <div className="divider divider-horizontal mx-0 h-6" />
 
       {/* Save / Load */}
       <div className="dropdown dropdown-end">
@@ -290,25 +321,7 @@ export default function CytoscapeToolbar({
           tabIndex={0}
           className="dropdown-content z-50 menu p-2 shadow bg-base-100 rounded-box w-52"
         >
-          {layouts.map((l) => (
-            <div key={l.id} className="flex items-center gap-1">
-              <button
-                className="btn btn-xs btn-ghost flex-1 justify-start"
-                onClick={andClose(() => onLoadLayout(l.id))}
-              >
-                {l.name}
-              </button>
-              <button
-                className="btn btn-xs btn-ghost text-error"
-                onClick={() => onDeleteLayout(l.id)}
-              >
-                &times;
-              </button>
-            </div>
-          ))}
-          {layouts.length === 0 && (
-            <div className="text-xs opacity-50 px-2 py-1">No saved layouts</div>
-          )}
+          {layoutList}
         </div>
       </div>
 
@@ -356,16 +369,119 @@ export default function CytoscapeToolbar({
     </>
   );
 
+  // Phones: the same commands in labelled rows. A selected choice is tinted, so
+  // the solid colour is left to the main action.
+  const chosen = (on: boolean) => (on
+    ? 'border-primary bg-primary/10 hover:bg-primary/10 hover:border-primary'
+    : 'border-base-300 bg-base-100');
+  const phoneChoice = (label: string, on: boolean, onChoose: () => void, title?: string) => (
+    <button
+      key={label}
+      type="button"
+      className={`join-item btn btn-sm flex-1 px-1 ${chosen(on)}`}
+      aria-pressed={on}
+      onClick={andClose(onChoose)}
+      title={title}
+    >
+      {label}
+    </button>
+  );
+  const phoneButton = 'btn btn-sm border-base-300 bg-base-100';
+
+  const phoneControls = (
+    <>
+      <PhoneGroup label="Arrange">
+        <div className="join flex-1">
+          {phoneChoice('Dagre', layoutName === 'dagre', () => onLayoutChange('dagre'), 'Hierarchical layout (Dagre)')}
+          {phoneChoice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
+          {phoneChoice('Force', layoutName === 'fcose', () => onLayoutChange('fcose'), 'Force-directed layout')}
+        </div>
+        <button type="button" className={phoneButton} onClick={andClose(onRunLayout)} title="Re-run layout">
+          Re-layout
+        </button>
+      </PhoneGroup>
+
+      {(layoutName === 'dagre' || layoutName === 'elk') && (
+        <PhoneGroup label="Direction">
+          <div className="join flex-1">
+            {(['TB', 'LR', 'BT', 'RL'] as LayoutDirection[]).map((dir) => (
+              phoneChoice(dir, layoutDirection === dir, () => onDirectionChange(dir))
+            ))}
+          </div>
+        </PhoneGroup>
+      )}
+
+      <PhoneGroup label="Saved layouts">
+        {showSaveDialog ? (
+          <>
+            <input
+              type="text"
+              className="input input-bordered flex-1 min-w-0"
+              placeholder="Layout name"
+              aria-label="Layout name"
+              value={layoutNameInput}
+              onChange={(e) => setLayoutNameInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+              autoFocus
+            />
+            <button type="button" className="btn btn-sm btn-primary" onClick={handleSave}>Save</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowSaveDialog(false)}>Cancel</button>
+          </>
+        ) : (
+          <>
+            <div className="dropdown flex-1">
+              <label tabIndex={0} className={`${phoneButton} w-full`}>Layouts ({layouts.length})</label>
+              <div tabIndex={0} className="dropdown-content z-50 menu p-2 shadow bg-base-100 rounded-box w-64">
+                {layoutList}
+              </div>
+            </div>
+            <button type="button" className={`${phoneButton} flex-1`} onClick={() => setShowSaveDialog(true)}>
+              Save layout
+            </button>
+          </>
+        )}
+      </PhoneGroup>
+
+      <PhoneGroup label="Export">
+        <button type="button" className={`${phoneButton} flex-1`} onClick={andClose(handleExportPng)}>PNG</button>
+        <button type="button" className={`${phoneButton} flex-1`} onClick={andClose(handleExportSvg)}>SVG</button>
+      </PhoneGroup>
+
+      {onToggleOrmAnnotations && (
+        <PhoneGroup label="Show">
+          <button
+            type="button"
+            className={`btn btn-sm flex-1 ${chosen(!!ormAnnotations)}`}
+            aria-pressed={!!ormAnnotations}
+            onClick={onToggleOrmAnnotations}
+          >
+            ORM details
+          </button>
+        </PhoneGroup>
+      )}
+
+      {/* Nothing to paint with until a style has been copied. */}
+      {painter && painter.clipboard !== null && (
+        <PhoneGroup label="Copied style">{painterControls}</PhoneGroup>
+      )}
+    </>
+  );
+
   if (compact) {
     return (
       <div ref={toolbarRef} className="relative bg-base-200 rounded-t-lg border-b border-base-300">
         <div className="flex items-center gap-2 p-2 [&_.btn]:h-11">
           {searchInput}
           {painter?.armed && !optionsOpen && painterControls}
+          {onAddEntity && !painter?.armed && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={andClose(onAddEntity)}>
+              + Entity
+            </button>
+          )}
           <button
             ref={optionsButtonRef}
             type="button"
-            className="btn btn-sm btn-ghost border-base-300"
+            className={`btn btn-sm ${chosen(optionsOpen)}`}
             aria-expanded={optionsOpen}
             onClick={() => setOptionsOpen((v) => !v)}
           >
@@ -374,8 +490,8 @@ export default function CytoscapeToolbar({
         </div>
         {optionsOpen && (
           // Overlays the canvas: pushing it down would resize and re-fit the diagram.
-          <div className="absolute inset-x-0 top-full z-50 flex flex-wrap items-center gap-2 p-2 bg-base-200 border-b border-base-300 shadow-lg [&_.btn]:h-11 [&_.btn]:min-w-11 [&_.input]:h-11 [&_.input]:text-base">
-            {controls}
+          <div className="absolute inset-x-0 top-full z-50 flex flex-col gap-4 p-3 bg-base-200 border-b border-base-300 shadow-lg [&_.btn]:h-11 [&_.btn]:min-w-11 [&_.input]:h-11 [&_.input]:text-base">
+            {phoneControls}
           </div>
         )}
       </div>

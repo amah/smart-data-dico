@@ -35,6 +35,12 @@ export function showAboveSheet(cy: Core, eles: Collection, sheetFraction: number
   }, { duration: 250 });
 }
 
+/** Zoom by `factor`, keeping the centre of the view in place. */
+export function zoomDiagram(cy: Core | null, factor: number): void {
+  if (!cy || cy.destroyed()) return;
+  cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+}
+
 /**
  * Re-synchronise Cytoscape with its container before fitting all elements.
  * This makes recovery reliable after the canvas has resized or been panned
