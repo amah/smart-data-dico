@@ -27,6 +27,7 @@ import { metadataTypeRegistry } from './metadata/index.js';
 import { schemaEntityService } from './schemaEntityService.js';
 import { toLegacyStereotypeView, fromLegacyStereotypeView } from './schemaEntityView.js';
 import { getSchemaPackagePath } from '../utils/fileOperations.js';
+import { listProfileStereotypes, metaclassOf } from './metamodelService.js';
 import { writeSchemaEntity, deleteSchemaEntity } from './schemaEntityWriter.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import type { IStorageBackend } from '../storage/contract/IStorageBackend.js';
@@ -123,13 +124,30 @@ export class StereotypeService {
       }
     }
 
-    if (appliesTo) return merged.filter(s => s.appliesTo === appliesTo);
-    return merged;
+    // UML view: every stereotype extends a metaclass. The project's own
+    // definition wins over one with the same id from a profile.
+    const own = new Set(merged.map(s => s.id));
+    const all = [
+      ...merged.map(s => ({ ...s, metaclass: metaclassOf(s) })),
+      ...(await listProfileStereotypes()).filter(s => !own.has(s.id)),
+    ];
+
+    if (appliesTo) return all.filter(s => s.appliesTo === appliesTo);
+    return all;
   }
 
   async getStereotype(id: string): Promise<Stereotype | null> {
     const all = await this.getAllStereotypes();
     return all.find(s => s.id === id) || null;
+  }
+
+  private async findInProfile(id: string): Promise<Stereotype | undefined> {
+    return (await listProfileStereotypes()).find(s => s.id === id);
+  }
+
+  private async missingMessage(id: string): Promise<string> {
+    const found = await this.findInProfile(id);
+    return found ? `Stereotype '${id}' belongs to profile '${found.profile}' and is changed there` : 'Stereotype not found';
   }
 
   // ── Write-path routing (#165b) ──────────────────────────────────────
@@ -173,6 +191,11 @@ export class StereotypeService {
     }
     if (!['package', 'entity', 'attribute', 'model', 'relationship'].includes(data.appliesTo)) {
       return { success: false, errors: ['appliesTo must be one of: package, entity, attribute, model, relationship'] };
+    }
+
+    const fromProfile = await this.findInProfile(data.id);
+    if (fromProfile) {
+      return { success: false, errors: [`Stereotype '${data.id}' already exists in profile '${fromProfile.profile}'`] };
     }
 
     const useSchemaPath = await this.preferSchemaEntityWrite();
@@ -258,7 +281,7 @@ export class StereotypeService {
     // Legacy write path
     const all = await this.readLegacyStereotypes();
     const index = all.findIndex(s => s.id === id);
-    if (index === -1) return { success: false, errors: ['Stereotype not found'] };
+    if (index === -1) return { success: false, errors: [await this.missingMessage(id)] };
 
     all[index] = {
       ...all[index],
@@ -289,7 +312,7 @@ export class StereotypeService {
     // Legacy delete path
     const all = await this.readLegacyStereotypes();
     const filtered = all.filter(s => s.id !== id);
-    if (filtered.length === all.length) return { success: false, errors: ['Stereotype not found'] };
+    if (filtered.length === all.length) return { success: false, errors: [await this.missingMessage(id)] };
     await this.writeStereotypes(filtered);
     return { success: true };
   }

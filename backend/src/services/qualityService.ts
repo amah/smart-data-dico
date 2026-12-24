@@ -30,6 +30,8 @@ interface QualityReport {
 
 class QualityService {
   async getQualityReport(service?: string): Promise<QualityReport> {
+    // Loaded once: looking each one up again would re-read them per entity.
+    const stereotypes = new Map((await stereotypeService.getAllStereotypes()).map(s => [s.id, s]));
     const services = service ? [service] : await listMicroservices();
     const packages: PackageQuality[] = [];
 
@@ -60,7 +62,7 @@ class QualityService {
         // Check stereotype compliance
         let stereotypeCompliant = true;
         if (entity.stereotype) {
-          const stereotype = await stereotypeService.getStereotype(entity.stereotype);
+          const stereotype = stereotypes.get(entity.stereotype);
           if (stereotype) {
             const errors = stereotypeService.validateMetadata(stereotype, entity.metadata);
             stereotypeCompliant = errors.length === 0;

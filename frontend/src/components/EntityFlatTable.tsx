@@ -103,7 +103,7 @@ const EntityFlatTable = () => {
       const [pkgs, rules, styles, styleRules] = await Promise.all([
         entityApi.getAllPackages(),
         configApi.getHideRules().catch((): HideRule[] => []),
-        configApi.getElementStyles().catch((): ElementStyle[] => []),
+        configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
         configApi.getStyleRules().catch((): StyleRule[] => []),
       ]);
       setCompiledRules(compileHideRules(rules));

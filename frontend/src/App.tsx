@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';
 import CreateDictionaryPage from './pages/CreateDictionaryPage';
 import StereotypesPage from './pages/StereotypesPage';
+import MetamodelPage from './pages/MetamodelPage';
 import SavePublishPage from './pages/SavePublishPage';
 import WorkspacesPage from './pages/WorkspacesPage';
 import MergePage from './pages/MergePage';
@@ -115,6 +116,7 @@ function App() {
 
         {/* Stereotypes */}
         <Route path="stereotypes" element={<StereotypesPage />} />
+        <Route path="metamodel" element={<MetamodelPage />} />
 
         {/* Search */}
         <Route path="search" element={<SearchComponent />} />

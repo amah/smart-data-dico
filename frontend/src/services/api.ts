@@ -683,6 +683,54 @@ export const stereotypeApi = {
   },
 };
 
+export interface Metaclass {
+  name: string;
+  specializes?: string;
+  isAbstract?: boolean;
+  description: string;
+  storedAs?: string;
+  stereotypeTarget?: StereotypeTarget;
+}
+
+export interface MetamodelProfile {
+  name: string;
+  label: string;
+  version?: string;
+  description?: string;
+  extends: string[];
+  builtIn: boolean;
+  file?: string;
+  active: boolean;
+  /** The definition as written, in YAML or JSON. */
+  content: string;
+  stereotypes: Array<{
+    name: string;
+    label?: string;
+    description?: string;
+    appliesTo: string;
+    specializes?: string;
+    isAbstract?: boolean;
+    properties: Stereotype['metadataDefinitions'];
+    notation?: { badge?: string };
+  }>;
+}
+
+export interface Metamodel {
+  uml: { name: string; version: string; metaclasses: Metaclass[] };
+  /** Built-in profiles the project asks for. */
+  applied: string[];
+  profiles: MetamodelProfile[];
+  problems: Array<{ profile: string; severity: 'error' | 'warning'; message: string }>;
+}
+
+// Metamodel API endpoints — the UML core and its profiles
+export const metamodelApi = {
+  get: async (): Promise<Metamodel> => (await api.get('/metamodel')).data.data,
+  apply: async (profiles: string[]) => { await api.put('/metamodel/applied', { profiles }); },
+  saveProfile: async (name: string, content: string) => { await api.put(`/metamodel/profiles/${encodeURIComponent(name)}`, { content }); },
+  deleteProfile: async (name: string) => { await api.delete(`/metamodel/profiles/${encodeURIComponent(name)}`); },
+};
+
 // Package CRUD API endpoints
 export const packageApi = {
   createPackage: async (data: { name: string; description?: string; type?: string; metadata?: any[] }) => {
@@ -773,6 +821,11 @@ export const configApi = {
   },
   getElementStyles: async (): Promise<ElementStyle[]> => {
     const response = await api.get('/config/element-styles');
+    return response.data.data || [];
+  },
+  /** The project's styles plus the notation of the active UML profiles. For drawing, not for editing. */
+  getEffectiveElementStyles: async (): Promise<ElementStyle[]> => {
+    const response = await api.get('/metamodel/element-styles');
     return response.data.data || [];
   },
   putElementStyles: async (styles: ElementStyle[]): Promise<ElementStyle[]> => {

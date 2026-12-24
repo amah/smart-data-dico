@@ -434,6 +434,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
             tabIndex={0}
             className="menu menu-sm dropdown-content mt-1 z-[50] p-2 shadow bg-base-100 rounded-box w-52 text-base-content"
           >
+            <li><Link to="/metamodel">Metamodel</Link></li>
             <li><Link to="/stereotypes">Stereotypes</Link></li>
             <li><Link to="/import-export">Import / Export</Link></li>
             <li className="border-t border-base-300 mt-1 pt-1">

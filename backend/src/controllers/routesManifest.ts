@@ -42,6 +42,7 @@ export const KNOWN_ROUTES: readonly RouteEntry[] = [
   { pattern: '/integrity',                                                     description: 'Integrity dashboard — unified validations + constraints + rules (#85 R5).' },
   { pattern: '/quality',                                                       description: 'Quality dashboard.' },
   { pattern: '/stereotypes',                                                   description: 'Stereotype management (metadata schemas per element type).' },
+  { pattern: '/metamodel',                                                     description: 'Metamodel — the UML core and the profiles (such as DDD) that extend it with stereotypes.' },
   { pattern: '/types',                                                         description: 'Derived data types (#107).' },
   { pattern: '/diff/logical',                                                  description: 'Logical model diff between commits.' },
   { pattern: '/diff/physical',                                                 description: 'Physical model diff.' },

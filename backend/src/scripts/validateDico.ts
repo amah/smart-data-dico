@@ -59,6 +59,8 @@ import { isValidUUID } from '../utils/uuid.js';
 import { validateRule } from '../models/Rule.js';
 import { FLOW_STEP_KINDS, type FlowStep } from '../models/Action.js';
 import { validateDerivedTypes, type DerivedType } from '../services/dicoConfigService.js';
+import { listProfileProblems } from '../services/metamodelService.js';
+import { stereotypeService } from '../services/stereotypeService.js';
 import { ORM_KEYS, ORM_ENUM_VALUES, ORM_CASCADE_VALUES, ORM_FLAG_KEYS } from '../models/ormVocabulary.js';
 
 const WS = wsId('dictionaries');
@@ -811,6 +813,34 @@ export async function validateProject(root: string, report: Report): Promise<voi
 
   // Cross-entity ORM inheritance guardrails (cycles, strategy placement, …).
   checkOrmInheritance(models, report);
+
+  await checkMetamodel(root, models, report);
+}
+
+/** UML profiles are valid, and elements use stereotypes meant for their kind. */
+async function checkMetamodel(root: string, models: Array<{ pkg: string; model: PackageModel }>, report: Report): Promise<void> {
+  for (const p of await listProfileProblems()) {
+    const add = p.severity === 'error' ? report.error.bind(report) : report.warn.bind(report);
+    add('profile.invalid', `Profile '${p.profile}': ${p.message}`, path.join(root, '.dico', 'profiles'), p.profile);
+  }
+
+  const stereotypes = new Map((await stereotypeService.getAllStereotypes()).map(s => [s.id, s]));
+  const check = (id: string | undefined, target: string, owner: string, label: string, uuid: string) => {
+    if (!id) return;
+    const found = stereotypes.get(id);
+    if (!found) report.warn('stereotype.unknown', `${owner} uses stereotype '${id}', which is not defined`, label, uuid);
+    else if (found.appliesTo !== target) {
+      report.warn('stereotype.target', `${owner} uses stereotype '${id}', which applies to ${found.metaclass}, not to this kind of element`, label, uuid);
+    }
+  };
+  for (const { pkg, model } of models) {
+    for (const e of model.entities) {
+      check(e.stereotype, 'entity', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid);
+    }
+    for (const r of model.relationships) {
+      check(r.stereotype, 'relationship', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid);
+    }
+  }
 }
 
 async function main(): Promise<void> {

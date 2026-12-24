@@ -19,6 +19,7 @@ my-project/                          # Project root (named anything)
 ├── .dico/                           # Project-level system files
 │   ├── stereotypes.yaml             # Legacy metadata-schema store (often `[]` — see §8)
 │   ├── metadata.yaml                # (optional) model-level metadata (#94)
+│   ├── profiles/                    # UML profiles = custom metamodels (§8.1)
 │   ├── schemas/                     # Schema-entities = stereotype defs (#165)
 │   │   └── <slug>.entity.yaml
 │   └── diagrams/                    # Saved diagram layouts
@@ -321,6 +322,51 @@ entities:
 
 - The reserved metadata key `displayName` holds the human-readable name when it differs from the slug (`aggregate-root` → `Aggregate Root`).
 - **UUID stability:** schema-entity UUIDs are generated once at migration time, committed to git, and never regenerated.
+
+### 8.1 UML and profiles
+
+Models are based on UML. The YAML in this document stays the storage format; UML gives it its meaning. Each stereotype extends a UML metaclass:
+
+| `appliesTo` in a schema-entity | UML metaclass |
+|---|---|
+| `entity` | `Class` |
+| `attribute` | `Property` |
+| `relationship` | `Association` |
+| `package` | `Package` |
+| `model` | `Model` |
+
+A **profile** is a named set of stereotypes, and is how you add a custom metamodel. It can only extend UML, not add concepts unrelated to it.
+
+- **Built-in:** `ddd`. It takes effect when `dico.config.json` has `"profiles": ["ddd"]`, or when a project profile extends it.
+- **Project:** `.dico/profiles/<name>.yaml` (`.yml` and `.json` also work). These always take effect.
+
+```yaml
+# .dico/profiles/shop.yaml
+name: shop                       # lower-case words joined by dashes
+label: Shop
+extends: ddd                     # uml (default), a profile, or a list
+stereotypes:
+  - name: priced-aggregate       # what elements store in `stereotype:`
+    label: Priced Aggregate
+    description: An aggregate that carries an amount.
+    specializes: aggregate-root  # inherits metaclass, properties and notation
+    properties:                  # UML tagged values; stored in the element's `metadata`
+      - { name: currency, type: string, required: true }
+    notation:                    # how diagrams draw it
+      badge: PA
+      border: warning
+  - name: sku
+    appliesTo: Property          # needed when there is no `specializes`
+```
+
+- `properties[].type` is one of the metadata types: `string`, `number`, `boolean`, `date`, `flag`, `rule`, `enum` (with its values in `enum`), `object` (with `fields`), `array` (with `items`).
+- `notation` takes the fields of an element style (§2.2) except `name`, `label` and `default`. An `elementStyles[]` entry named after the stereotype replaces it.
+- `isAbstract: true` makes a stereotype a base for others only.
+- A project stereotype (`.dico/schemas`) with the same id as a profile's wins wherever stereotypes are listed. Stereotypes that specialize it still inherit from the profile's version.
+- A profile with an error is ignored, as are those extending it, and the validator reports it. The other profiles still work.
+- Metaclasses the dictionary can't stereotype yet, such as `Component` or `Operation`, are accepted with a warning.
+
+Profiles are edited on the **Metamodel** page (`/metamodel`), which also lists the UML core. `GET /api/metamodel?format=yaml` returns everything as YAML.
 
 ### 7.1 Reserved `system.*` metadata keys
 

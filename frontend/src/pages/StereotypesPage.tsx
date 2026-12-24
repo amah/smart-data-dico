@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useService } from '../kernel/useService';
 import { STEREOTYPE_SERVICE_TOKEN } from '../kernel/tokens';
 import type { StereotypeService } from '../plugins/data-dictionary/services/StereotypeService';
@@ -21,7 +22,7 @@ const TARGET_LABELS: Record<StereotypeTarget, string> = {
   model: 'Model Stereotypes',
 };
 
-const VISIBLE_TARGETS: StereotypeTarget[] = ['entity', 'attribute', 'package'];
+const VISIBLE_TARGETS: StereotypeTarget[] = ['entity', 'attribute', 'relationship', 'package', 'model'];
 
 export default function StereotypesPage() {
   const service = useService<StereotypeService>(STEREOTYPE_SERVICE_TOKEN);
@@ -158,7 +159,7 @@ export default function StereotypesPage() {
               color: 'var(--text-subtle)',
             }}
           >
-            Define metadata schemas for packages, entities, and attributes.
+            Qualify model elements and give them extra fields. Each one extends a UML metaclass.
           </p>
         </div>
         <Toolbar.Spacer />
@@ -213,6 +214,7 @@ export default function StereotypesPage() {
                 }}
               >
                 {label}
+                {items[0].metaclass && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}> (UML {items[0].metaclass})</span>}
               </h3>
               <div
                 style={{
@@ -293,11 +295,16 @@ const StereotypeCard = ({ stereotype: s, onEdit, onDelete }: StereotypeCardProps
           {s.name}
         </div>
         <Chip tone="neutral">{s.id}</Chip>
+        {s.specializes && <span style={{ marginLeft: 6, fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>extends {s.specializes}</span>}
       </div>
+      {s.profile ? (
+        <Link to="/metamodel" className="underline" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>From a profile</Link>
+      ) : (
       <div style={{ display: 'inline-flex', gap: 4 }}>
         <Button size="sm" variant="ghost" icon="edit" iconOnly aria-label="edit" onClick={onEdit} />
         <Button size="sm" variant="ghost" icon="close" iconOnly aria-label="delete" onClick={onDelete} />
       </div>
+      )}
     </div>
     {s.description && (
       <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>

@@ -44,6 +44,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   '/import-export',
   '/quality',
   '/stereotypes',
+  '/metamodel',
   '/search',
   '/entities/flat',
   '/flat/packages',

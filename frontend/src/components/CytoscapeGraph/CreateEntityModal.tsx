@@ -105,7 +105,7 @@ export default function CreateEntityModal({
             >
               <option value="">(none)</option>
               {stereotypes.map((s) => (
-                <option key={s.id} value={s.id}>{s.id}</option>
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           </div>

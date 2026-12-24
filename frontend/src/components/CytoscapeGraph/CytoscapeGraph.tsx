@@ -53,7 +53,7 @@ export default function CytoscapeGraph({
   const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
   useEffect(() => {
     let alive = true;
-    Promise.all([configApi.getElementStyles().catch((): ElementStyle[] => []), configApi.getStyleRules().catch((): StyleRule[] => [])])
+    Promise.all([configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []), configApi.getStyleRules().catch((): StyleRule[] => [])])
       .then(([s, r]) => { if (alive) { setElementStyles(s); setStyleRules(r); } });
     return () => { alive = false; };
   }, []);

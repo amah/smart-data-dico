@@ -70,7 +70,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
 
   useEffect(() => {
     stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-    configApi.getElementStyles().then(setElementStyles).catch(() => {});
+    configApi.getEffectiveElementStyles().then(setElementStyles).catch(() => {});
     servicesApi.getAllServices().then((r) => setAllPackages(r?.data ?? [])).catch(() => {});
   }, []);
 

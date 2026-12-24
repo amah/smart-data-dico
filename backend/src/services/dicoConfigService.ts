@@ -103,6 +103,8 @@ export interface DicoConfig {
   hideRules?: HideRule[];
   elementStyles?: ElementStyle[];
   styleRules?: StyleRule[];
+  /** Built-in UML profiles this project applies, e.g. `ddd`. */
+  profiles?: string[];
 }
 
 const HIDE_MATCH_KINDS = new Set(['physicalTableName', 'entityName', 'packageName']);
@@ -134,6 +136,11 @@ export async function readConfig(): Promise<DicoConfig> {
 async function writeConfig(next: DicoConfig): Promise<void> {
   const body = JSON.stringify(next, null, 2) + '\n';
   await storageRegistry.getBackend().write(DICT_WS, CONFIG_PATH, body);
+}
+
+/** Replace some top-level fields, keeping the rest. */
+export async function updateConfig(changes: Partial<DicoConfig>): Promise<void> {
+  await writeConfig({ ...(await readConfig()), ...changes });
 }
 
 /** Return the current `types[]` list, or `[]` if unset. */

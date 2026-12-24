@@ -351,6 +351,12 @@ export interface Stereotype {
   domain?: string;
   appliesTo: StereotypeTarget;
   metadataDefinitions: MetadataDefinition[];
+  /** UML metaclass it extends, e.g. `Class`. */
+  metaclass?: string;
+  /** UML profile that defines it; absent for the project's own stereotypes. */
+  profile?: string;
+  /** Parent stereotype in the profile. Its fields are already included. */
+  specializes?: string;
 }
 
 /**
