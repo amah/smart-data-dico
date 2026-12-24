@@ -130,6 +130,7 @@ function makeMockServices(overrides: Partial<{
       deleteEntity: jest.fn().mockResolvedValue(deleteEntityResult),
       getEntitySchema: jest.fn().mockResolvedValue(existingEntity),
       findEntityAcrossPackages: jest.fn().mockResolvedValue(findAcrossResult),
+      getServiceEntities: jest.fn().mockResolvedValue([]),
       getPackageRelationships: jest.fn().mockResolvedValue(packageRelationships),
       createRelationship: jest.fn().mockResolvedValue(createRelationshipResult),
       updateRelationship: jest.fn().mockResolvedValue(updateRelationshipResult),

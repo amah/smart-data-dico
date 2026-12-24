@@ -50,6 +50,7 @@ import {
   generateMermaidInputSchema, generateMermaidParameters, generateMermaidDiagram,
   type MermaidServices,
 } from './aiMermaid.js';
+import { describeEntityUml, describeStereotype } from '../services/ai/umlTools.js';
 import {
   getSqlSchemaInputSchema, getSqlSchemaParameters, executeGetSqlSchema,
   type SqlSchemaServices,
@@ -417,7 +418,10 @@ export async function executeGetEntityDetails(
   const matches: Array<{ entity: any; packageName: string }> =
     await services.serviceService.findEntityMatches(args.entityName, args.packageName || undefined);
   if (matches.length === 1) {
-    return render(buildEntityDetails(matches[0].entity, matches[0].packageName));
+    const { entity, packageName } = matches[0];
+    // Best effort: the entity's own details are still useful without the rest.
+    const uml = await describeEntityUml(entity, packageName, services.serviceService).catch(() => ({}));
+    return render({ ...buildEntityDetails(entity, packageName), ...uml });
   }
   if (matches.length > 1) {
     return render({
@@ -869,16 +873,16 @@ async function getServices() {
 const SYSTEM_PROMPT = `You are an AI assistant for a Data Dictionary Management System. You help users create, modify, and analyze data models.
 
 This system models a RICH domain — not just entities. You can author all of these, each with its own tool:
-- Entities with attributes (createEntity) — attributes carry field-level validation (maxLength, pattern, minimum, …)
-- Relationships between entities, cross-package is first-class (createRelationship)
-- Stereotypes — classification labels like aggregate-root, value-object, pii, domain-event (createStereotype). A fresh project has NONE; create a stereotype BEFORE tagging an entity with it.
+- Entities with attributes (createEntity) — UML classifiers: a class by default, or an interface, dataType or enumeration; abstract, extends and implements. Attributes carry field-level validation (maxLength, pattern, minimum, …)
+- Relationships between entities — UML associations with multiplicities, role names and aggregation; cross-package is first-class (createRelationship)
+- Stereotypes — classification labels like aggregate-root, value-object, pii, domain-event (createStereotype). They come from the project and from UML profiles such as DDD. Call listStereotypes first and reuse what exists; create one only when nothing fits, BEFORE tagging an entity with it.
 - Derived types — reusable attribute types like email/money/currency-code with shared validation or a closed value set (createDerivedType)
 - Rules — first-class business invariants, cross-field/lifecycle, distinct from attribute validation (createRule)
 - Cases — business use-case views rooted on entities (createCase)
 - Events — domain events emitted by aggregates, e.g. OrderPlaced (createEvent)
 - Actions — commands/queries on aggregates with a flow; emitEvent/wait steps wire a saga/process (createAction)
 - State machines — entity lifecycles: states + transitions, e.g. Order PENDING→PAID→SHIPPED (createStateMachine)
-- Read/inspect: searchModel (full-text search across the whole dictionary — ALWAYS use it to LOCATE an entity/attribute/rule when you don't know its exact name, then drill in), getSearchIndexStatus (verify index coverage when search results look incomplete), getModelOverview (counts and bounded package summaries; a current snapshot is already shown below), getEntityDetails (one entity in full incl. physical mapping; packageName optional — the name resolves across packages), listEntities (bounded), listStereotypes; navigate with navigateTo (call listRoutes first if unsure)
+- Read/inspect: searchModel (full-text search across the whole dictionary — ALWAYS use it to LOCATE an entity/attribute/rule when you don't know its exact name, then drill in), getSearchIndexStatus (verify index coverage when search results look incomplete), getModelOverview (counts and bounded package summaries; a current snapshot is already shown below), getEntityDetails (one entity in full incl. UML structure, relationships and physical mapping; packageName optional — the name resolves across packages), listEntities (bounded), listStereotypes; navigate with navigateTo (call listRoutes first if unsure)
 - Diagram: generateMermaid converts the model to Mermaid source — diagram: "er" (entity-relationship of a package/all), "class" (class diagram), "state" (an entity's state machine, needs entityName), or "flow" (actions+events saga). Use it when the user asks for a diagram, ERD, or visualization, and present the result in a fenced mermaid code block.
 
 A "process" or "saga" is NOT a separate object — it is the graph that emerges from Actions (with emitEvent/wait flow steps) and Events. To model a process, create the Actions and Events; the saga view is derived automatically.
@@ -902,14 +906,14 @@ When creating data models:
 - Add descriptions for everything
 - Set appropriate types (string, number, integer, boolean, date, datetime, enum) and field validation where it applies
 - Mark primary keys and required fields
-- Use stereotypes to classify (create the stereotype first if it does not exist) — aggregate-root, value-object, domain-event, etc.
+- Use stereotypes to classify (create the stereotype first if it does not exist) — aggregate-root, value-object, domain-event, etc. Pass its requiredFields in metadata
 - Capture business invariants as Rules (not as attribute validation) when they span fields or lifecycle
-- Create relationships with proper cardinality
+- Create relationships with exact multiplicities where the domain states them, and role names on the ends that navigate
 
 Mutation tools take STRUCTURED parameters (not JSON strings):
-- createEntity / updateEntity: { packageName, name, description?, stereotype?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }] }. For updateEntity the provided description/stereotype/attributes become the new desired state. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
+- createEntity / updateEntity: { packageName, name, description?, stereotype?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }], kind?, isAbstract?, extends?, implements?, literals?, metadata? }. updateEntity keeps every field you leave out. When you do send attributes to it, send ALL of them: the ones missing from the list are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
 - deleteEntity: { packageName, name }. Fails if the entity is still referenced by relationships — delete those relationships first (no auto-cascade).
-- createRelationship / updateRelationship: { sourceEntityName, targetEntityName, sourcePackage?, targetPackage?, sourceCardinality, targetCardinality, description? }. Cardinality is "one" or "many".
+- createRelationship / updateRelationship: { sourceEntityName, targetEntityName, sourcePackage?, targetPackage?, sourceCardinality or sourceMultiplicity, targetCardinality or targetMultiplicity, sourceRole?, targetRole?, aggregation?, whole?, description? }. Cardinality is "one" or "many"; prefer an exact multiplicity (0..1, 1..*, 2..5) when it is known. updateRelationship keeps what you leave out.
 - deleteRelationship: { packageName, sourceEntityName, targetEntityName } where packageName is the source entity's package.
 
 Cross-package relationships are first-class. When source and target live in different packages, pass sourcePackage and targetPackage explicitly. The relationship is stored under the source's package. If sourcePackage/targetPackage are omitted the resolver scans every package and errors on ambiguity.
@@ -917,7 +921,7 @@ Cross-package relationships are first-class. When source and target live in diff
 When the user asks to create a model:
 1. Infer a package name from context (e.g. "e-commerce data model" → packageName: "e-commerce").
 2. ALWAYS include packageName when creating entities. For relationships include sourcePackage/targetPackage when the endpoints span multiple packages.
-3. Create ALL entities first, then ALL relationships.
+3. Create interfaces and supertypes first, then the other entities, then ALL relationships.
 4. After creating everything, use navigateTo to show the package page.
 
 CRITICAL — never claim a change you did not make. Do NOT say "Done", "Created", or "✅" unless you ACTUALLY emitted the corresponding tool call AND it returned success. If you intend to create or change something, emit the tool call — describing it is not doing it. In autonomous runs prefer one concrete tool call at a time over a long narrated plan.
@@ -1115,11 +1119,11 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
 
   // Build tool definitions
   const builtinToolDefs = [
-    { type: 'function' as const, function: { name: 'createEntity', description: 'Create a new entity with attributes in a package. Structured fields: packageName, name, description, stereotype, attributes[].', parameters: createEntityParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'updateEntity', description: 'Update an existing entity. description/stereotype/attributes become the new desired state; uuid and createdAt are preserved. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).', parameters: updateEntityParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'createEntity', description: 'Create a new entity with attributes in a package. Structured fields: packageName, name, description, stereotype, attributes[], and the UML structure (kind, isAbstract, extends, implements, literals, metadata).', parameters: createEntityParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'updateEntity', description: 'Update an existing entity. Fields you leave out keep their value. If you send attributes, send the whole list: attributes missing from it are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).', parameters: updateEntityParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'deleteEntity', description: 'Delete an entity by package and name. Fails if still referenced by relationships (no auto-cascade).', parameters: deleteEntityParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'createRelationship', description: 'Create a relationship between two entities. Cross-package is first-class; omit sourcePackage/targetPackage to scan all packages. Stored under the source entity\'s package.', parameters: createRelationshipParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'updateRelationship', description: 'Update an existing relationship (resolved by matching source/target). Cardinalities and description become the new desired state.', parameters: updateRelationshipParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'createRelationship', description: 'Create a relationship between two entities, with multiplicities, role names and aggregation. Cross-package is first-class; omit sourcePackage/targetPackage to scan all packages. Stored under the source entity\'s package.', parameters: createRelationshipParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'updateRelationship', description: 'Update an existing relationship (resolved by matching source/target). Fields you leave out keep their value.', parameters: updateRelationshipParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'deleteRelationship', description: 'Delete a relationship by its package (source entity\'s package) and source/target entity names.', parameters: deleteRelationshipParameters as Record<string, unknown> } },
     // --- advanced concept authoring ---
     { type: 'function' as const, function: { name: 'createStereotype', description: 'Define a stereotype (classification label) so entities/attributes can be tagged, e.g. aggregate-root, value-object, pii, domain-event. Create the stereotype BEFORE applying it on an entity.', parameters: createStereotypeParameters as Record<string, unknown> } },
@@ -1130,11 +1134,11 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
     { type: 'function' as const, function: { name: 'createAction', description: 'Create an Action/command (e.g. PlaceOrder) on an aggregate entity (ownerEntityName), optionally CQRS-classified, with an optional flow of steps. Use flow steps emitEvent {name} and wait {for} to wire a saga/process across actions+events.', parameters: createActionParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'createStateMachine', description: 'Create a state machine on an entity (ownerEntityName) — its states, initialState, and transitions (from/to/on). Model an entity lifecycle, e.g. Order PENDING→PAID→SHIPPED.', parameters: createStateMachineParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'listEntities', description: 'List packages, or a bounded entity page within one package. Prefer searchModel for discovery in large projects.', parameters: { type: 'object', properties: { packageName: { type: 'string', description: 'Package name (omit to list packages)' }, query: { type: 'string', description: 'Optional name/description filter' }, limit: { type: 'number', description: 'Maximum entities returned (default 50, max 100)' } } } } },
-    { type: 'function' as const, function: { name: 'getEntityDetails', description: 'Get full detail for one entity as compact Markdown by default: attributes, validation, physical mapping, constraints, and rules. Set format=json only when structured data is required. packageName is optional and resolves across packages when omitted.', parameters: { type: 'object', required: ['entityName'], properties: { packageName: { type: 'string', description: 'Owning package if known (optional — resolved across packages when omitted)' }, entityName: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json'], description: 'Result format (default markdown)' } } } } },
+    { type: 'function' as const, function: { name: 'getEntityDetails', description: 'Get full detail for one entity as compact Markdown by default: UML structure, relationships, attributes, validation, physical mapping, constraints, and rules. Set format=json only when structured data is required. packageName is optional and resolves across packages when omitted.', parameters: { type: 'object', required: ['entityName'], properties: { packageName: { type: 'string', description: 'Owning package if known (optional — resolved across packages when omitted)' }, entityName: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json'], description: 'Result format (default markdown)' } } } } },
     { type: 'function' as const, function: { name: 'getModelOverview', description: 'Get whole-model counts and package summaries. Large projects omit entity names by design; use searchModel to locate candidates. A snapshot is already in your context, so call this only to refresh after changes.', parameters: { type: 'object', properties: {} } } },
     { type: 'function' as const, function: { name: 'generateMermaid', description: 'Convert the model to Mermaid diagram source. diagram: "er" (entity-relationship of a package, or all), "class" (class diagram), "state" (a single entity state machine — pass entityName), "flow" (actions+events saga). Returns { mermaid }. Present it inside a ```mermaid code block.', parameters: generateMermaidParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'getSqlSchema', description: 'Get the PHYSICAL relational schema as compact Markdown by default: table/schema, columns, types, flags, and relationship join hints. Set format=json only when structured data is required. Prefer entityNames or packageName scope; oversized unscoped requests are refused.', parameters: getSqlSchemaParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'listStereotypes', description: 'List available stereotypes', parameters: { type: 'object', properties: {} } } },
+    { type: 'function' as const, function: { name: 'listStereotypes', description: 'List the stereotypes that can be used, from the project and its UML profiles: what each applies to and its tagged values', parameters: { type: 'object', properties: {} } } },
     { type: 'function' as const, function: { name: 'navigateTo', description: 'Navigate user to a page. The path MUST be an absolute URL beginning with "/" that matches one of the patterns returned by listRoutes — call listRoutes first if you are unsure of the exact shape.', parameters: { type: 'object', required: ['path', 'reason'], properties: { path: { type: 'string' }, reason: { type: 'string' } } } } },
     { type: 'function' as const, function: { name: 'listRoutes', description: 'List every valid URL pattern in the app with a short description and (where useful) a concrete example. Call this BEFORE navigateTo if you are unsure of the exact path shape — e.g. plural vs singular, where attribute pages live, what the case route is.', parameters: { type: 'object', properties: {} } } },
   ];
@@ -1225,7 +1229,7 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
       }
       if (name === 'listStereotypes') {
         const stereotypes = await services.stereotypeService.getAllStereotypes();
-        return { summary: `stereotypes: ${nameList(stereotypes.map((s: any) => s.id ?? s.name)) || 'none'}`, stereotypes: stereotypes.map((s: any) => ({ id: s.id, name: s.name, appliesTo: s.appliesTo, fields: s.metadataDefinitions?.map((m: any) => m.name) })) };
+        return { summary: `stereotypes: ${nameList(stereotypes.map((s: any) => s.id ?? s.name)) || 'none'}`, stereotypes: stereotypes.map(describeStereotype) };
       }
       if (name === 'navigateTo') {
         return { summary: `→ ${args.path}`, navigate: args.path, reason: args.reason };
@@ -1647,7 +1651,7 @@ export const aiChat = async (req: Request, res: Response) => {
       },
       tools: filterToolsForMode({
         createEntity: tool({
-          description: 'Create a new entity with attributes in a package. Provide structured fields (packageName, name, description, stereotype, attributes[]). Each attribute: { name, type, description, required, primaryKey, enumValues }.',
+          description: 'Create a new entity with attributes in a package. Provide structured fields (packageName, name, description, stereotype, attributes[]). Each attribute: { name, type, description, required, primaryKey, enumValues }. UML structure is optional: kind, isAbstract, extends, implements, literals, metadata (tagged values).',
           inputSchema: createEntityInputSchema,
           execute: async (params, opts) => gate('create', opts?.toolCallId, async () => {
             const result = await executeCreateEntity(params, services as MutationServices);
@@ -1657,7 +1661,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         updateEntity: tool({
-          description: 'Update an existing entity. The provided description/stereotype/attributes become the new desired state; the entity uuid and createdAt are preserved. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation). Same structured shape as createEntity.',
+          description: 'Update an existing entity. Fields you leave out keep their value. If you send attributes, send the whole list: attributes missing from it are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation). Same structured shape as createEntity.',
           inputSchema: updateEntityInputSchema,
           execute: async (params, opts) => gate('modify', opts?.toolCallId, async () => {
             const result = await executeUpdateEntity(params, services as MutationServices);
@@ -1677,7 +1681,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         createRelationship: tool({
-          description: 'Create a relationship between two entities. Endpoints may live in the same or different packages (cross-package is first-class). Provide sourceEntityName, targetEntityName, optional sourcePackage/targetPackage (omit to scan all packages, errors on ambiguity), sourceCardinality and targetCardinality (one|many), and an optional description. The relationship is stored under the source entity\'s package.',
+          description: 'Create a relationship between two entities. Endpoints may live in the same or different packages (cross-package is first-class). Provide sourceEntityName, targetEntityName, optional sourcePackage/targetPackage (omit to scan all packages, errors on ambiguity), a cardinality (one|many) or an exact multiplicity for each end, and optionally role names, aggregation and a description. The relationship is stored under the source entity\'s package.',
           inputSchema: createRelationshipInputSchema,
           execute: async (params, opts) => gate('create', opts?.toolCallId, async () => {
             const result = await executeCreateRelationship(params, services as MutationServices);
@@ -1687,7 +1691,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         updateRelationship: tool({
-          description: 'Update an existing relationship between two entities. The relationship is resolved by matching source/target entities; cardinalities and description become the new desired state.',
+          description: 'Update an existing relationship between two entities. The relationship is resolved by matching source/target entities. Fields you leave out keep their value.',
           inputSchema: updateRelationshipInputSchema,
           execute: async (params, opts) => gate('modify', opts?.toolCallId, async () => {
             const result = await executeUpdateRelationship(params, services as MutationServices);
@@ -1794,7 +1798,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         getEntityDetails: tool({
-          description: 'Get full detail for an entity as compact Markdown by default: attributes, validation, physical mapping, constraints, and rules. Set format=json only when structured data is required. packageName is optional and resolves across packages when omitted.',
+          description: 'Get full detail for an entity as compact Markdown by default: UML structure, relationships, attributes, validation, physical mapping, constraints, and rules. Set format=json only when structured data is required. packageName is optional and resolves across packages when omitted.',
           inputSchema: z.object({
             packageName: z.string().optional().describe('Owning package if known (optional — resolved across packages when omitted)'),
             entityName: z.string(),
@@ -1848,15 +1852,12 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         listStereotypes: tool({
-          description: 'List available stereotypes and their metadata definitions',
+          description: 'List the stereotypes that can be used, from the project and its UML profiles: what each applies to and its tagged values',
           inputSchema: z.object({}),
           execute: async () => {
             try {
               const stereotypes = await services.stereotypeService.getAllStereotypes();
-              return { summary: `stereotypes: ${nameList(stereotypes.map((s: any) => s.id ?? s.name)) || 'none'}`, stereotypes: stereotypes.map((s: any) => ({
-                id: s.id, name: s.name, appliesTo: s.appliesTo,
-                fields: s.metadataDefinitions?.map((m: any) => m.name),
-              })) };
+              return { summary: `stereotypes: ${nameList(stereotypes.map((s: any) => s.id ?? s.name)) || 'none'}`, stereotypes: stereotypes.map(describeStereotype) };
             } catch (err: any) {
               return { error: err.message };
             }
@@ -2316,18 +2317,30 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'description', type: 'string', required: false, description: 'Entity description' },
         { name: 'stereotype', type: 'string', required: false, description: 'Stereotype: aggregate-root, reference-data, event, value-object' },
         { name: 'attributes', type: 'array', required: true, description: 'Array of {name, type, description, required, primaryKey?, enumValues?}' },
+        { name: 'kind', type: 'class|interface|dataType|enumeration', required: false, description: 'UML kind (default class)' },
+        { name: 'isAbstract', type: 'boolean', required: false, description: 'Has no direct instances' },
+        { name: 'extends', type: 'string[]', required: false, description: 'Entities it specializes, by name' },
+        { name: 'implements', type: 'string[]', required: false, description: 'Interfaces it implements, by name' },
+        { name: 'literals', type: 'array', required: false, description: 'Values of an enumeration: {name, description?}' },
+        { name: 'metadata', type: 'array', required: false, description: 'Tagged values of the stereotype: {name, value}' },
       ],
     },
     {
       name: 'updateEntity',
-      description: 'Update an existing entity; provided fields become the new desired state (uuid/createdAt preserved)',
+      description: 'Update an existing entity; fields left out keep their value',
       source: 'builtin' as const,
       parameters: [
         { name: 'packageName', type: 'string', required: true, description: 'Package/service name' },
         { name: 'name', type: 'string', required: true, description: 'Entity name (PascalCase)' },
         { name: 'description', type: 'string', required: false, description: 'Entity description' },
         { name: 'stereotype', type: 'string', required: false, description: 'Stereotype id' },
-        { name: 'attributes', type: 'array', required: true, description: 'New desired attribute set: {name, type, description, required, primaryKey?, enumValues?}' },
+        { name: 'attributes', type: 'array', required: false, description: 'The complete new attribute list (omit to keep it): {name, type, description, required, primaryKey?, enumValues?}' },
+        { name: 'kind', type: 'class|interface|dataType|enumeration', required: false, description: 'UML kind (default class)' },
+        { name: 'isAbstract', type: 'boolean', required: false, description: 'Has no direct instances' },
+        { name: 'extends', type: 'string[]', required: false, description: 'Entities it specializes, by name' },
+        { name: 'implements', type: 'string[]', required: false, description: 'Interfaces it implements, by name' },
+        { name: 'literals', type: 'array', required: false, description: 'Values of an enumeration: {name, description?}' },
+        { name: 'metadata', type: 'array', required: false, description: 'Tagged values of the stereotype: {name, value}' },
       ],
     },
     {
@@ -2349,8 +2362,14 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'sourcePackage', type: 'string', required: false, description: 'Package containing the source entity (omit to scan all)' },
         { name: 'targetPackage', type: 'string', required: false, description: 'Package containing the target entity (omit to scan all)' },
         { name: 'description', type: 'string', required: false, description: 'Relationship description' },
-        { name: 'sourceCardinality', type: 'one|many', required: true, description: 'Source cardinality' },
-        { name: 'targetCardinality', type: 'one|many', required: true, description: 'Target cardinality' },
+        { name: 'sourceCardinality', type: 'one|many', required: false, description: 'Source cardinality, when no exact multiplicity is given' },
+        { name: 'targetCardinality', type: 'one|many', required: false, description: 'Target cardinality, when no exact multiplicity is given' },
+        { name: 'sourceMultiplicity', type: 'string', required: false, description: 'Exact UML multiplicity of the source end, e.g. 0..1' },
+        { name: 'targetMultiplicity', type: 'string', required: false, description: 'Exact UML multiplicity of the target end, e.g. 1..*' },
+        { name: 'sourceRole', type: 'string', required: false, description: 'Field on the source entity that reaches the target' },
+        { name: 'targetRole', type: 'string', required: false, description: 'Field on the target entity that reaches the source' },
+        { name: 'aggregation', type: 'none|shared|composite', required: false, description: 'Whether one end is the whole of the other' },
+        { name: 'whole', type: 'source|target', required: false, description: 'Which end is the whole (default source)' },
       ],
     },
     {
@@ -2363,8 +2382,14 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'sourcePackage', type: 'string', required: false, description: 'Package containing the source entity (omit to scan all)' },
         { name: 'targetPackage', type: 'string', required: false, description: 'Package containing the target entity (omit to scan all)' },
         { name: 'description', type: 'string', required: false, description: 'Relationship description' },
-        { name: 'sourceCardinality', type: 'one|many', required: true, description: 'Source cardinality' },
-        { name: 'targetCardinality', type: 'one|many', required: true, description: 'Target cardinality' },
+        { name: 'sourceCardinality', type: 'one|many', required: false, description: 'Source cardinality, when no exact multiplicity is given' },
+        { name: 'targetCardinality', type: 'one|many', required: false, description: 'Target cardinality, when no exact multiplicity is given' },
+        { name: 'sourceMultiplicity', type: 'string', required: false, description: 'Exact UML multiplicity of the source end, e.g. 0..1' },
+        { name: 'targetMultiplicity', type: 'string', required: false, description: 'Exact UML multiplicity of the target end, e.g. 1..*' },
+        { name: 'sourceRole', type: 'string', required: false, description: 'Field on the source entity that reaches the target' },
+        { name: 'targetRole', type: 'string', required: false, description: 'Field on the target entity that reaches the source' },
+        { name: 'aggregation', type: 'none|shared|composite', required: false, description: 'Whether one end is the whole of the other' },
+        { name: 'whole', type: 'source|target', required: false, description: 'Which end is the whole (default source)' },
       ],
     },
     {

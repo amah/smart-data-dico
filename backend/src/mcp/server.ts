@@ -7,8 +7,8 @@
  *
  * Design notes
  * ------------
- * - Reuses the existing services (`serviceService`, `stereotypeService`) and
- *   filesystem helpers — no logic is duplicated from `aiController.ts`.
+ * - Reuses the existing services (`serviceService`, `stereotypeService`),
+ *   filesystem helpers and the in-app assistant's create tools.
  * - All log output is forced to stderr: stdio MCP framing requires that
  *   stdout carry only JSON-RPC messages.
  * - The same `DATA_DIR` env var the rest of the backend uses (see
@@ -19,15 +19,15 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import crypto from 'node:crypto';
 
 import {
-  AttributeType,
-  Cardinality,
-  EntityStatus,
-  type Attribute,
-  type Entity,
-} from '../models/EntitySchema.js';
+  attributeInputSchema,
+  createEntityInputSchema,
+  createRelationshipInputSchema,
+  executeCreateEntity,
+  executeCreateRelationship,
+} from '../controllers/aiMutationTools.js';
+import { describeEntityUml, describeStereotype } from '../services/ai/umlTools.js';
 
 /**
  * stdout is reserved for MCP framing under the stdio transport. Any service
@@ -157,7 +157,7 @@ export function createMcpServer(): McpServer {
     {
       title: 'Get entity details',
       description:
-        'Get the full schema for an entity — name, description, stereotype, status, attributes (name/type/description/required/primaryKey).',
+        'Get the full schema for an entity — name, description, stereotype, status, UML structure (kind, extends, implements, literals, tagged values), relationships, and attributes (name/type/description/required/primaryKey).',
       inputSchema: {
         packageName: z.string().describe('Package name.'),
         entityName: z.string().describe('Entity name.'),
@@ -173,6 +173,7 @@ export function createMcpServer(): McpServer {
           description: entity.description,
           stereotype: entity.stereotype,
           status: entity.status,
+          ...await describeEntityUml(entity, packageName, serviceService),
           attributes: entity.attributes?.map((a) => ({
             name: a.name,
             type: a.type,
@@ -189,181 +190,63 @@ export function createMcpServer(): McpServer {
     },
   );
 
-  // -------- createEntity --------
-  // Mirror the schema used by aiController.ts so external clients build the
-  // same payload — but expose the fields directly (no JSON-string wrapper)
-  // since MCP clients are model-agnostic and can pass typed objects.
+  // -------- createEntity / createRelationship --------
+  // Same inputs and same code as the in-app assistant, so both accept the same
+  // things and report the same mistakes.
   server.registerTool(
     'createEntity',
     {
       title: 'Create entity',
       description:
-        'Create a new entity with attributes in the given package. Creates the package directory if it does not already exist.',
+        'Create a new entity with attributes in the given package. Creates the package directory if it does not already exist. UML structure is optional: kind, isAbstract, extends, implements, literals and metadata (tagged values).',
       inputSchema: {
-        packageName: z.string().describe('Package/service name.'),
-        name: z.string().describe('Entity name (PascalCase recommended).'),
-        description: z.string().optional().describe('Entity description.'),
-        stereotype: z
-          .string()
-          .optional()
-          .describe('Stereotype id (e.g. aggregate-root, value-object).'),
-        attributes: z
-          .array(
-            z.object({
-              name: z.string(),
-              type: z.string().optional(),
-              description: z.string().optional(),
-              required: z.boolean().optional(),
-              primaryKey: z.boolean().optional(),
-              enumValues: z.array(z.string()).optional(),
-            }),
-          )
-          .describe('Attributes for the entity.'),
+        ...createEntityInputSchema.shape,
+        attributes: z.array(attributeInputSchema.partial({ type: true })).describe('Attributes for the entity. The type defaults to string.'),
       },
     },
-    async ({ packageName, name, description, stereotype, attributes }) => {
-      try {
-        const { serviceService, fileOps } = await loadServices();
-        const existing = await fileOps.listPackages();
-        if (!existing.includes(packageName)) {
-          await fileOps.ensurePackageDirectoryStructure(packageName);
-        }
-        // Coerce the free-form `type` string into the AttributeType enum.
-        // We accept anything here (including derived types declared in
-        // `dico.config.json.types[]`); the validator inside
-        // `serviceService.createEntity` is the source of truth and will
-        // reject unknown values with a structured error.
-        const toAttributeType = (t: string | undefined): AttributeType =>
-          (t ?? AttributeType.STRING) as AttributeType;
-        const attrs: Attribute[] = (attributes || []).map((a) => ({
-          uuid: crypto.randomUUID(),
-          name: a.name,
-          type: toAttributeType(a.type),
-          description: a.description || '',
-          required: a.required ?? false,
-          primaryKey: a.primaryKey,
-          validation: a.enumValues ? { enumValues: a.enumValues } : undefined,
-        }));
-        const entity: Entity = {
-          uuid: crypto.randomUUID(),
-          name,
-          description: description || '',
-          stereotype,
-          status: EntityStatus.DRAFT,
-          attributes: attrs,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        const result = await serviceService.createEntity(packageName, entity);
-        if (!result.success) {
-          return asErrorContent(`createEntity failed: ${result.errors.join('; ')}`);
-        }
-        return asJsonContent({
-          success: true,
-          message: `Created entity ${name} with ${attrs.length} attributes`,
-          uuid: entity.uuid,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return asErrorContent(`createEntity failed: ${msg}`);
-      }
+    async (input) => {
+      const { serviceService, stereotypeService } = await loadServices();
+      const attributes = input.attributes.map((a) => ({ ...a, type: a.type ?? 'string' }));
+      const result = await executeCreateEntity({ ...input, attributes }, { serviceService, stereotypeService });
+      if (!result.success) return asErrorContent(`createEntity failed: ${result.error}`);
+      return asJsonContent({ success: true, message: result.message, uuid: result.uuid });
     },
   );
 
-  // -------- createRelationship --------
   server.registerTool(
     'createRelationship',
     {
       title: 'Create relationship',
       description:
-        'Create a relationship between two entities. Endpoints may live in the same package or in different packages — cross-package is first-class. The relationship is stored under the source entity\'s package by convention.',
+        'Create a relationship between two entities, with multiplicities, role names and aggregation. Endpoints may live in the same package or in different packages — cross-package is first-class. The relationship is stored under the source entity\'s package by convention.',
       inputSchema: {
+        ...createRelationshipInputSchema.shape,
         packageName: z
           .string()
           .optional()
           .describe('Fallback package for both endpoints when sourcePackage/targetPackage are omitted.'),
-        sourceEntityName: z.string().describe('Source entity name.'),
-        sourcePackage: z
-          .string()
-          .optional()
-          .describe('Package containing the source entity (defaults to packageName, then auto-discovered).'),
-        targetEntityName: z.string().describe('Target entity name.'),
-        targetPackage: z
-          .string()
-          .optional()
-          .describe('Package containing the target entity (defaults to packageName, then auto-discovered).'),
-        description: z.string().optional().describe('Relationship description.'),
-        sourceCardinality: z
-          .enum(['one', 'many'])
-          .optional()
-          .describe('Cardinality on the source side (default: one).'),
-        targetCardinality: z
-          .enum(['one', 'many'])
-          .optional()
-          .describe('Cardinality on the target side (default: many).'),
+        sourceCardinality: createRelationshipInputSchema.shape.sourceCardinality.describe('Used when sourceMultiplicity is omitted (default: one).'),
+        targetCardinality: createRelationshipInputSchema.shape.targetCardinality.describe('Used when targetMultiplicity is omitted (default: many).'),
       },
     },
-    async ({
-      packageName,
-      sourceEntityName,
-      sourcePackage,
-      targetEntityName,
-      targetPackage,
-      description,
-      sourceCardinality,
-      targetCardinality,
-    }) => {
-      try {
-        const { serviceService } = await loadServices();
-        let src, tgt;
-        try {
-          src = await serviceService.findEntityAcrossPackages(sourceEntityName, sourcePackage || packageName);
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          return asErrorContent(`Source: ${msg}`);
-        }
-        if (!src) return asErrorContent(`Source entity "${sourceEntityName}" not found in any package`);
-        try {
-          tgt = await serviceService.findEntityAcrossPackages(targetEntityName, targetPackage || packageName);
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          return asErrorContent(`Target: ${msg}`);
-        }
-        if (!tgt) return asErrorContent(`Target entity "${targetEntityName}" not found in any package`);
-        const toCardinality = (v: 'one' | 'many'): Cardinality =>
-          v === 'one' ? Cardinality.ONE : Cardinality.MANY;
-        const homePackage = src.packageName;
-        const relationship = {
-          uuid: crypto.randomUUID(),
-          description: description || '',
-          source: {
-            entity: src.entity.uuid,
-            cardinality: toCardinality(sourceCardinality || 'one'),
-          },
-          target: {
-            entity: tgt.entity.uuid,
-            cardinality: toCardinality(targetCardinality || 'many'),
-          },
-        };
-        const result = await serviceService.createRelationship(homePackage, relationship);
-        if (!result.success) {
-          return asErrorContent(`createRelationship failed: ${result.errors.join('; ')}`);
-        }
-        const crossNote = src.packageName !== tgt.packageName
-          ? ` (cross-package: ${src.packageName} → ${tgt.packageName}, stored under ${homePackage})`
-          : '';
-        return asJsonContent({
-          success: true,
-          message: `Created relationship: ${sourceEntityName} -> ${targetEntityName}${crossNote}`,
-          uuid: relationship.uuid,
-          homePackage,
-          sourcePackage: src.packageName,
-          targetPackage: tgt.packageName,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return asErrorContent(`createRelationship failed: ${msg}`);
-      }
+    async ({ packageName, ...input }) => {
+      const { serviceService, stereotypeService } = await loadServices();
+      const result = await executeCreateRelationship({
+        ...input,
+        sourcePackage: input.sourcePackage || packageName,
+        targetPackage: input.targetPackage || packageName,
+        sourceCardinality: input.sourceCardinality ?? 'one',
+        targetCardinality: input.targetCardinality ?? 'many',
+      }, { serviceService, stereotypeService });
+      if (!result.success) return asErrorContent(`createRelationship failed: ${result.error}`);
+      return asJsonContent({
+        success: true,
+        message: result.message,
+        uuid: result.uuid,
+        homePackage: result.packageName,
+        sourcePackage: result.packageName,
+        targetPackage: result.targetPackage,
+      });
     },
   );
 
@@ -388,7 +271,7 @@ export function createMcpServer(): McpServer {
     {
       title: 'List stereotypes',
       description:
-        'List the stereotypes (metadata schemas) defined for the project. Includes id, name, what they apply to, and the metadata field names.',
+        'List the stereotypes that can be used, from the project and its UML profiles. Includes id, name, what they apply to, and their tagged values (fields), of which requiredFields must be set.',
       inputSchema: {},
     },
     async () => {
@@ -396,13 +279,7 @@ export function createMcpServer(): McpServer {
         const { stereotypeService } = await loadServices();
         const stereotypes = await stereotypeService.getAllStereotypes();
         return asJsonContent({
-          stereotypes: stereotypes.map((s) => ({
-            id: s.id,
-            name: s.name,
-            appliesTo: s.appliesTo,
-            domain: s.domain,
-            fields: s.metadataDefinitions?.map((m) => m.name) ?? [],
-          })),
+          stereotypes: stereotypes.map(describeStereotype),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -513,6 +390,20 @@ export const MCP_TOOL_NAMES = [
  *   --data-dir <path>   Override DATA_DIR for this process (mirrors bin/cli.js).
  *   DATA_DIR env var    Same semantics as the rest of the backend.
  */
+/** Open the project's storage, as the web server does at startup. Every tool needs it. */
+export async function openProject(dataDir: string | undefined): Promise<void> {
+  const { config } = await import('../kernel/config.js');
+  if (dataDir) config.dataDir = dataDir;
+  const { initializeFileSystem } = await import('../adapters/EntityFileAdapter.js');
+  const { registerStorageBackend } = await import('../storage/contract/registerStorageBackend.js');
+  const { LogicalProjection } = await import('../storage/projection/LogicalProjection.js');
+  const { registerProjection } = await import('../storage/projection/ProjectionRegistry.js');
+  const { wsId } = await import('../storage/contract/types.js');
+  const { workspaceManager } = await initializeFileSystem();
+  const workspace = wsId('dictionaries');
+  registerProjection(workspace, new LogicalProjection(registerStorageBackend(workspaceManager), workspace));
+}
+
 export async function startStdioServer(): Promise<void> {
   forceLoggerToStderr();
 
@@ -522,6 +413,8 @@ export async function startStdioServer(): Promise<void> {
       process.env.DATA_DIR = args[++i];
     }
   }
+
+  await openProject(process.env.DATA_DIR);
 
   const server = createMcpServer();
   const transport = new StdioServerTransport();

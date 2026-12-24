@@ -61,14 +61,20 @@ This skill folder bundles the project's docs. The authoritative format spec is
 
 - **Entity** (`entities:` in `<Name>.model.yaml`): `uuid`, `name`, `attributes` required. Use
   `type: object` → `properties:` (keyed map) and `type: array` → `items:` for nested shapes; every
-  nested attribute still needs its own `uuid`. Avoid legacy `id`/`microservice`/`version`/inline
+  nested attribute still needs its own `uuid`. An entity is a UML class by default; optional
+  fields say more (`format-reference.md` §3.1): `kind` (`interface`, `dataType`, `enumeration`),
+  `isAbstract`, `extends` (same kind, no cycles), `implements` (interfaces only) and `literals`
+  (an enumeration's values). Avoid legacy `id`/`microservice`/`version`/inline
   `relationships` fields some older files still carry.
 - **Attribute type**: a standard `AttributeType` (`string number integer boolean datetime date
   time date-time timestamp duration enum object array uuid`) **or** a derived-type name declared
   in `dico.config.json.types[]`. For a reusable validated type, add it there (`basedOn` +
   `validation`) instead of repeating validation on every attribute.
 - **Relationship** (`relationships.model.yaml`): prefer the symmetric `ends: [ {entity,
-  cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`. Keep `source`/`target` only
+  cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`; an exact UML `multiplicity`
+  (`1`, `0..1`, `1..*`, `2..5`, `"*"`) can replace it. Each end describes its own entity: `role` is
+  that entity's field for reaching the other end, and `aggregation: composite|shared` goes on the
+  end of the whole, whose multiplicity is then `1` or `0..1` when composite. Keep `source`/`target` only
   when matching existing legacy data in the same file.
 - **Rule** (`rules.model.yaml` or inlined on the entity): kebab-case `name`, markdown
   `description`, `severity` (info|warning|error), `enforcement` (save|process|advisory), `scope`,
@@ -91,7 +97,10 @@ This skill folder bundles the project's docs. The authoritative format spec is
   expanding wildcard edges. State machines are modeling-only and are not executed.
 - **Stereotype**: canonical form is a **schema-entity** under `.dico/schemas/<slug>.entity.yaml`
   tagged `stereotype: metadata-schema`, with an `appliesTo` metadata entry and `displayName` when
-  the label differs from the slug. UUIDs are minted once and never regenerated. The legacy
+  the label differs from the slug. Stereotypes can also come from a UML profile: the built-in `ddd`
+  (`"profiles": ["ddd"]` in `dico.config.json`) or the project's own in `.dico/profiles/<name>.yaml`
+  (§8.1). Use one that fits the element's kind and store its required tagged values in the
+  element's `metadata`. UUIDs are minted once and never regenerated. The legacy
   `.dico/stereotypes.yaml` is usually `[]`.
 
 ## Views — hiding & styling (non-destructive, `dico.config.json` + reserved metadata)
