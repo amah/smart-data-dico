@@ -1,7 +1,8 @@
 import type { ElementDefinition } from 'cytoscape';
 import type { GraphNode, GraphEdge } from '../../types';
+import { MULTIPLICITY_PATTERN } from '../../utils/uml';
 import { mergeRelationshipEdges } from './mergeEdges';
-import { referenceArrows } from './arrowShapes';
+import { structuralArrows } from './arrowShapes';
 import { buildEmbeddedEdges } from './embeddedEdges';
 import { buildInheritanceEdges } from './inheritanceEdges';
 
@@ -10,10 +11,12 @@ import { buildInheritanceEdges } from './inheritanceEdges';
  *
  * Rule: many → `*` (alone, or "<role> *"). one → role only, or empty
  * when the role is unset. The "1" glyph is implicit; only multiplicity
- * deserves visual weight on the edge.
+ * deserves visual weight on the edge. An exact UML multiplicity, such as
+ * `0..1`, is always shown.
  */
 export function formatEndLabel(name?: string, cardinality?: string): string {
   const role = name?.trim() ?? '';
+  if (cardinality && MULTIPLICITY_PATTERN.test(cardinality)) return role ? `${role} ${cardinality}` : cardinality;
   if (cardinality === 'many') return role ? `${role} *` : '*';
   return role;
 }
@@ -55,7 +58,7 @@ export function mapGraphDataToCytoscape(
   for (const edge of mergeRelationshipEdges(edges)) {
     // Navigability arrowheads: a single open arrow at the navigable end, and
     // NO arrowheads when navigable both ways (UML plain line). (#uml)
-    const { sourceArrow, targetArrow } = referenceArrows(edge);
+    const { sourceArrow, targetArrow } = structuralArrows(edge);
     elements.push({
       group: 'edges',
       data: {
@@ -67,12 +70,14 @@ export function mapGraphDataToCytoscape(
         // still display them explicitly.
         sourceCardinality: edge.sourceCardinality ?? '',
         targetCardinality: edge.targetCardinality ?? '',
+        ...(edge.sourceMultiplicity && { sourceMultiplicity: edge.sourceMultiplicity }),
+        ...(edge.targetMultiplicity && { targetMultiplicity: edge.targetMultiplicity }),
         sourceName: edge.sourceName ?? '',
         targetName: edge.targetName ?? '',
         // Pre-computed display labels read by the stylesheet's
         // source-label / target-label bindings.
-        sourceEndLabel: formatEndLabel(edge.sourceName, edge.sourceCardinality),
-        targetEndLabel: formatEndLabel(edge.targetName, edge.targetCardinality),
+        sourceEndLabel: formatEndLabel(edge.sourceName, edge.sourceMultiplicity ?? edge.sourceCardinality),
+        targetEndLabel: formatEndLabel(edge.targetName, edge.targetMultiplicity ?? edge.targetCardinality),
         // Arrowhead shapes read by the stylesheet ('none' | 'vee' | 'diamond').
         sourceArrow,
         targetArrow,

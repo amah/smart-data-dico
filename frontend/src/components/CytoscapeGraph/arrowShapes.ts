@@ -5,17 +5,19 @@
  *   - Navigability — an arrowhead points at a navigable (named) end. A
  *     relationship navigable BOTH ways is, by UML convention, a plain line with
  *     NO arrowheads; only a one-way relationship shows a single open arrow.
- *   - Composition vs reference — a relationship with strong ownership /
+ *   - Aggregation — what the model states on an end always wins: a filled
+ *     diamond at a `composite` end, a hollow one at a `shared` end.
+ *   - Composition vs reference — otherwise, in the ORM view, a relationship with strong ownership /
  *     lifecycle (`orm.orphanRemoval`, or cascade ALL/REMOVE) is a composition:
  *     a filled diamond at the whole (the "one" side). Everything else is a plain
  *     reference (association) decorated only by navigability.
  *
  * Pure functions — unit-tested in isolation.
  */
-import type { MetadataEntry } from '../../types';
+import type { AggregationKind, MetadataEntry } from '../../types';
 import { readMetaList, readMetaFlag } from './elementMeta';
 
-export type ArrowShape = 'none' | 'vee' | 'diamond';
+export type ArrowShape = 'none' | 'vee' | 'diamond' | 'diamond-hollow';
 
 interface Navigable {
   arrowAtSource: boolean;
@@ -38,6 +40,23 @@ export function referenceArrows(e: Navigable): { sourceArrow: ArrowShape; target
     sourceArrow: !bidirectional && e.arrowAtSource ? 'vee' : 'none',
     targetArrow: !bidirectional && e.arrowAtTarget ? 'vee' : 'none',
   };
+}
+
+interface Aggregated {
+  sourceAggregation?: AggregationKind;
+  targetAggregation?: AggregationKind;
+}
+
+/** The diamond stated by the model, or null when neither end is a whole. */
+function aggregationArrows(e: Aggregated): { sourceArrow: ArrowShape; targetArrow: ArrowShape } | null {
+  const shape = (kind?: AggregationKind): ArrowShape => (kind === 'composite' ? 'diamond' : kind === 'shared' ? 'diamond-hollow' : 'none');
+  const arrows = { sourceArrow: shape(e.sourceAggregation), targetArrow: shape(e.targetAggregation) };
+  return arrows.sourceArrow === 'none' && arrows.targetArrow === 'none' ? null : arrows;
+}
+
+/** Structural view: the model's diamond, else navigability. */
+export function structuralArrows(e: Navigable & Aggregated): { sourceArrow: ArrowShape; targetArrow: ArrowShape } {
+  return aggregationArrows(e) ?? referenceArrows(e);
 }
 
 /** A UML composition — strong ownership + lifecycle (orphanRemoval, or cascade ALL/REMOVE). */
@@ -65,8 +84,13 @@ export function compositionWholeEnd(e: Cardinalitied): '' | 'source' | 'target' 
  * else navigability arrows for a plain reference.
  */
 export function associationArrows(
-  e: Navigable & Cardinalitied & { metadata?: MetadataEntry[] },
+  e: Navigable & Cardinalitied & Aggregated & { metadata?: MetadataEntry[] },
 ): { sourceArrow: ArrowShape; targetArrow: ArrowShape; edgeType: 'composition' | 'reference' } {
+  const stated = aggregationArrows(e);
+  if (stated) {
+    const owned = stated.sourceArrow === 'diamond' || stated.targetArrow === 'diamond';
+    return { ...stated, edgeType: owned ? 'composition' : 'reference' };
+  }
   if (isComposition(e.metadata)) {
     const whole = compositionWholeEnd(e);
     if (whole) {

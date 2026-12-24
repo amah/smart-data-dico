@@ -12,7 +12,7 @@
  * iff any constituent names that end). The structural and logical builders both
  * consume the result; physical uses FK edges instead, so it doesn't apply.
  */
-import type { GraphEdge, MetadataEntry } from '../../types';
+import type { AggregationKind, GraphEdge, MetadataEntry } from '../../types';
 
 export interface MergedGraphEdge {
   /** Canonical edge id (the first constituent's id). */
@@ -24,6 +24,10 @@ export interface MergedGraphEdge {
   label: string;
   sourceCardinality?: string;
   targetCardinality?: string;
+  sourceMultiplicity?: string;
+  targetMultiplicity?: string;
+  sourceAggregation?: AggregationKind;
+  targetAggregation?: AggregationKind;
   sourceName?: string;
   targetName?: string;
   /** Arrowhead at the source end — true iff the source end is navigable (named). */
@@ -37,6 +41,10 @@ export interface MergedGraphEdge {
 }
 
 const named = (s?: string): boolean => !!(s && s.trim());
+
+const STRENGTH = { none: 0, shared: 1, composite: 2 };
+const stronger = (a?: AggregationKind, b?: AggregationKind): AggregationKind | undefined =>
+  (STRENGTH[b ?? 'none'] > STRENGTH[a ?? 'none'] ? b : a);
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -65,6 +73,10 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
     let targetName: string | undefined;
     let sourceCardinality: string | undefined;
     let targetCardinality: string | undefined;
+    let sourceMultiplicity: string | undefined;
+    let targetMultiplicity: string | undefined;
+    let sourceAggregation: AggregationKind | undefined;
+    let targetAggregation: AggregationKind | undefined;
 
     for (const e of group) {
       // Each constituent may be stored in the canonical orientation or flipped;
@@ -79,6 +91,10 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
         targetName = targetName || (tgtNamed ? e.targetName : undefined);
         sourceCardinality = sourceCardinality || e.sourceCardinality;
         targetCardinality = targetCardinality || e.targetCardinality;
+        sourceMultiplicity = sourceMultiplicity || e.sourceMultiplicity;
+        targetMultiplicity = targetMultiplicity || e.targetMultiplicity;
+        sourceAggregation = stronger(sourceAggregation, e.sourceAggregation);
+        targetAggregation = stronger(targetAggregation, e.targetAggregation);
       } else {
         arrowAtTarget = arrowAtTarget || srcNamed;
         arrowAtSource = arrowAtSource || tgtNamed;
@@ -86,6 +102,10 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
         targetName = targetName || (srcNamed ? e.sourceName : undefined);
         sourceCardinality = sourceCardinality || e.targetCardinality;
         targetCardinality = targetCardinality || e.sourceCardinality;
+        sourceMultiplicity = sourceMultiplicity || e.targetMultiplicity;
+        targetMultiplicity = targetMultiplicity || e.sourceMultiplicity;
+        sourceAggregation = stronger(sourceAggregation, e.targetAggregation);
+        targetAggregation = stronger(targetAggregation, e.sourceAggregation);
       }
     }
 
@@ -100,6 +120,11 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
       label: canon.label,
       sourceCardinality,
       targetCardinality,
+      // Left out when unset, so edges without them look as they always did.
+      ...(sourceMultiplicity && { sourceMultiplicity }),
+      ...(targetMultiplicity && { targetMultiplicity }),
+      ...(sourceAggregation && { sourceAggregation }),
+      ...(targetAggregation && { targetAggregation }),
       sourceName,
       targetName,
       arrowAtSource,

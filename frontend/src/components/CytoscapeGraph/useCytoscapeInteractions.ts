@@ -165,6 +165,8 @@ export function useCytoscapeInteractions(
         targetLabel: targetNode.data('label'),
         sourceCardinality: edge.data('sourceCardinality'),
         targetCardinality: edge.data('targetCardinality'),
+        sourceMultiplicity: edge.data('sourceMultiplicity'),
+        targetMultiplicity: edge.data('targetMultiplicity'),
       });
     };
 

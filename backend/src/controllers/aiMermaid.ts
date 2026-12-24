@@ -15,6 +15,7 @@
  */
 import { z } from 'zod';
 import type { Entity, Relationship } from '../models/EntitySchema.js';
+import { aggregationOf, generalizationsOf, multiplicityOf } from '../models/umlStructure.js';
 import type { Action } from '../models/Action.js';
 import type { Event } from '../models/Event.js';
 import type { StateMachine } from '../models/StateMachine.js';
@@ -98,7 +99,10 @@ function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<
   const lines = ['classDiagram'];
   for (const e of entities) {
     lines.push(`  class ${sid(e.name)} {`);
-    if (e.stereotype) lines.push(`    <<${sid(e.stereotype)}>>`);
+    // Mermaid shows one annotation, and the stereotype says more than the kind.
+    const annotation = e.stereotype ?? (e.kind && e.kind !== 'class' ? e.kind : e.isAbstract ? 'abstract' : undefined);
+    if (annotation) lines.push(`    <<${sid(annotation)}>>`);
+    for (const l of e.literals ?? []) lines.push(`    ${sid(l.name)}`);
     for (const a of e.attributes ?? []) {
       lines.push(`    +${sid(String(a.type || 'string'))} ${sid(a.name)}`);
     }
@@ -108,9 +112,19 @@ function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<
     const s = nameByUuid.get(r.source.entity);
     const t = nameByUuid.get(r.target.entity);
     if (!s || !t) continue;
-    const sc = r.source.cardinality === 'many' ? '"*"' : '"1"';
-    const tc = r.target.cardinality === 'many' ? '"*"' : '"1"';
-    lines.push(`  ${sid(s)} ${sc} --> ${tc} ${sid(t)} : ${label(r.description, 'relates')}`);
+    const sc = `"${multiplicityOf(r.source)}"`;
+    const tc = `"${multiplicityOf(r.target)}"`;
+    const whole = { none: '', shared: 'o', composite: '*' };
+    const left = whole[aggregationOf(r.source)];
+    const right = whole[aggregationOf(r.target)];
+    const line = left || right ? `${left}--${right}` : '-->';
+    lines.push(`  ${sid(s)} ${sc} ${line} ${tc} ${sid(t)} : ${label(r.description, 'relates')}`);
+  }
+  const names = new Set(nameByUuid.values());
+  const nameOf = (ref: string) => nameByUuid.get(ref) ?? (names.has(ref) ? ref : undefined);
+  for (const e of entities) {
+    for (const ref of generalizationsOf(e)) if (nameOf(ref)) lines.push(`  ${sid(nameOf(ref)!)} <|-- ${sid(e.name)}`);
+    for (const ref of e.implements ?? []) if (nameOf(ref)) lines.push(`  ${sid(nameOf(ref)!)} <|.. ${sid(e.name)}`);
   }
   return lines.join('\n');
 }

@@ -1,4 +1,5 @@
-import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults } from '../models/EntitySchema.js';
+import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults, normalizeRelationship } from '../models/EntitySchema.js';
+import { multiplicityOf, relationshipStructureErrors } from '../models/umlStructure.js';
 import { stereotypeService } from './stereotypeService.js';
 import { logger } from '../utils/logger.js';
 import { metadataValueToSearchString } from './metadata/metadataValueToSearchString.js';
@@ -60,6 +61,13 @@ interface GraphNode {
   service: string;
 }
 
+/** Stores one/many in step with an exact multiplicity, in both relationship shapes. */
+function withUmlEnds(rel: Relationship): Relationship {
+  const ends = [...(rel.ends ?? []), rel.source, rel.target].filter(Boolean);
+  const hasUml = ends.some((e) => e.multiplicity !== undefined || e.aggregation !== undefined);
+  return (hasUml && normalizeRelationship(rel)) || rel;
+}
+
 interface GraphEdge {
   id: string;
   source: string;
@@ -67,6 +75,9 @@ interface GraphEdge {
   label: string;
   sourceCardinality: string;
   targetCardinality: string;
+  /** UML multiplicity, e.g. `0..1`. */
+  sourceMultiplicity: string;
+  targetMultiplicity: string;
 }
 
 interface GraphData {
@@ -441,10 +452,12 @@ export class ServiceService {
       if (!relationship.uuid) {
         relationship.uuid = generateUUID();
       }
+      const errors = relationshipStructureErrors(relationship);
+      if (errors.length > 0) return { success: false, errors };
 
       const packagePath = getPackagePath(packageName);
       const relationships = await readRelationshipsFile(packagePath);
-      relationships.push(relationship);
+      relationships.push(withUmlEnds(relationship));
 
       // Slice 6e.1: write via projection so the (future) UuidIndex / cache
       // subscribers see the invalidation. Projection throws on failure.
@@ -471,8 +484,10 @@ export class ServiceService {
       if (index === -1) {
         return { success: false, errors: [`Relationship ${uuid} not found`] };
       }
+      const errors = relationshipStructureErrors(relationship);
+      if (errors.length > 0) return { success: false, errors };
 
-      relationships[index] = { ...relationship, uuid };
+      relationships[index] = { ...withUmlEnds(relationship), uuid };
       const projection = getProjection(wsId('dictionaries'));
       const packageLogicalPath = `packages/${packageName}` as LogicalPath;
       await projection.writeRelationships(packageLogicalPath, relationships);
@@ -967,7 +982,9 @@ export class ServiceService {
           target: rel.target.entity,
           label: rel.target.name || `${sourceName} -> ${targetName}`,
           sourceCardinality: rel.source.cardinality,
-          targetCardinality: rel.target.cardinality
+          targetCardinality: rel.target.cardinality,
+          sourceMultiplicity: multiplicityOf(rel.source),
+          targetMultiplicity: multiplicityOf(rel.target)
         });
       }
 

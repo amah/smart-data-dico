@@ -31,7 +31,7 @@ export const DDD_PROFILE: Profile = {
       notation: { badge: 'AR', border: 'primary', borderWidth: 4, emphasis: 2 },
     },
     {
-      name: 'value-object', label: 'Value Object', appliesTo: 'Class',
+      name: 'value-object', label: 'Value Object', appliesTo: 'Classifier',
       description: 'An immutable object defined by its values, not by an identity.',
       properties: [{ name: 'immutable', type: 'flag', description: 'Never changes once created' }],
       notation: { badge: 'VO', border: 'success', borderStyle: 'dashed' },

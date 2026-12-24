@@ -410,9 +410,15 @@ export type EntityAttribute = Attribute;
 /**
  * One end of a relationship
  */
+export type AggregationKind = 'none' | 'shared' | 'composite';
+
 export interface RelationshipEnd {
   entity: string; // UUID of the entity
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. */
+  aggregation?: AggregationKind;
   name?: string; // Navigation property name
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
@@ -427,6 +433,10 @@ export interface RelationshipEndNamed {
   entity: string;
   role?: string;
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. */
+  aggregation?: AggregationKind;
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
   stereotype?: string;
@@ -533,6 +543,15 @@ export interface Entity {
   name: string;
   description?: string;
   stereotype?: string;
+  /** UML classifier kind; a class when absent. */
+  kind?: 'class' | 'interface' | 'dataType' | 'enumeration';
+  isAbstract?: boolean;
+  /** Generalization: more general entities, by uuid or name. */
+  extends?: string[];
+  /** Interfaces it implements, by uuid or name. */
+  implements?: string[];
+  /** Values of an enumeration. */
+  literals?: Array<{ name: string; description?: string }>;
   status?: EntityStatus;
   attributes: Attribute[];
   metadata?: MetadataEntry[];
@@ -601,6 +620,11 @@ export interface GraphEdge {
   label: string;
   sourceCardinality?: string;
   targetCardinality?: string;
+  /** Exact UML multiplicity, when the model has one. */
+  sourceMultiplicity?: string;
+  targetMultiplicity?: string;
+  sourceAggregation?: AggregationKind;
+  targetAggregation?: AggregationKind;
   /** Role / endpoint name at the source end (e.g. "items"). */
   sourceName?: string;
   /** Role / endpoint name at the target end (e.g. "order"). */

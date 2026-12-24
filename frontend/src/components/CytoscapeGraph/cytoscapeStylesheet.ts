@@ -278,6 +278,15 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'arrow-scale': 1.3,
       } as any,
     },
+    // Shared aggregation: the same diamond, hollow.
+    {
+      selector: 'edge[sourceArrow = "diamond-hollow"]',
+      style: { 'source-arrow-shape': 'diamond', 'source-arrow-fill': 'hollow', 'source-arrow-color': neutral, 'arrow-scale': 1.3 } as any,
+    },
+    {
+      selector: 'edge[targetArrow = "diamond-hollow"]',
+      style: { 'target-arrow-shape': 'diamond', 'target-arrow-fill': 'hollow', 'target-arrow-color': neutral, 'arrow-scale': 1.3 } as any,
+    },
     // Inheritance ("is-a") edge (#185) — UML generalization: a solid line with a
     // hollow triangle pointing at the superclass. Distinct from associations,
     // with no cardinality glyphs; labelled with the root's inheritance strategy.
@@ -302,6 +311,11 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'text-background-color': bg,
         'text-background-opacity': 0.9,
       } as any,
+    },
+    // Realization: an inheritance edge to an interface, dashed.
+    {
+      selector: 'edge[edgeKind = "inheritance"][?realization]',
+      style: { 'line-style': 'dashed' } as any,
     },
     // ── Physical (table) view ─────────────────────────────────────────────
     // FK edge: a solid arrow to the referenced table, labelled with the join

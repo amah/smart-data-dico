@@ -13,6 +13,7 @@
  * different packages is reported as 'moved', not 'removed + added'.
  */
 import { Entity, Attribute, Relationship, PhysicalConstraint, MetadataEntry } from '../models/EntitySchema.js';
+import { aggregationOf, multiplicityOf } from '../models/umlStructure.js';
 import { Rule } from '../models/Rule.js';
 
 // ────────────────────────────────────────────────────────────────────────
@@ -347,6 +348,11 @@ function diffEntityFields(left: Entity, right: Entity): string[] {
   if ((left.description || '') !== (right.description || '')) changed.push('description');
   if ((left.stereotype || '') !== (right.stereotype || '')) changed.push('stereotype');
   if ((left.status || '') !== (right.status || '')) changed.push('status');
+  if ((left.kind || 'class') !== (right.kind || 'class')) changed.push('kind');
+  if (!!left.isAbstract !== !!right.isAbstract) changed.push('isAbstract');
+  for (const key of ['extends', 'implements', 'literals'] as const) {
+    if (JSON.stringify(left[key] || []) !== JSON.stringify(right[key] || [])) changed.push(key);
+  }
   if (!metadataEqual(left.metadata, right.metadata)) changed.push('metadata');
   return changed;
 }
@@ -459,6 +465,11 @@ function diffRelFields(left: Relationship, right: Relationship): string[] {
   if (left.source.cardinality !== right.source.cardinality) changed.push('source.cardinality');
   if (left.target.entity !== right.target.entity) changed.push('target.entity');
   if (left.target.cardinality !== right.target.cardinality) changed.push('target.cardinality');
+  for (const side of ['source', 'target'] as const) {
+    // Exact multiplicities only: a changed one/many is already listed above.
+    if (multiplicityOf(left[side]) !== multiplicityOf(right[side]) && left[side].cardinality === right[side].cardinality) changed.push(`${side}.multiplicity`);
+    if (aggregationOf(left[side]) !== aggregationOf(right[side])) changed.push(`${side}.aggregation`);
+  }
   const lRef = (left.source.referenceAttributes || []).join(',');
   const rRef = (right.source.referenceAttributes || []).join(',');
   if (lRef !== rRef) changed.push('source.referenceAttributes');

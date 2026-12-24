@@ -1,6 +1,10 @@
 import { Validator } from 'jsonschema';
 import { generateUUID, isValidUUID } from '../utils/uuid.js';
 import type { Rule } from './Rule.js';
+import {
+  entityStructureErrors, relationshipStructureErrors, withCardinality,
+  type AggregationKind, type EntityKind, type EnumerationLiteral,
+} from './umlStructure.js';
 type Schema = any; // Using any as a workaround for missing type definitions
 
 /**
@@ -312,6 +316,10 @@ export interface Attribute {
 export interface RelationshipEnd {
   entity: string; // UUID of the entity
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1` or `1..*`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. `composite` is what `stereotype: composition` meant. */
+  aggregation?: AggregationKind;
   name?: string; // Navigation property name
   referenceAttributes?: string[];
   /**
@@ -345,6 +353,10 @@ export interface RelationshipEndNamed {
    */
   role?: string;
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1` or `1..*`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. `composite` is what `stereotype: composition` meant. */
+  aggregation?: AggregationKind;
   referenceAttributes?: string[];
   /**
    * Endpoint stereotype (#case-composition). The reserved id `composition`
@@ -401,24 +413,39 @@ export interface Relationship {
  */
 export function normalizeRelationshipEnds(rel: Relationship): [RelationshipEndNamed, RelationshipEndNamed] {
   if (rel.ends && rel.ends.length >= 2) {
-    return [rel.ends[0], rel.ends[1]];
+    return [withCardinality(rel.ends[0]), withCardinality(rel.ends[1])];
   }
-  return [
-    {
-      entity: rel.source.entity,
-      cardinality: rel.source.cardinality,
-      role: rel.source.name,
-      referenceAttributes: rel.source.referenceAttributes,
-      stereotype: rel.source.stereotype,
-    },
-    {
-      entity: rel.target.entity,
-      cardinality: rel.target.cardinality,
-      role: rel.target.name,
-      referenceAttributes: rel.target.referenceAttributes,
-      stereotype: rel.target.stereotype,
-    },
-  ];
+  return [endOf(rel.source), endOf(rel.target)];
+}
+
+function endOf(side: RelationshipEnd): RelationshipEndNamed {
+  return withCardinality({
+    entity: side.entity,
+    cardinality: side.cardinality,
+    role: side.name,
+    referenceAttributes: side.referenceAttributes,
+    stereotype: side.stereotype,
+    ...umlFields(side),
+  });
+}
+
+function sideOf(end: RelationshipEndNamed): RelationshipEnd {
+  return {
+    entity: end.entity,
+    cardinality: end.cardinality,
+    name: end.role,
+    referenceAttributes: end.referenceAttributes,
+    stereotype: end.stereotype,
+    ...umlFields(end),
+  };
+}
+
+/** Only the ones that are set, so relationships without them are written back unchanged. */
+function umlFields(end: Pick<RelationshipEnd, 'multiplicity' | 'aggregation'>): Pick<RelationshipEnd, 'multiplicity' | 'aggregation'> {
+  return {
+    ...(end.multiplicity !== undefined && { multiplicity: end.multiplicity }),
+    ...(end.aggregation !== undefined && { aggregation: end.aggregation }),
+  };
 }
 
 /**
@@ -438,9 +465,10 @@ export function normalizeRelationship(rel: Relationship): Relationship | null {
   const [a, b] = normalizeRelationshipEnds(rel); // safe: at least one shape present
   return {
     ...rel,
-    ends: hasEnds ? rel.ends : [a, b],
-    source: rel.source ?? { entity: a.entity, cardinality: a.cardinality, name: a.role, referenceAttributes: a.referenceAttributes, stereotype: a.stereotype },
-    target: rel.target ?? { entity: b.entity, cardinality: b.cardinality, name: b.role, referenceAttributes: b.referenceAttributes, stereotype: b.stereotype },
+    ends: [a, b],
+    // With both shapes in the file, `ends[]` is the one that decides.
+    source: rel.source ? withCardinality({ ...rel.source, ...umlFields(a) }) : sideOf(a),
+    target: rel.target ? withCardinality({ ...rel.target, ...umlFields(b) }) : sideOf(b),
   };
 }
 
@@ -534,6 +562,16 @@ export interface Entity {
    * declared in `.dico/stereotypes.yaml` or in `.dico/schemas/`.
    */
   stereotype?: string;
+  /** UML classifier kind; a class when absent. */
+  kind?: EntityKind;
+  /** UML `isAbstract`: has no direct instances. */
+  isAbstract?: boolean;
+  /** Generalization: more general entities, by uuid or name. Replaces `orm.extends`. */
+  extends?: string[];
+  /** Realization: interfaces it implements, by uuid or name. */
+  implements?: string[];
+  /** Values of an enumeration. */
+  literals?: EnumerationLiteral[];
   status?: EntityStatus;
   attributes: Attribute[];
   metadata?: MetadataEntry[];
@@ -716,6 +754,8 @@ export function validateEntity(entity: Entity): { valid: boolean; errors: string
     errors.push('Entity UUID is invalid');
   }
 
+  errors.push(...entityStructureErrors(entity));
+
   // Validate attribute UUIDs
   if (entity.attributes) {
     entity.attributes.forEach((attr, index) => {
@@ -743,6 +783,7 @@ export function validateRelationship(relationship: Relationship): { valid: boole
   if (!isValidUUID(relationship.uuid)) {
     errors.push('Relationship UUID is invalid');
   }
+  errors.push(...relationshipStructureErrors(relationship));
 
   return {
     valid: result.valid && errors.length === 0,

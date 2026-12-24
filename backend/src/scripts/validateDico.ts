@@ -61,6 +61,8 @@ import { FLOW_STEP_KINDS, type FlowStep } from '../models/Action.js';
 import { validateDerivedTypes, type DerivedType } from '../services/dicoConfigService.js';
 import { listProfileProblems } from '../services/metamodelService.js';
 import { stereotypeService } from '../services/stereotypeService.js';
+import { METACLASS_OF_KIND, generalizationsOf, relationshipStructureErrors } from '../models/umlStructure.js';
+import { isKindOf } from '../metamodel/umlCore.js';
 import { ORM_KEYS, ORM_ENUM_VALUES, ORM_CASCADE_VALUES, ORM_FLAG_KEYS } from '../models/ormVocabulary.js';
 
 const WS = wsId('dictionaries');
@@ -529,6 +531,7 @@ function checkPackageModel(
         );
       }
     }
+    for (const e of relationshipStructureErrors(rel)) report.error('uml.relationship', `Relationship '${rel.uuid}': ${e}`, label, rel.uuid);
     checkOrmMetadata('relationship', rel.metadata, `relationship '${rel.uuid}'`, label, rel.uuid, report, { globalEntityUuids, globalEntityNames });
   }
 
@@ -814,7 +817,55 @@ export async function validateProject(root: string, report: Report): Promise<voi
   // Cross-entity ORM inheritance guardrails (cycles, strategy placement, …).
   checkOrmInheritance(models, report);
 
+  checkUmlStructure(models, report);
+
   await checkMetamodel(root, models, report);
+}
+
+/** Entities refer to entities of the right kind, and nothing inherits from itself. */
+function checkUmlStructure(models: Array<{ pkg: string; model: PackageModel }>, report: Report): void {
+  const all = models.flatMap(({ pkg, model }) => model.entities.map(entity => ({ entity, label: model.ownership.entityByUuid.get(entity.uuid) || pkg })));
+  const byRef = new Map([...all.map(n => [n.entity.name, n] as const), ...all.map(n => [n.entity.uuid, n] as const)]);
+  const kindOf = (e: Entity) => e.kind ?? 'class';
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []); // a wrong shape is already reported
+
+  for (const { entity, label } of all) {
+    const add = (code: string, message: string) => report.error(code, `Entity '${entity.name}' ${message}`, label, entity.uuid);
+    for (const ref of list(entity.extends)) {
+      const parent = byRef.get(ref)?.entity;
+      if (!parent) add('uml.reference', `extends '${ref}', which is not an entity in the project`);
+      else if (kindOf(parent) !== kindOf(entity)) add('uml.kind', `is of kind ${kindOf(entity)} and can't extend '${parent.name}', which is of kind ${kindOf(parent)}`);
+    }
+    for (const ref of list(entity.implements)) {
+      const target = byRef.get(ref)?.entity;
+      if (!target) add('uml.reference', `implements '${ref}', which is not an entity in the project`);
+      else if (kindOf(target) !== 'interface') add('uml.kind', `implements '${target.name}', which is not an interface`);
+    }
+    const orm = entity.metadata?.find(m => m.name === 'orm.extends')?.value;
+    if (list(entity.extends).length > 0 && typeof orm === 'string' && byRef.get(orm) !== byRef.get(entity.extends![0])) {
+      report.warn('uml.extends', `Entity '${entity.name}' has both \`extends\` and a different orm.extends. \`extends\` is used`, label, entity.uuid);
+    }
+  }
+
+  // Cycles made only of orm.extends are reported by checkOrmInheritance.
+  const done = new Set<Entity>();
+  const visit = (entity: Entity, path: Entity[]): void => {
+    const start = path.indexOf(entity);
+    if (start >= 0) {
+      const cycle = path.slice(start);
+      if (cycle.some(e => list(e.extends).length > 0)) {
+        report.error('uml.inheritanceCycle', `Entities extend each other in a circle: ${[...cycle, entity].map(e => e.name).join(' → ')}`, byRef.get(entity.uuid)?.label, entity.uuid);
+      }
+      return;
+    }
+    if (done.has(entity)) return;
+    for (const ref of generalizationsOf(entity)) {
+      const parent = byRef.get(ref)?.entity;
+      if (parent) visit(parent, [...path, entity]);
+    }
+    done.add(entity);
+  };
+  all.forEach(({ entity }) => visit(entity, []));
 }
 
 /** UML profiles are valid, and elements use stereotypes meant for their kind. */
@@ -825,20 +876,20 @@ async function checkMetamodel(root: string, models: Array<{ pkg: string; model: 
   }
 
   const stereotypes = new Map((await stereotypeService.getAllStereotypes()).map(s => [s.id, s]));
-  const check = (id: string | undefined, target: string, owner: string, label: string, uuid: string) => {
+  const check = (id: string | undefined, target: string, metaclass: string, owner: string, label: string, uuid: string) => {
     if (!id) return;
     const found = stereotypes.get(id);
     if (!found) report.warn('stereotype.unknown', `${owner} uses stereotype '${id}', which is not defined`, label, uuid);
-    else if (found.appliesTo !== target) {
+    else if (found.appliesTo !== target || (found.metaclass && !isKindOf(metaclass, found.metaclass))) {
       report.warn('stereotype.target', `${owner} uses stereotype '${id}', which applies to ${found.metaclass}, not to this kind of element`, label, uuid);
     }
   };
   for (const { pkg, model } of models) {
     for (const e of model.entities) {
-      check(e.stereotype, 'entity', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid);
+      check(e.stereotype, 'entity', METACLASS_OF_KIND[e.kind ?? 'class'] ?? 'Class', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid);
     }
     for (const r of model.relationships) {
-      check(r.stereotype, 'relationship', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid);
+      check(r.stereotype, 'relationship', 'Association', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid);
     }
   }
 }

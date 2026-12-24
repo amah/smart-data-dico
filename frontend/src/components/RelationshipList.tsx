@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Cardinality, Relationship, RelationshipType } from '../types';
+import { Relationship, RelationshipType } from '../types';
+import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
+import MultiplicityInput from './MultiplicityInput';
 import { entityApi, relationshipApi } from '../services/api';
 import {
   useStereotypeMetadata,
@@ -30,7 +32,7 @@ import type { RelationshipKind } from './ui';
  * RelationshipList — Phase 4.2 redesign.
  *
  * Grammar:
- *   Standard: From · To · Kind · Cardinality · Description
+ *   Standard: From · To · Kind · Multiplicity · Description
  *   Metadata: Owner, Cascade, CDC, Navigability, … (stereotype-driven)
  *   Cross-service targets carry a dashed `xsvc` chip next to the name.
  *
@@ -208,14 +210,14 @@ const RelationshipList = ({
       },
       {
         key: 'cardinality',
-        header: 'Cardinality',
+        header: 'Multiplicity',
         group: 'standard',
         width: 110,
         align: 'center',
-        accessor: (r) => cardinalityPill(r.source.cardinality, r.target.cardinality),
+        accessor: (r) => multiplicityPair(r),
         render: (r) => (
           <Chip tone="neutral" mono>
-            {cardinalityPill(r.source.cardinality, r.target.cardinality)}
+            {multiplicityPair(r)}
           </Chip>
         ),
       },
@@ -403,12 +405,6 @@ function renderKind(rel: Relationship): ReactNode {
   return <RelationshipKindChip kind={k} />;
 }
 
-function cardinalityPill(source: Cardinality, target: Cardinality): string {
-  const s = source === Cardinality.ONE ? '1' : '*';
-  const t = target === Cardinality.ONE ? '1' : '*';
-  return `${s}..${t}`;
-}
-
 function renderRelationshipMeta(rel: Relationship, col: MetadataColumn): ReactNode {
   const v = getMetadataValue({ metadata: rel.metadata } as any, col.name);
   if (v === undefined || v === null || v === '') {
@@ -445,34 +441,35 @@ const RelationshipSidePanel = ({
   onSave,
   onMetadataChange,
 }: SidePanelProps) => {
-  const [srcCard, setSrcCard] = useState<Cardinality>(rel.source.cardinality);
-  const [tgtCard, setTgtCard] = useState<Cardinality>(rel.target.cardinality);
+  const [srcCard, setSrcCard] = useState(multiplicityOf(rel.source));
+  const [tgtCard, setTgtCard] = useState(multiplicityOf(rel.target));
   const [description, setDescription] = useState(rel.description || '');
   const [type, setType] = useState<RelationshipType>(rel.type || 'structural');
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
   useEffect(() => {
-    setSrcCard(rel.source.cardinality);
-    setTgtCard(rel.target.cardinality);
+    setSrcCard(multiplicityOf(rel.source));
+    setTgtCard(multiplicityOf(rel.target));
     setDescription(rel.description || '');
     setType(rel.type || 'structural');
     setSavedAt(null);
   }, [rel.uuid]);
 
   const dirty =
-    srcCard !== rel.source.cardinality ||
-    tgtCard !== rel.target.cardinality ||
+    srcCard !== multiplicityOf(rel.source) ||
+    tgtCard !== multiplicityOf(rel.target) ||
     description !== (rel.description || '') ||
     type !== (rel.type || 'structural');
 
+  const valid = !!parseMultiplicity(srcCard) && !!parseMultiplicity(tgtCard);
+
   const handleSave = async () => {
-    if (!dirty) return;
+    if (!dirty || !valid) return;
     setSaving(true);
     try {
       await onSave({
-        source: { ...rel.source, cardinality: srcCard },
-        target: { ...rel.target, cardinality: tgtCard },
+        ...withMultiplicities(rel, srcCard, tgtCard),
         description: description || undefined,
         type,
       });
@@ -559,7 +556,7 @@ const RelationshipSidePanel = ({
             className="mono"
             style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)', marginTop: 4 }}
           >
-            {cardinalityPill(srcCard, tgtCard)} · {type}
+            {srcCard} → {tgtCard} · {type}
           </div>
         </div>
 
@@ -574,25 +571,11 @@ const RelationshipSidePanel = ({
           }}
         >
           <div style={{ display: 'flex', gap: 10 }}>
-            <Field label="Source cardinality" grow>
-              <select
-                value={srcCard}
-                onChange={(e) => setSrcCard(e.target.value as Cardinality)}
-                style={fieldStyleMono}
-              >
-                <option value={Cardinality.ONE}>one</option>
-                <option value={Cardinality.MANY}>many</option>
-              </select>
+            <Field label="Source multiplicity" grow>
+              <MultiplicityInput value={srcCard} onChange={setSrcCard} style={fieldStyleMono} />
             </Field>
-            <Field label="Target cardinality" grow>
-              <select
-                value={tgtCard}
-                onChange={(e) => setTgtCard(e.target.value as Cardinality)}
-                style={fieldStyleMono}
-              >
-                <option value={Cardinality.ONE}>one</option>
-                <option value={Cardinality.MANY}>many</option>
-              </select>
+            <Field label="Target multiplicity" grow>
+              <MultiplicityInput value={tgtCard} onChange={setTgtCard} style={fieldStyleMono} />
             </Field>
           </div>
 
@@ -661,7 +644,7 @@ const RelationshipSidePanel = ({
             variant="primary"
             icon="check"
             onClick={handleSave}
-            disabled={!dirty || saving}
+            disabled={!dirty || !valid || saving}
           >
             {saving ? 'Saving…' : 'Save'}
           </Button>

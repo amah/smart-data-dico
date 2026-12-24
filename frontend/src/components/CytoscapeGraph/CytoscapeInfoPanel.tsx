@@ -247,9 +247,9 @@ export default function CytoscapeInfoPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm">
               <span className="font-mono">{data.sourceLabel}</span>
-              <span className="badge badge-sm">{data.sourceCardinality}</span>
+              <span className="badge badge-sm">{data.sourceMultiplicity ?? data.sourceCardinality}</span>
               <span>&rarr;</span>
-              <span className="badge badge-sm">{data.targetCardinality}</span>
+              <span className="badge badge-sm">{data.targetMultiplicity ?? data.targetCardinality}</span>
               <span className="font-mono">{data.targetLabel}</span>
             </div>
             <div className="text-xs opacity-60">

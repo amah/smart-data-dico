@@ -10,6 +10,7 @@ import {
   normalizeRelationshipEnds,
 } from '../models/EntitySchema.js';
 import { listCases, readCaseFile, getAllRelationships, listAllEntities, readEntityFile, listPackages, loadPackage } from '../utils/fileOperations.js';
+import { aggregationOf } from '../models/umlStructure.js';
 import { generateUUID } from '../utils/uuid.js';
 import { getProjection } from '../storage/projection/ProjectionRegistry.js';
 import { wsId } from '../storage/contract/types.js';
@@ -512,13 +513,13 @@ class CaseService {
         const roleB = endB.role;
 
         // Composition is an ENDPOINT property: the owner/whole end carries
-        // the `composition` stereotype. The directed edge origin→neighbor is
+        // `aggregation: composite` (or the older `composition` stereotype). The directed edge origin→neighbor is
         // a composition (auto-expand) edge only when the *origin* end is the
         // owner — so A→B is composition iff endA is the owner, and B→A iff
         // endB is. This asymmetry is what stops bidirectional back-references
         // (part→owner) from auto-expanding.
-        const aIsOwner = endA.stereotype === 'composition';
-        const bIsOwner = endB.stereotype === 'composition';
+        const aIsOwner = aggregationOf(endA) === 'composite';
+        const bIsOwner = aggregationOf(endB) === 'composite';
 
         // A → B: origin is A, nav name is A's role (A's field for reaching B)
         if (!adjacency.has(endA.entity)) adjacency.set(endA.entity, []);

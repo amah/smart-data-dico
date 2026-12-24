@@ -209,6 +209,34 @@ Each attribute carries its own `uuid`, so renames never break references.
 
 > **Legacy fields.** The eshop sample's `Order.model.yaml` still carries pre-migration fields (`id`, `microservice`, `version`, and an inline `relationships:` block on the entity using a `name`/`type`/`target`/`inverseName` shape). These are tolerated on read but are **not** part of the canonical `Entity` model — new entities should use `uuid` and define relationships at package level (§6).
 
+### 3.1 UML structure on entities
+
+All optional. An entity without these is a plain UML class.
+
+| Field | Value | Meaning |
+|---|---|---|
+| `kind` | `class` (default) \| `interface` \| `dataType` \| `enumeration` | UML classifier kind |
+| `isAbstract` | `true` \| `false` | Has no direct instances |
+| `extends` | list of entity uuids or names | Generalization. Parents must be of the same kind. Used instead of `orm.extends` (§14) when both are present |
+| `implements` | list of entity uuids or names | Realization. Each must be of kind `interface` |
+| `literals` | list of `{ name, description? }` | Values of an `enumeration` |
+
+```yaml
+entities:
+  - uuid: …
+    name: Person
+    extends: [Party]          # uuids are safer: they survive a rename
+    implements: [Payable]
+    attributes: []
+  - uuid: …
+    name: Currency
+    kind: enumeration
+    literals: [{ name: EUR }, { name: USD }]
+    attributes: []
+```
+
+An attribute can't use an `enumeration` entity as its type yet. For that, use a derived type with an `enum` domain (§2.1).
+
 ---
 
 ## 4. Validation — `attribute.validation`
@@ -273,7 +301,20 @@ relationships:
     # source/target may also be present for backward compatibility
 ```
 
-`cardinality` is `one` or `many`. A relationship may also carry a `stereotype` (whose `appliesTo` must be `relationship`) and `metadata`.
+### 6.1 Multiplicity and aggregation
+
+Each end can also carry two optional UML fields:
+
+- **`multiplicity`**: how many of *this end's entity* go with one of the other: `1`, `"*"`, `0..1`, `1..*`, `2..5`. Quote a lone `"*"`, which YAML reserves. `cardinality` can then be left out, because it is worked out from the multiplicity, which wins if they disagree.
+- **`aggregation`**: set on the end of the *whole*. `composite` owns its parts, `shared` only groups them. A composite end needs multiplicity `1` or `0..1`, and only one end can be the whole. `stereotype: composition` on an end is the older spelling of `composite` and still works.
+
+```yaml
+    ends:
+      - { entity: 96a3ac78-…, multiplicity: 1,    role: items, aggregation: composite }   # Order owns its items
+      - { entity: c30df0bf-…, multiplicity: 1..*, role: order }                           # at least one item
+```
+
+Without a `multiplicity`, `cardinality` is `one` or `many`. A relationship may also carry a `stereotype` (whose `appliesTo` must be `relationship`) and `metadata`.
 
 ---
 
@@ -361,6 +402,7 @@ stereotypes:
 
 - `properties[].type` is one of the metadata types: `string`, `number`, `boolean`, `date`, `flag`, `rule`, `enum` (with its values in `enum`), `object` (with `fields`), `array` (with `items`).
 - `notation` takes the fields of an element style (§2.2) except `name`, `label` and `default`. An `elementStyles[]` entry named after the stereotype replaces it.
+- A stereotype for `Class` doesn't fit an entity of another `kind` (§3.1). Use `Interface`, `DataType`, `Enumeration`, or `Classifier` for any kind.
 - `isAbstract: true` makes a stereotype a base for others only.
 - A project stereotype (`.dico/schemas`) with the same id as a profile's wins wherever stereotypes are listed. Stereotypes that specialize it still inherit from the profile's version.
 - A profile with an error is ignored, as are those extending it, and the validator reports it. The other profiles still work.
@@ -543,7 +585,7 @@ The model already carries the *structural* facts (entity/table names, column nam
 | `orm.package` | string | class package (`@Entity` FQN) |
 | `orm.className` | string | class-name override (default: entity name) |
 | `orm.embeddable` / `orm.mappedSuperclass` | flag | `@Embeddable` / `@MappedSuperclass` |
-| `orm.extends` | entity name or uuid | supertype (inheritance) — must resolve to an entity |
+| `orm.extends` | entity name or uuid | supertype — must resolve to an entity. Prefer `extends` on the entity (§3.1) |
 | `orm.inheritanceStrategy` | `SINGLE_TABLE` \| `JOINED` \| `TABLE_PER_CLASS` | `@Inheritance` (on the root) |
 | `orm.discriminatorColumn` / `orm.discriminatorValue` | string | `@DiscriminatorColumn` / `@DiscriminatorValue` |
 | `orm.idClass` / `orm.embeddedId` | string / attr name | composite key |

@@ -214,7 +214,7 @@ export default function StereotypesPage() {
                 }}
               >
                 {label}
-                {items[0].metaclass && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}> (UML {items[0].metaclass})</span>}
+                {items[0].metaclass && <span style={{ fontWeight: 400, color: 'var(--text-subtle)' }}> (UML {[...new Set(items.map((s) => s.metaclass))].join(', ')})</span>}
               </h3>
               <div
                 style={{

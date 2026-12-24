@@ -23,6 +23,10 @@ import { z } from 'zod';
 import {
   AttributeType,
   Cardinality,
+  normalizeRelationship,
+  normalizeRelationshipEnds,
+  type RelationshipEnd,
+  type RelationshipEndNamed,
   EntityStatus,
   validateEntity,
   validateRelationship,
@@ -313,6 +317,7 @@ function buildEntity(
   });
 
   return {
+    ...existing, // metadata, rules, kind… are kept: the tool doesn't cover them
     uuid: existing?.uuid ?? generateUUID(),
     name: input.name,
     description: input.description ?? existing?.description ?? '',
@@ -575,6 +580,13 @@ export function validateRelationshipMutation(relationship: Relationship): Valida
   return { ok: true };
 }
 
+/** Set one/many on an end, dropping an exact multiplicity it no longer agrees with. */
+function withOneOrMany<T extends RelationshipEnd | RelationshipEndNamed>(end: T, cardinality: 'one' | 'many'): T {
+  if (end.cardinality === cardinality) return end;
+  const { multiplicity: _multiplicity, ...rest } = end;
+  return { ...rest, cardinality: cardinality as Cardinality } as T;
+}
+
 function relationshipName(sourceName: string, targetName: string): string {
   return `${sourceName} → ${targetName}`;
 }
@@ -628,23 +640,23 @@ export async function executeCreateRelationship(
 }
 
 /**
- * Resolve a stored relationship's uuid by matching source/target entity
- * uuids within the home package. Returns the uuid or a MutationFailure.
+ * Find a stored relationship by matching source/target entity uuids within
+ * the home package.
  */
-async function findRelationshipUuid(
+async function findRelationship(
   homePackage: string,
   srcUuid: string,
   tgtUuid: string,
   sourceName: string,
   targetName: string,
   services: MutationServices,
-): Promise<string | MutationFailure> {
+): Promise<Relationship | MutationFailure> {
   const rels = await services.serviceService.getPackageRelationships(homePackage);
   const match = rels.find(r => r.source?.entity === srcUuid && r.target?.entity === tgtUuid);
   if (!match) {
     return fail(`No relationship ${relationshipName(sourceName, targetName)} found in package "${homePackage}".`);
   }
-  return match.uuid;
+  return match;
 }
 
 export async function executeUpdateRelationship(
@@ -661,7 +673,7 @@ export async function executeUpdateRelationship(
     );
     if ('success' in ends) return ends;
 
-    const uuidOrFail = await findRelationshipUuid(
+    const found = await findRelationship(
       ends.homePackage,
       ends.src.entity.uuid,
       ends.tgt.entity.uuid,
@@ -669,19 +681,24 @@ export async function executeUpdateRelationship(
       input.targetEntityName,
       services,
     );
-    if (typeof uuidOrFail !== 'string') return uuidOrFail;
+    if ('success' in found) return found;
 
-    const relationship: Relationship = {
-      uuid: uuidOrFail,
-      description: input.description ?? '',
-      source: { entity: ends.src.entity.uuid, cardinality: input.sourceCardinality as Cardinality },
-      target: { entity: ends.tgt.entity.uuid, cardinality: input.targetCardinality as Cardinality },
-    };
+    // Roles, metadata and exact multiplicities are kept unless the change
+    // contradicts them: the tool only covers one/many and the description.
+    const [endA, endB] = normalizeRelationshipEnds(found);
+    const { ends: _ends, ...kept } = found;
+    const relationship = normalizeRelationship({
+      ...kept,
+      description: input.description ?? found.description ?? '',
+      ends: [withOneOrMany(endA, input.sourceCardinality), withOneOrMany(endB, input.targetCardinality)],
+      source: withOneOrMany(found.source, input.sourceCardinality),
+      target: withOneOrMany(found.target, input.targetCardinality),
+    })!;
 
     const validation = validateRelationshipMutation(relationship);
     if (!validation.ok) return fail(validation.error);
 
-    const result = await services.serviceService.updateRelationship(ends.homePackage, uuidOrFail, relationship);
+    const result = await services.serviceService.updateRelationship(ends.homePackage, found.uuid, relationship);
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to update relationship.');
 
     const name = relationshipName(input.sourceEntityName, input.targetEntityName);
@@ -722,7 +739,7 @@ export async function executeDeleteRelationship(
     }
     if (!tgt) return fail(`Target entity "${input.targetEntityName}" not found in any package.`);
 
-    const uuidOrFail = await findRelationshipUuid(
+    const found = await findRelationship(
       input.packageName,
       src.entity.uuid,
       tgt.entity.uuid,
@@ -730,9 +747,9 @@ export async function executeDeleteRelationship(
       input.targetEntityName,
       services,
     );
-    if (typeof uuidOrFail !== 'string') return uuidOrFail;
+    if ('success' in found) return found;
 
-    const result = await services.serviceService.deleteRelationship(input.packageName, uuidOrFail);
+    const result = await services.serviceService.deleteRelationship(input.packageName, found.uuid);
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to delete relationship.');
 
     const name = relationshipName(input.sourceEntityName, input.targetEntityName);

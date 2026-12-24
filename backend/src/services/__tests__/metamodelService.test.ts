@@ -129,4 +129,33 @@ describe('metamodelService, on disk', () => {
     await validateProject(dir, report);
     expect(report.findings.map((f) => f.code)).toEqual(['profile.invalid', 'stereotype.target', 'stereotype.unknown']);
   });
+
+  it('checks inheritance, interfaces and multiplicities across the project', async () => {
+    await applyProfiles(['ddd']);
+    fs.mkdirSync(path.join(dir, 'shop'));
+    fs.writeFileSync(path.join(dir, 'shop', 'package.yaml'), 'name: shop\n');
+    const id = (n: number) => `11111111-1111-4111-8111-11111111111${n}`;
+    const entity = (n: number, name: string, rest: string) => `  - { uuid: ${id(n)}, name: ${name}, attributes: [], ${rest} }\n`;
+    fs.writeFileSync(path.join(dir, 'shop', 'all.model.yaml'), 'entities:\n'
+      + entity(1, 'Party', 'isAbstract: true')
+      + entity(2, 'Person', 'extends: [Party], implements: [Payable]')
+      + entity(3, 'Payable', 'kind: interface')
+      + entity(4, 'Money', 'kind: dataType, stereotype: value-object')
+      + entity(5, 'Loop', `extends: [${id(6)}]`)
+      + entity(6, 'Pool', 'extends: [Loop]')
+      + entity(7, 'Wrong', 'extends: [Payable], implements: [Party, Nobody]')
+      + entity(8, 'Tag', 'kind: interface, stereotype: aggregate-root')
+      + `relationships:\n  - uuid: r-ok\n    ends: [{ entity: ${id(1)}, multiplicity: 1, aggregation: composite }, { entity: ${id(4)}, multiplicity: "1..*" }]\n`
+      + `  - uuid: r-bad\n    ends: [{ entity: ${id(1)}, multiplicity: "5..2" }, { entity: ${id(4)}, cardinality: many }]\n`);
+    const report = new Report();
+    await validateProject(dir, report);
+    expect(report.findings.map((f) => `${f.code}: ${f.message}`)).toEqual([
+      expect.stringMatching(/uml.relationship: .*r-bad.*5\.\.2/),
+      expect.stringMatching(/uml.kind: Entity 'Wrong' .*can't extend 'Payable'/),
+      expect.stringMatching(/uml.kind: Entity 'Wrong' implements 'Party', which is not an interface/),
+      expect.stringMatching(/uml.reference: Entity 'Wrong' implements 'Nobody'/),
+      expect.stringMatching(/uml.inheritanceCycle: .*Loop → Pool → Loop/),
+      expect.stringMatching(/stereotype.target: Entity 'Tag' .*applies to Class/),
+    ]);
+  });
 });

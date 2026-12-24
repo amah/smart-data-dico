@@ -58,6 +58,8 @@ export interface InfoPanelData {
   targetLabel?: string;
   sourceCardinality?: string;
   targetCardinality?: string;
+  sourceMultiplicity?: string;
+  targetMultiplicity?: string;
 }
 
 export interface CytoscapeRef {

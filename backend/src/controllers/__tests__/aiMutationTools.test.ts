@@ -769,6 +769,30 @@ describe('executeUpdateRelationship — success contract', () => {
     expect(result.summary).toMatch(/0\.\.\*\s*→\s*0\.\.\*/);
   });
 
+  it('keeps roles, metadata and UML facts the tool does not cover', async () => {
+    const stored = {
+      uuid: existingRel.uuid,
+      description: 'kept',
+      ends: [
+        { entity: srcUuidU, cardinality: 'one', role: 'items', aggregation: 'composite', multiplicity: '1' },
+        { entity: tgtUuidU, cardinality: 'many', role: 'order', multiplicity: '1..*' },
+      ],
+      metadata: [{ name: 'orm.fetch', value: 'LAZY' }],
+      source: { entity: srcUuidU, cardinality: 'one', name: 'items' },
+      target: { entity: tgtUuidU, cardinality: 'many', name: 'order' },
+    };
+    const services = makeMockServices({ packageRelationships: [stored] });
+    (services.serviceService.findEntityAcrossPackages as jest.Mock)
+      .mockResolvedValueOnce({ entity: srcEntity, packageName: 'order-service' })
+      .mockResolvedValueOnce({ entity: tgtEntity, packageName: 'order-service' });
+    const result = await executeUpdateRelationship({ ...input, sourceCardinality: 'one', targetCardinality: 'one' }, services);
+    expect(result.success).toBe(true);
+    const saved = (services.serviceService.updateRelationship as jest.Mock).mock.calls[0][2];
+    expect(saved).toMatchObject({ description: 'kept', metadata: stored.metadata, source: { name: 'items', multiplicity: '1', aggregation: 'composite' } });
+    // 1..* contradicts the requested "one", so it goes; the role stays.
+    expect(saved.ends[1]).toEqual({ entity: tgtUuidU, cardinality: 'one', role: 'order' });
+  });
+
   it('returns {success:false} when relationship not found in package', async () => {
     const services = makeMockServices({ packageRelationships: [] }); // no rels
     (services.serviceService.findEntityAcrossPackages as jest.Mock)

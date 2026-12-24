@@ -1,3 +1,4 @@
+import { aggregationOf } from '../utils/uml';
 import { useState, useEffect } from 'react';
 import { entityApi, servicesApi, relationshipApi } from '../services/api';
 import type { Entity, Relationship, GraphNode, GraphEdge, Package } from '../types';
@@ -128,6 +129,10 @@ export function useFetchGraphData(service?: string, entity?: string): FetchGraph
               label: rel.description || `${srcEntity?.name || '?'} -> ${tgtEntity?.name || '?'}`,
               sourceCardinality: rel.source.cardinality,
               targetCardinality: rel.target.cardinality,
+              sourceMultiplicity: rel.source.multiplicity,
+              targetMultiplicity: rel.target.multiplicity,
+              sourceAggregation: aggregationOf(endA ?? rel.source),
+              targetAggregation: aggregationOf(endB ?? rel.target),
               sourceName,
               targetName,
               // Carry the relationship's metadata through to the diagram (#183).

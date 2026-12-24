@@ -16,7 +16,7 @@ export const UML_METACLASSES: readonly Metaclass[] = [
 
   // Structure
   {
-    name: 'Classifier', specializes: 'NamedElement', isAbstract: true, description: 'Classifies instances by their features.',
+    name: 'Classifier', specializes: 'NamedElement', isAbstract: true, description: 'Classifies instances by their features.', storedAs: 'entities of any kind', stereotypeTarget: 'entity',
     properties: [{ name: 'isAbstract', type: 'Boolean' }, { name: 'generalization', type: 'Generalization', multiplicity: '0..*' }],
   },
   {
@@ -24,10 +24,10 @@ export const UML_METACLASSES: readonly Metaclass[] = [
     properties: [{ name: 'ownedAttribute', type: 'Property', multiplicity: '0..*' }, { name: 'ownedOperation', type: 'Operation', multiplicity: '0..*' }],
   },
   { name: 'Component', specializes: 'Class', description: 'A modular, replaceable part of a system.' },
-  { name: 'Interface', specializes: 'Classifier', description: 'A set of features that a class can realize.' },
-  { name: 'DataType', specializes: 'Classifier', description: 'Instances are identified only by their value.', properties: [{ name: 'ownedAttribute', type: 'Property', multiplicity: '0..*' }] },
+  { name: 'Interface', specializes: 'Classifier', description: 'A set of features that a class can realize.', storedAs: 'entities with kind: interface', stereotypeTarget: 'entity' },
+  { name: 'DataType', specializes: 'Classifier', description: 'Instances are identified only by their value.', storedAs: 'entities with kind: dataType', stereotypeTarget: 'entity', properties: [{ name: 'ownedAttribute', type: 'Property', multiplicity: '0..*' }] },
   { name: 'PrimitiveType', specializes: 'DataType', description: 'A data type without structure, such as a string.', storedAs: 'attribute types' },
-  { name: 'Enumeration', specializes: 'DataType', description: 'A data type whose values are listed.', storedAs: 'derived types with an enum domain' },
+  { name: 'Enumeration', specializes: 'DataType', description: 'A data type whose values are listed.', storedAs: 'entities with kind: enumeration', stereotypeTarget: 'entity' },
   {
     name: 'Property', specializes: 'NamedElement', description: 'An attribute of a classifier, or an end of an association.', storedAs: 'attributes', stereotypeTarget: 'attribute',
     properties: [{ name: 'type', type: 'Classifier', multiplicity: '0..1' }, { name: 'lower', type: 'Integer' }, { name: 'upper', type: 'UnlimitedNatural' }, { name: 'isID', type: 'Boolean' }, { name: 'aggregation', type: 'AggregationKind' }],
@@ -45,11 +45,11 @@ export const UML_METACLASSES: readonly Metaclass[] = [
     properties: [{ name: 'memberEnd', type: 'Property', multiplicity: '2..*' }],
   },
   {
-    name: 'Generalization', specializes: 'Relationship', description: 'From a specific classifier to a more general one.', storedAs: 'orm.extends metadata',
+    name: 'Generalization', specializes: 'Relationship', description: 'From a specific classifier to a more general one.', storedAs: 'extends, on the entity',
     properties: [{ name: 'general', type: 'Classifier' }, { name: 'specific', type: 'Classifier' }],
   },
   { name: 'Dependency', specializes: 'Relationship', description: 'One element needs another to be complete.' },
-  { name: 'Realization', specializes: 'Dependency', description: 'One element implements what another specifies.' },
+  { name: 'Realization', specializes: 'Dependency', description: 'One element implements what another specifies.', storedAs: 'implements, on the entity' },
 
   // Behaviour
   { name: 'Signal', specializes: 'Classifier', description: 'Something sent between objects that triggers a reaction.', storedAs: 'events' },
