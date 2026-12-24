@@ -22,6 +22,7 @@ import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { buildLogicalElements } from './logicalElements';
 import { buildPhysicalElements } from './physicalElements';
 import { applyElementStyles } from './applyElementStyles';
+import type { StereotypeNames } from './umlLabel';
 import type { ElementStyle, CompiledStyleRule } from '../../utils/elementStyle';
 
 export interface ViewOptions {
@@ -35,6 +36,8 @@ export interface ViewOptions {
    *  post-pass stamps `styleName` on nodes so the style selectors apply. */
   elementStyles?: ElementStyle[];
   compiledStyleRules?: CompiledStyleRule[];
+  /** Stereotype id → name, for the «…» line above an entity's name. */
+  stereotypeNames?: StereotypeNames;
 }
 
 export function buildViewElements(
@@ -53,8 +56,8 @@ export function buildViewElements(
     default:
       // The ORM overlay reuses the logical builder; plain structural otherwise.
       elements = options.orm
-        ? buildLogicalElements(nodes, edges, parentMapping, { showAnnotations: true })
-        : mapGraphDataToCytoscape(nodes, edges, parentMapping);
+        ? buildLogicalElements(nodes, edges, parentMapping, { showAnnotations: true, stereotypeNames: options.stereotypeNames })
+        : mapGraphDataToCytoscape(nodes, edges, parentMapping, options.stereotypeNames);
   }
   if (options.elementStyles?.length) {
     elements = applyElementStyles(elements, nodes, options.elementStyles, options.compiledStyleRules ?? []);

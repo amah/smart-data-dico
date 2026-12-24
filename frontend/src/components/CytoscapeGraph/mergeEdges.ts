@@ -1,15 +1,16 @@
 /**
  * Merge relationship edges that connect the same entity pair (#bidi).
  *
- * A relationship is bidirectional when both of its ends are named — each named
- * end is navigable, so the arrowhead sits at that end. Two reciprocal
+ * An end's name is the field its own entity uses to reach the other end. So a
+ * named source makes the *target* reachable, and in UML the arrowhead sits there.
+ * A relationship is bidirectional when both of its ends are named. Two reciprocal
  * relationship records (A→B and B→A) describe the *same* association from each
  * side, so the diagram should draw a SINGLE edge for the pair rather than two
  * parallel arrows.
  *
  * This collapses every group of edges sharing an unordered {source, target}
  * pair into one canonical edge, unioning navigability (an arrowhead at an end
- * iff any constituent names that end). The structural and logical builders both
+ * iff any constituent names the opposite end). The structural and logical builders both
  * consume the result; physical uses FK edges instead, so it doesn't apply.
  */
 import type { AggregationKind, GraphEdge, MetadataEntry } from '../../types';
@@ -30,9 +31,9 @@ export interface MergedGraphEdge {
   targetAggregation?: AggregationKind;
   sourceName?: string;
   targetName?: string;
-  /** Arrowhead at the source end — true iff the source end is navigable (named). */
+  /** Arrowhead at the source end — true iff the target names a field that reaches it. */
   arrowAtSource: boolean;
-  /** Arrowhead at the target end — true iff the target end is navigable (named). */
+  /** Arrowhead at the target end — true iff the source names a field that reaches it. */
   arrowAtTarget: boolean;
   /** True when more than one relationship record was merged (a reciprocal pair). */
   merged: boolean;
@@ -85,8 +86,8 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
       const srcNamed = named(e.sourceName);
       const tgtNamed = named(e.targetName);
       if (!flipped) {
-        arrowAtSource = arrowAtSource || srcNamed;
-        arrowAtTarget = arrowAtTarget || tgtNamed;
+        arrowAtSource = arrowAtSource || tgtNamed;
+        arrowAtTarget = arrowAtTarget || srcNamed;
         sourceName = sourceName || (srcNamed ? e.sourceName : undefined);
         targetName = targetName || (tgtNamed ? e.targetName : undefined);
         sourceCardinality = sourceCardinality || e.sourceCardinality;
@@ -96,8 +97,8 @@ export function mergeRelationshipEdges(edges: GraphEdge[]): MergedGraphEdge[] {
         sourceAggregation = stronger(sourceAggregation, e.sourceAggregation);
         targetAggregation = stronger(targetAggregation, e.targetAggregation);
       } else {
-        arrowAtTarget = arrowAtTarget || srcNamed;
-        arrowAtSource = arrowAtSource || tgtNamed;
+        arrowAtSource = arrowAtSource || srcNamed;
+        arrowAtTarget = arrowAtTarget || tgtNamed;
         sourceName = sourceName || (tgtNamed ? e.targetName : undefined);
         targetName = targetName || (srcNamed ? e.sourceName : undefined);
         sourceCardinality = sourceCardinality || e.targetCardinality;

@@ -14,23 +14,16 @@
  *     without a reload.
  *
  * `null`/'default' clears the override (falls back to rules/role detection). The
- * label/badge transform is a pure helper (labelWithBadge) so it's unit-tested
- * without a Cytoscape instance.
+ * label is composed by the same helper as the diagram's (nodeLabel).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Core, NodeSingular } from 'cytoscape';
 import { servicesApi } from '../../services/api';
 import type { ElementStyle } from '../../utils/elementStyle';
+import { nodeLabel } from './umlLabel';
 
 /** Sentinel clipboard value meaning "clear the style (back to default)". */
 export const CLEAR_STYLE = '__default__';
-
-/** Recompute a node's display label for a (possibly absent) style badge: strip any
- *  existing «tag» line, then append the new one. Pure — no Cytoscape needed. */
-export function labelWithBadge(baseLabel: string, badge?: string): string {
-  const name = String(baseLabel ?? '').split('\n')[0]; // drop any prior «badge» line
-  return badge ? `${name}\n«${badge}»` : name;
-}
 
 export interface FormatPainter {
   /** Style name on the clipboard, CLEAR_STYLE, or null when empty. */
@@ -98,10 +91,12 @@ export function useFormatPainter(
 
     // 1) Optimistic live restyle: styleName drives the node[styleName="…"] selectors;
     //    refresh the «badge» line in the label from the resolved style.
-    const badge = clear ? undefined : stylesRef.current.get(styleName!)?.badge;
+    const style = clear ? undefined : stylesRef.current.get(styleName!);
     if (clear) node.removeData('styleName');
     else node.data('styleName', styleName);
-    node.data('displayLabel', labelWithBadge((node.data('label') as string) || '', badge));
+    node.data('displayLabel', nodeLabel({
+      label: node.data('label'), labelBody: node.data('labelBody'), keywords: node.data('keywords'), stereotype: node.data('stereotype'),
+    }, style));
 
     // 2) Persist the override (non-destructive system.style metadata). On failure,
     //    roll the canvas back and surface why — never leave a change that didn't save.

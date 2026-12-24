@@ -181,6 +181,7 @@ export function buildPhysicalElements(
         // Box shows only the physical table name; the schema is carried in
         // `data.schema` for the info panel, not repeated in the entity box.
         displayLabel: tableName,
+        labelBody: tableName,
         service: node.service,
         type: 'entity',
         viewMode: 'physical',

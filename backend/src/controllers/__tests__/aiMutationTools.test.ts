@@ -498,6 +498,26 @@ describe('executeUpdateEntity — success contract', () => {
     expect(idAttr.uuid).toBe(attrAUuid); // preserved
   });
 
+  it('keeps what the input leaves out of an existing attribute', async () => {
+    const rich = {
+      uuid: attrBUuid, name: 'name', type: 'string', description: 'Shown to buyers', required: true, unique: true,
+      validation: { maxLength: 80 }, examples: ['Lamp'], metadata: [{ name: 'physical.columnName', value: 'NAME' }],
+    };
+    const save = async (attribute: object) => {
+      const services = makeMockServices({ existingEntity: { ...existingEntity, attributes: [rich] } as any });
+      await executeUpdateEntity({ ...input, attributes: [{ name: 'name', type: 'string', ...attribute }] }, services);
+      return (services.serviceService.updateEntity as jest.Mock).mock.calls[0][1].attributes[0];
+    };
+    expect(await save({})).toEqual(rich);
+    expect(await save({ validation: { maxLength: 40 } })).toEqual({ ...rich, validation: { maxLength: 40 } });
+    expect(await save({ validation: {} })).not.toHaveProperty('validation');
+
+    const retyped = await save({ type: 'integer', required: false });
+    expect(retyped).toMatchObject({ type: 'integer', required: false, metadata: rich.metadata });
+    expect(retyped).not.toHaveProperty('validation'); // a length means nothing on a number
+    expect(retyped).not.toHaveProperty('examples');
+  });
+
   it('returns {success:false} when entity does not exist, without calling updateEntity', async () => {
     const services = makeMockServices({ existingEntity: null });
     const result = await executeUpdateEntity(input, services);

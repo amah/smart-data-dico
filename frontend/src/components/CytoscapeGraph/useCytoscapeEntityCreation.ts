@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
-import type { Entity, GraphNode } from '../../types';
+import type { Entity, EntityKind, GraphNode } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { moveToFreeSpot } from './freeSpot';
+import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
 export interface PendingCreate {
@@ -41,6 +42,7 @@ export function useCytoscapeEntityCreation(
   options: {
     packageOptions: string[];
     defaultPackage: string;
+    stereotypeNames?: StereotypeNames;
     onEntityCreated?: (node: GraphNode) => void;
   },
 ): EntityCreationState {
@@ -100,7 +102,7 @@ export function useCytoscapeEntityCreation(
   }, []);
 
   const confirmCreate = useCallback(
-    async (data: { packageName: string; name: string; description: string; stereotype?: string }) => {
+    async (data: { packageName: string; name: string; description: string; stereotype?: string; kind?: EntityKind }) => {
       if (!pending || savingRef.current) return;
       setError(null);
       savingRef.current = true;
@@ -110,6 +112,7 @@ export function useCytoscapeEntityCreation(
         name: data.name,
         description: data.description || undefined,
         stereotype: data.stereotype || undefined,
+        ...(data.kind && { kind: data.kind }),
         attributes: [],
       };
 
@@ -136,12 +139,14 @@ export function useCytoscapeEntityCreation(
             x: (cy.width() / 2 - cy.pan().x) / cy.zoom(),
             y: (cy.height() / 2 - cy.pan().y) / cy.zoom(),
           };
+          const uml = umlNodeData(entity, optionsRef.current.stereotypeNames);
           cy.add({
             group: 'nodes',
             data: {
               id: entity.uuid,
               label: entity.name,
-              displayLabel: `${entity.name}\n0 attrs`,
+              displayLabel: nodeLabel({ label: entity.name, ...uml }),
+              ...uml,
               service: data.packageName,
               type: 'entity',
               attrCount: 0,

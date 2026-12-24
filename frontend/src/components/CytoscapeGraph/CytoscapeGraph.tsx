@@ -1,13 +1,14 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { ElementDefinition } from 'cytoscape';
-import type { Attribute } from '../../types';
+import type { Attribute, Stereotype } from '../../types';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
-import { configApi, servicesApi } from '../../services/api';
+import { configApi, servicesApi, stereotypeApi } from '../../services/api';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
 import { buildViewElements } from './viewElementBuilders';
+import type { StereotypeNames } from './umlLabel';
 import { useCytoscapeInstance } from './useCytoscapeInstance';
 import { useCytoscapeLayout } from './useCytoscapeLayout';
 import { useCytoscapeStyles } from './useCytoscapeStyles';
@@ -51,10 +52,19 @@ export default function CytoscapeGraph({
   // Element Styles (#element-style): named styles + binding rules, fetched once.
   const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
   const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
+  const [stereotypeNames, setStereotypeNames] = useState<StereotypeNames>(new Map());
   useEffect(() => {
     let alive = true;
-    Promise.all([configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []), configApi.getStyleRules().catch((): StyleRule[] => [])])
-      .then(([s, r]) => { if (alive) { setElementStyles(s); setStyleRules(r); } });
+    Promise.all([
+      configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
+      configApi.getStyleRules().catch((): StyleRule[] => []),
+      stereotypeApi.getAll('entity').catch((): Stereotype[] => []),
+    ]).then(([s, r, stereotypes]) => {
+      if (!alive) return;
+      setElementStyles(s);
+      setStyleRules(r);
+      setStereotypeNames(new Map(stereotypes.map((st) => [st.id, st.name])));
+    });
     return () => { alive = false; };
   }, []);
   const compiledStyleRules = useMemo(() => compileStyleRules(styleRules), [styleRules]);
@@ -105,9 +115,10 @@ export default function CytoscapeGraph({
       orm: ormOverlay,
       elementStyles,
       compiledStyleRules,
+      stereotypeNames,
     });
     return [...compoundNodes, ...entityElements];
-  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules]);
+  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypeNames]);
 
   // Styles (theme-aware)
   const { stylesheet, serviceColorMap } = useCytoscapeStyles(
@@ -269,6 +280,7 @@ export default function CytoscapeGraph({
   const entityCreation = useCytoscapeEntityCreation(cy, {
     packageOptions,
     defaultPackage: service || packageOptions[0] || '',
+    stereotypeNames,
     onEntityCreated: addNode,
   });
 

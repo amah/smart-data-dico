@@ -105,7 +105,7 @@ describe('metamodelService, on disk', () => {
     fs.mkdirSync(path.join(dir, '.dico'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.dico', 'stereotypes.yaml'), '- { id: value-object, name: VO, appliesTo: entity, metadataDefinitions: [] }\n');
     const all = await stereotypeService.getAllStereotypes('entity');
-    expect(all.filter((s) => s.id === 'value-object')).toEqual([expect.objectContaining({ name: 'VO', metaclass: 'Class' })]);
+    expect(all.filter((s) => s.id === 'value-object')).toEqual([expect.objectContaining({ name: 'VO', metaclass: 'Classifier' })]);
     expect(all.find((s) => s.id === 'value-object')).not.toHaveProperty('profile');
   });
 

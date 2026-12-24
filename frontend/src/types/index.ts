@@ -343,6 +343,8 @@ export interface ResolvedCase extends Case {
   resolvedNodes: ResolvedNode[];
 }
 
+export type EntityKind = 'class' | 'interface' | 'dataType' | 'enumeration';
+
 export interface Stereotype {
   id: string;
   name: string;
@@ -544,7 +546,7 @@ export interface Entity {
   description?: string;
   stereotype?: string;
   /** UML classifier kind; a class when absent. */
-  kind?: 'class' | 'interface' | 'dataType' | 'enumeration';
+  kind?: EntityKind;
   isAbstract?: boolean;
   /** Generalization: more general entities, by uuid or name. */
   extends?: string[];

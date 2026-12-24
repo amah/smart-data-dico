@@ -129,7 +129,7 @@ describe('logical association edges', () => {
     expect(e.data.orphanRemoval).toBe(true);
     expect(e.data.label).toBe('LAZY · cascade: ALL · orphanRemoval');
     // cardinality glyphs preserved on the ends
-    expect(e.data.targetEndLabel).toBe('order *');
+    expect(e.data.targetEndLabel).toBe('items *');
   });
 
   it('keeps the owning side available for the info panel (from mappedBy / owningEnd)', () => {
@@ -160,17 +160,17 @@ describe('logical association edges', () => {
     expect(e.data.targetArrow).toBe('none');
   });
 
-  it('renders a one-way reference with a single open arrow at the navigable end', () => {
+  it('renders a one-way reference with a single open arrow at the end it reaches', () => {
     const oneWay: GraphEdge = {
       ...ASSOC,
       metadata: [], // not a composition
       sourceName: 'items',
-      targetName: undefined, // only source navigable
+      targetName: undefined, // only the target can be reached
     };
     const e = buildLogicalElements([], [oneWay])[0];
     expect(e.data.edgeType).toBe('reference');
-    expect(e.data.sourceArrow).toBe('vee');
-    expect(e.data.targetArrow).toBe('none');
+    expect(e.data.sourceArrow).toBe('none');
+    expect(e.data.targetArrow).toBe('vee');
   });
 
   it('merges a reciprocal relationship pair into a single association edge', () => {

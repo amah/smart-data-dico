@@ -287,7 +287,7 @@ Package-level, in a `relationships:` section (conventionally `relationships.mode
 
 Two shapes coexist (`Relationship`):
 
-- **Preferred (#99): symmetric `ends[]`** — exactly two ends, each `{ entity, cardinality, role? }`. `role` is the navigation property name **at that entity** for reaching the other end.
+- **Preferred (#99): symmetric `ends[]`** — exactly two ends, each `{ entity, cardinality, role? }`. `role` is the navigation property name **at that entity** for reaching the other end. Diagrams follow UML and write it next to the entity it reaches: Order's `items` stands beside OrderItem. When only one end has a role, an arrow points at the entity it reaches.
 - **Legacy: `source` + `target`** — asymmetric `{ entity, cardinality, name? }`. Retained as a fallback; resolvers prefer `ends[]` when present and synthesize it from `source`/`target` otherwise (`normalizeRelationshipEnds`).
 
 ```yaml
@@ -370,7 +370,7 @@ Models are based on UML. The YAML in this document stays the storage format; UML
 
 | `appliesTo` in a schema-entity | UML metaclass |
 |---|---|
-| `entity` | `Class` |
+| `entity` | `Classifier` (any `kind`, §3.1) |
 | `attribute` | `Property` |
 | `relationship` | `Association` |
 | `package` | `Package` |

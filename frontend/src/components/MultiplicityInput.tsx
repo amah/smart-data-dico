@@ -15,16 +15,18 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   style?: CSSProperties;
+  className?: string;
 }
 
 /** Put it inside its `<label>`. */
-export default function MultiplicityInput({ value, onChange, style }: Props) {
+export default function MultiplicityInput({ value, onChange, style, className }: Props) {
   const id = useId();
   const invalid = !parseMultiplicity(value);
   return (
     <>
       <input
         type="text"
+        className={className}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         list={`${id}-options`}

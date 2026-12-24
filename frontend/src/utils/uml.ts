@@ -3,7 +3,9 @@
  * project uses. Mirrors `backend/src/models/umlStructure.ts`.
  */
 import { Cardinality } from '../types';
-import type { AggregationKind, Entity, Relationship, RelationshipEnd, RelationshipEndNamed } from '../types';
+import type { AggregationKind, Entity, EntityKind, Relationship, RelationshipEnd, RelationshipEndNamed, Stereotype } from '../types';
+
+export type { EntityKind };
 
 type End = Pick<RelationshipEnd, 'cardinality' | 'multiplicity' | 'aggregation' | 'stereotype'>;
 
@@ -56,4 +58,34 @@ export function withMultiplicities(rel: Relationship, source: string, target: st
       ends: [setMultiplicity<RelationshipEndNamed>(rel.ends[0], source), setMultiplicity<RelationshipEndNamed>(rel.ends[1], target)],
     }),
   };
+}
+
+export const KIND_LABELS: Record<EntityKind, string> = {
+  class: 'Class',
+  interface: 'Interface',
+  dataType: 'Data type',
+  enumeration: 'Enumeration',
+};
+
+/** Stereotype id → display name. */
+export type StereotypeNames = ReadonlyMap<string, string>;
+
+/** What UML writes between « and » above the name. A plain class has nothing. */
+export function umlKeywords(entity: Pick<Entity, 'kind' | 'stereotype'> | undefined, names?: StereotypeNames): string[] {
+  const keywords: string[] = [];
+  if (entity?.kind && entity.kind !== 'class') keywords.push(entity.kind);
+  if (entity?.stereotype) keywords.push(names?.get(entity.stereotype) ?? entity.stereotype);
+  return keywords;
+}
+
+/** The metaclasses each kind is an instance of. Mirrors `backend/src/metamodel/umlCore.ts`. */
+const METACLASSES_OF_KIND: Record<EntityKind, string[]> = {
+  class: ['Class', 'Classifier', 'NamedElement', 'Element'],
+  interface: ['Interface', 'Classifier', 'NamedElement', 'Element'],
+  dataType: ['DataType', 'Classifier', 'NamedElement', 'Element'],
+  enumeration: ['Enumeration', 'DataType', 'Classifier', 'NamedElement', 'Element'],
+};
+
+export function stereotypeFitsKind(stereotype: Pick<Stereotype, 'metaclass'>, kind: EntityKind): boolean {
+  return !stereotype.metaclass || METACLASSES_OF_KIND[kind].includes(stereotype.metaclass);
 }

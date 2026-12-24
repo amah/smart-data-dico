@@ -76,7 +76,7 @@ export function isKindOf(name: string, ancestor: string): boolean {
 /** The dictionary's stereotype targets, in UML terms. */
 export const METACLASS_OF_TARGET: Record<StereotypeTarget, string> = {
   package: 'Package',
-  entity: 'Class',
+  entity: 'Classifier', // an entity can be of any kind
   attribute: 'Property',
   relationship: 'Association',
   model: 'Model',

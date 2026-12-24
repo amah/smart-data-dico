@@ -2,7 +2,7 @@
  * UML-style edge decorations for relationship edges (#uml).
  *
  * Two distinctions are drawn:
- *   - Navigability — an arrowhead points at a navigable (named) end. A
+ *   - Navigability — an arrowhead points at the entity that can be reached. A
  *     relationship navigable BOTH ways is, by UML convention, a plain line with
  *     NO arrowheads; only a one-way relationship shows a single open arrow.
  *   - Aggregation — what the model states on an end always wins: a filled

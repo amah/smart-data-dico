@@ -907,7 +907,7 @@ When creating data models:
 - Create relationships with proper cardinality
 
 Mutation tools take STRUCTURED parameters (not JSON strings):
-- createEntity / updateEntity: { packageName, name, description?, stereotype?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }] }. For updateEntity the provided description/stereotype/attributes become the new desired state.
+- createEntity / updateEntity: { packageName, name, description?, stereotype?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }] }. For updateEntity the provided description/stereotype/attributes become the new desired state. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
 - deleteEntity: { packageName, name }. Fails if the entity is still referenced by relationships — delete those relationships first (no auto-cascade).
 - createRelationship / updateRelationship: { sourceEntityName, targetEntityName, sourcePackage?, targetPackage?, sourceCardinality, targetCardinality, description? }. Cardinality is "one" or "many".
 - deleteRelationship: { packageName, sourceEntityName, targetEntityName } where packageName is the source entity's package.
@@ -1116,7 +1116,7 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
   // Build tool definitions
   const builtinToolDefs = [
     { type: 'function' as const, function: { name: 'createEntity', description: 'Create a new entity with attributes in a package. Structured fields: packageName, name, description, stereotype, attributes[].', parameters: createEntityParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'updateEntity', description: 'Update an existing entity. description/stereotype/attributes become the new desired state; uuid and createdAt are preserved.', parameters: updateEntityParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'updateEntity', description: 'Update an existing entity. description/stereotype/attributes become the new desired state; uuid and createdAt are preserved. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).', parameters: updateEntityParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'deleteEntity', description: 'Delete an entity by package and name. Fails if still referenced by relationships (no auto-cascade).', parameters: deleteEntityParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'createRelationship', description: 'Create a relationship between two entities. Cross-package is first-class; omit sourcePackage/targetPackage to scan all packages. Stored under the source entity\'s package.', parameters: createRelationshipParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'updateRelationship', description: 'Update an existing relationship (resolved by matching source/target). Cardinalities and description become the new desired state.', parameters: updateRelationshipParameters as Record<string, unknown> } },
@@ -1657,7 +1657,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         updateEntity: tool({
-          description: 'Update an existing entity. The provided description/stereotype/attributes become the new desired state; the entity uuid and createdAt are preserved. Same structured shape as createEntity.',
+          description: 'Update an existing entity. The provided description/stereotype/attributes become the new desired state; the entity uuid and createdAt are preserved. Attributes you leave out are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation). Same structured shape as createEntity.',
           inputSchema: updateEntityInputSchema,
           execute: async (params, opts) => gate('modify', opts?.toolCallId, async () => {
             const result = await executeUpdateEntity(params, services as MutationServices);

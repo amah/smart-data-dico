@@ -1,5 +1,5 @@
 import type { Core } from 'cytoscape';
-import type { Attribute, Package, PhysicalConstraint } from '../../types';
+import type { Attribute, Entity, Package, PhysicalConstraint } from '../../types';
 import type { ViewMode } from './viewMode';
 
 export type GraphMode = 'service' | 'organization';
@@ -50,6 +50,11 @@ export interface InfoPanelData {
   viewMode?: DetailMode;
   /** Entity physical constraints, for the physical-view node detail (#188). */
   constraints?: PhysicalConstraint[];
+  /** The «…» line of an entity: its kind and stereotype. */
+  keywords?: string[];
+  isAbstract?: boolean;
+  /** Values of an enumeration. */
+  literals?: Entity['literals'];
   /** Resolved element-style name on the node, for the Appearance picker (format painter). */
   styleName?: string;
   /** Whether the entity is currently hidden (system.hidden), for the hide/unhide toggle. */

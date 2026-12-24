@@ -15,7 +15,8 @@
  */
 import type { ElementDefinition } from 'cytoscape';
 import type { GraphNode, GraphEdge } from '../../types';
-import { formatEndLabel } from './mapGraphDataToCytoscape';
+import { endLabels } from './mapGraphDataToCytoscape';
+import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
 import { readMetaString, readMetaFlag, readMetaList } from './elementMeta';
 import { mergeRelationshipEdges } from './mergeEdges';
 import { associationArrows } from './arrowShapes';
@@ -28,6 +29,8 @@ export { buildInheritanceEdges, logicalInheritanceStrategy };
 export interface LogicalOptions {
   /** Show the ORM annotation (fetch · cascade · orphanRemoval) on association edges. */
   showAnnotations?: boolean;
+  /** Stereotype id → name, for the «…» line. */
+  stereotypeNames?: StereotypeNames;
 }
 
 /** The relationship facts the ORM helpers read — satisfied by GraphEdge and MergedGraphEdge. */
@@ -47,24 +50,6 @@ export function logicalBadges(node: GraphNode): string[] {
   if (readMetaFlag(node.data?.metadata, 'orm.embeddable')) badges.push('embeddable');
   if (readMetaFlag(node.data?.metadata, 'orm.mappedSuperclass')) badges.push('mapped-super-class');
   return badges;
-}
-
-/**
- * Compact multi-line node label: stereotype line · class name · strategy.
- * The `orm.package` is intentionally NOT shown per node (too noisy) — it lives
- * in the info panel instead.
- */
-function logicalNodeLabel(
-  className: string,
-  badges: string[],
-  inheritanceStrategy?: string,
-): string {
-  const lines: string[] = [];
-  if (badges.length) lines.push(`«${badges.join(', ')}»`);
-  lines.push(className);
-  // The root of an inheritance hierarchy shows its strategy (#185).
-  if (inheritanceStrategy) lines.push(`{${inheritanceStrategy}}`);
-  return lines.join('\n');
 }
 
 /**
@@ -122,6 +107,10 @@ export function buildLogicalElements(
     const pkg = readMetaString(entity?.metadata, 'orm.package');
     const inheritanceStrategy = logicalInheritanceStrategy(node);
     const pkCount = entity?.attributes?.filter((a) => a.primaryKey).length ?? 0;
+    const uml = umlNodeData(entity, options.stereotypeNames, badges);
+    // Class name, and at the root of a hierarchy its strategy (#185). The
+    // `orm.package` is too noisy per node, so it is in the info panel.
+    const labelBody = inheritanceStrategy ? `${className}\n{${inheritanceStrategy}}` : className;
 
     elements.push({
       group: 'nodes',
@@ -130,7 +119,9 @@ export function buildLogicalElements(
         // `label` stays the entity name so node-click navigation still resolves
         // /packages/<svc>/entities/<name>; `displayLabel` carries the rendered text.
         label: node.label,
-        displayLabel: logicalNodeLabel(className, badges, inheritanceStrategy),
+        displayLabel: nodeLabel({ label: node.label, labelBody, ...uml }),
+        labelBody,
+        ...uml,
         service: node.service,
         type: 'entity',
         viewMode: 'logical',
@@ -151,8 +142,7 @@ export function buildLogicalElements(
   }
 
   // Merge reciprocal relationship records into one association edge per entity
-  // pair; arrowheads follow navigability (a named end is navigable), so a
-  // relationship navigable both ways renders as one double-headed edge (#bidi).
+  // pair; arrowheads follow navigability (#bidi).
   for (const edge of mergeRelationshipEdges(edges)) {
     const owningSide = logicalOwningSide(edge);
     const cascade = readMetaList(edge.metadata, 'orm.cascade');
@@ -177,8 +167,7 @@ export function buildLogicalElements(
         ...(edge.targetMultiplicity && { targetMultiplicity: edge.targetMultiplicity }),
         sourceName: edge.sourceName ?? '',
         targetName: edge.targetName ?? '',
-        sourceEndLabel: formatEndLabel(edge.sourceName, edge.sourceMultiplicity ?? edge.sourceCardinality),
-        targetEndLabel: formatEndLabel(edge.targetName, edge.targetMultiplicity ?? edge.targetCardinality),
+        ...endLabels(edge),
         // ORM runtime semantics for the info panel / styling.
         fetch: readMetaString(edge.metadata, 'orm.fetch') ?? '',
         cascade: cascade.join(', '),

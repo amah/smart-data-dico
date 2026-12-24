@@ -2,16 +2,47 @@ import { expect, it } from 'vitest';
 import type { GraphEdge, GraphNode } from '../../../types';
 import { withMultiplicities } from '../../../utils/uml';
 import type { Relationship } from '../../../types';
+import { endLabelOffset } from '../cytoscapeStylesheet';
 import { buildInheritanceEdges } from '../inheritanceEdges';
 import { mapGraphDataToCytoscape } from '../mapGraphDataToCytoscape';
+import { buildViewElements } from '../viewElementBuilders';
 
 const edge = (extra: Partial<GraphEdge>): GraphEdge => ({ id: 'e', source: 'A', target: 'B', label: '', sourceCardinality: 'one', targetCardinality: 'many', ...extra });
 const draw = (...edges: GraphEdge[]) => mapGraphDataToCytoscape([], edges)[0].data;
 
 it('draws exact multiplicities and the diamond the model states', () => {
   expect(draw(edge({ sourceName: 'items', targetMultiplicity: '1..*', sourceMultiplicity: '1', sourceAggregation: 'composite' })))
-    .toMatchObject({ sourceEndLabel: 'items 1', targetEndLabel: '1..*', sourceArrow: 'diamond', targetArrow: 'none' });
+    .toMatchObject({ sourceEndLabel: '1', targetEndLabel: 'items 1..*', sourceArrow: 'diamond', targetArrow: 'none' });
   expect(draw(edge({ targetAggregation: 'shared' }))).toMatchObject({ sourceArrow: 'none', targetArrow: 'diamond-hollow', targetEndLabel: '*' });
+});
+
+it('names and points at the entity that a one-way association reaches', () => {
+  expect(draw(edge({ sourceName: 'items' }))).toMatchObject({ sourceEndLabel: '', targetEndLabel: 'items *', sourceArrow: 'none', targetArrow: 'vee' });
+  expect(draw(edge({ targetName: 'order' }))).toMatchObject({ sourceEndLabel: 'order', targetEndLabel: '*', sourceArrow: 'vee', targetArrow: 'none' });
+});
+
+it('writes kind and stereotype above the name, in every view of the model', () => {
+  const nodes = [
+    { id: 'c', label: 'Currency', type: 'entity', service: 's', data: { uuid: 'c', name: 'Currency', kind: 'enumeration', stereotype: 'value-object', attributes: [], literals: [{ name: 'EUR' }] } },
+    { id: 'p', label: 'Party', type: 'entity', service: 's', data: { uuid: 'p', name: 'Party', kind: 'class', isAbstract: true, stereotype: 'gone', attributes: [] } },
+  ] as unknown as GraphNode[];
+  const options = {
+    stereotypeNames: new Map([['value-object', 'Value Object']]),
+    elementStyles: [{ name: 'value-object', badge: 'VO' }],
+    compiledStyleRules: [],
+  };
+  for (const orm of [false, true]) {
+    const [currency, party] = buildViewElements('structural', nodes, [], undefined, { ...options, orm });
+    expect(currency.data).toMatchObject({ displayLabel: '«enumeration, Value Object»\nCurrency', styleName: 'value-object', literals: [{ name: 'EUR' }] });
+    expect(party.data).toMatchObject({ displayLabel: '«gone»\nParty', isAbstract: true });
+  }
+  expect(buildViewElements('physical', nodes, [], undefined, options)[1].data).not.toHaveProperty('isAbstract');
+});
+
+it('leaves room for the arrowhead next to an end label', () => {
+  expect(endLabelOffset('*')).toBe(22);
+  expect(endLabelOffset('customer', 'vee')).toBeGreaterThan(endLabelOffset('customer') + 10);
+  expect(endLabelOffset('x'.repeat(200))).toBeLessThan(80);
 });
 
 it('keeps the ends straight when two reciprocal records are merged', () => {

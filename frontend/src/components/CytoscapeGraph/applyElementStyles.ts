@@ -9,6 +9,7 @@
  */
 import type { ElementDefinition } from 'cytoscape';
 import type { GraphNode } from '../../types';
+import { nodeLabel } from './umlLabel';
 import { resolveElementStyle, type ElementStyle, type CompiledStyleRule, type RoleSignals } from '../../utils/elementStyle';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,11 +73,8 @@ export function applyElementStyles(
       const badge = resolved.style?.badge;
       if (badge) {
         d.styleBadge = badge;
-        // On-node badge: render it as a UML-style «tag» line under the name.
-        // (Cytoscape has no native badge; the label is the only text channel.)
-        const base = String(d.displayLabel ?? d.label ?? '');
-        const tag = `«${badge}»`;
-        if (base && !base.includes(tag)) d.displayLabel = `${base}\n${tag}`;
+        // Cytoscape has no native badge; the label is the only text channel.
+        d.displayLabel = nodeLabel(d, resolved.style);
       }
     }
   }

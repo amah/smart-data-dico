@@ -286,12 +286,15 @@ async function packageExists(packageName: string): Promise<boolean> {
   return existing.includes(packageName);
 }
 
+const TYPE_BOUND_FIELDS = ['validation', 'items', 'properties', 'examples', 'defaultValue'] as const;
+
 /**
  * Build an `Entity` from the structured tool input. When `existing` is
  * provided (update path) its `uuid`/`createdAt` are preserved and the
  * provided fields become the new desired state. Attribute uuids are
  * carried over by name when the attribute already existed, so an update
- * that only adds/edits an attribute doesn't churn the unchanged uuids.
+ * that only adds/edits an attribute doesn't churn the unchanged uuids. Fields
+ * the input leaves out of such an attribute keep their value.
  */
 function buildEntity(
   input: CreateEntityInput | UpdateEntityInput,
@@ -304,16 +307,25 @@ function buildEntity(
     // Previously only enumValues survived, so maxLength/pattern/minimum/etc. the
     // model supplied were silently discarded (the tool reported false success).
     const validation = { ...(a.validation ?? {}), ...(a.enumValues ? { enumValues: a.enumValues } : {}) };
-    const hasValidation = Object.keys(validation).length > 0;
-    return {
+    const statesValidation = a.validation !== undefined || a.enumValues !== undefined;
+    const attribute: Attribute = {
+      ...prior, // what the input leaves out is kept: metadata, unique, examples…
       uuid: prior?.uuid ?? generateUUID(),
       name: a.name,
       type: (a.type as AttributeType),
-      description: a.description ?? '',
-      required: a.required ?? false,
+      description: a.description ?? prior?.description ?? '',
+      required: a.required ?? prior?.required ?? false,
       ...(a.primaryKey !== undefined ? { primaryKey: a.primaryKey } : {}),
-      ...(hasValidation ? { validation } : {}),
     };
+    // These describe values of the old type, so they don't survive a new one.
+    if (prior && prior.type !== a.type) {
+      for (const key of TYPE_BOUND_FIELDS) delete attribute[key];
+    }
+    if (statesValidation) {
+      if (Object.keys(validation).length > 0) attribute.validation = validation;
+      else delete attribute.validation;
+    }
+    return attribute;
   });
 
   return {

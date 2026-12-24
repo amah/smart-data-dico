@@ -67,7 +67,7 @@ describe('applyElementStyles', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = els[0].data as any;
     expect(d.styleBadge).toBe('AR');
-    expect(d.displayLabel).toBe('Order\n«AR»');
+    expect(d.displayLabel).toBe('«AR»\nOrder');
   });
 
   it('is a no-op when no styles are defined', () => {

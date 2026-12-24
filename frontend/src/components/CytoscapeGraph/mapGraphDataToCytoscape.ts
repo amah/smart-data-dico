@@ -1,10 +1,11 @@
 import type { ElementDefinition } from 'cytoscape';
 import type { GraphNode, GraphEdge } from '../../types';
 import { MULTIPLICITY_PATTERN } from '../../utils/uml';
-import { mergeRelationshipEdges } from './mergeEdges';
+import { mergeRelationshipEdges, type MergedGraphEdge } from './mergeEdges';
 import { structuralArrows } from './arrowShapes';
 import { buildEmbeddedEdges } from './embeddedEdges';
 import { buildInheritanceEdges } from './inheritanceEdges';
+import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
 
 /**
  * Format the label shown at one end of a relationship edge.
@@ -21,10 +22,22 @@ export function formatEndLabel(name?: string, cardinality?: string): string {
   return role;
 }
 
+/**
+ * Both end labels, placed as in UML: next to an entity stands how many of it
+ * there are, and the name the *other* entity reaches it by.
+ */
+export function endLabels(edge: Pick<MergedGraphEdge, 'sourceName' | 'targetName' | 'sourceMultiplicity' | 'targetMultiplicity' | 'sourceCardinality' | 'targetCardinality'>) {
+  return {
+    sourceEndLabel: formatEndLabel(edge.targetName, edge.sourceMultiplicity ?? edge.sourceCardinality),
+    targetEndLabel: formatEndLabel(edge.sourceName, edge.targetMultiplicity ?? edge.targetCardinality),
+  };
+}
+
 export function mapGraphDataToCytoscape(
   nodes: GraphNode[],
   edges: GraphEdge[],
   parentMapping?: Record<string, string>,
+  stereotypeNames?: StereotypeNames,
 ): ElementDefinition[] {
   const elements: ElementDefinition[] = [];
 
@@ -32,14 +45,15 @@ export function mapGraphDataToCytoscape(
     const entity = node.data;
     const pkCount = entity?.attributes?.filter((a) => a.primaryKey).length ?? 0;
     const attrCount = entity?.attributes?.length ?? 0;
-    const displayLabel = node.label;
+    const uml = umlNodeData(entity, stereotypeNames);
 
     elements.push({
       group: 'nodes',
       data: {
         id: node.id,
         label: node.label,
-        displayLabel,
+        displayLabel: nodeLabel({ label: node.label, ...uml }),
+        ...uml,
         service: node.service,
         type: node.type,
         attrCount,
@@ -53,8 +67,7 @@ export function mapGraphDataToCytoscape(
   }
 
   // Merge reciprocal relationship records into one edge per entity pair, with
-  // arrowheads driven by navigability (an arrowhead at each named end). A
-  // relationship navigable both ways → one double-headed edge (#bidi).
+  // arrowheads driven by navigability (#bidi).
   for (const edge of mergeRelationshipEdges(edges)) {
     // Navigability arrowheads: a single open arrow at the navigable end, and
     // NO arrowheads when navigable both ways (UML plain line). (#uml)
@@ -76,8 +89,7 @@ export function mapGraphDataToCytoscape(
         targetName: edge.targetName ?? '',
         // Pre-computed display labels read by the stylesheet's
         // source-label / target-label bindings.
-        sourceEndLabel: formatEndLabel(edge.sourceName, edge.sourceMultiplicity ?? edge.sourceCardinality),
-        targetEndLabel: formatEndLabel(edge.targetName, edge.targetMultiplicity ?? edge.targetCardinality),
+        ...endLabels(edge),
         // Arrowhead shapes read by the stylesheet ('none' | 'vee' | 'diamond').
         sourceArrow,
         targetArrow,

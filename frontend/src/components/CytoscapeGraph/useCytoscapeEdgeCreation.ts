@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { relationshipApi } from '../../services/api';
-import type { Relationship, Cardinality, GraphEdge } from '../../types';
+import { Cardinality, type AggregationKind, type GraphEdge, type Relationship, type RelationshipEnd } from '../../types';
+import { setMultiplicity } from '../../utils/uml';
+import type { NewRelationship } from './CreateRelationshipModal';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { repaintFade, setFade } from './fadeLayers';
@@ -29,7 +31,7 @@ interface EdgeCreationState {
   /** Close context menu */
   closeContextMenu: () => void;
   /** Confirm relationship creation */
-  confirmEdge: (data: { description: string; sourceCardinality: Cardinality; targetCardinality: Cardinality; sourceName: string; targetName: string }) => Promise<void>;
+  confirmEdge: (data: NewRelationship) => Promise<void>;
   /** Cancel edge creation */
   cancelEdge: () => void;
 }
@@ -170,32 +172,21 @@ export function useCytoscapeEdgeCreation(
     setContextMenu(null);
   }, []);
 
-  const confirmEdge = useCallback(async (data: {
-    description: string;
-    sourceCardinality: Cardinality;
-    targetCardinality: Cardinality;
-    sourceName: string;
-    targetName: string;
-  }) => {
+  const confirmEdge = useCallback(async (data: NewRelationship) => {
     if (!pendingEdge || savingRef.current) return;
     setError(null);
     savingRef.current = true;
     setSaving(true);
 
-    const relationship: Relationship = {
-      uuid: crypto.randomUUID(),
-      description: data.description,
-      source: {
-        entity: pendingEdge.sourceId,
-        cardinality: data.sourceCardinality,
-        name: data.sourceName || undefined,
-      },
-      target: {
-        entity: pendingEdge.targetId,
-        cardinality: data.targetCardinality,
-        name: data.targetName || undefined,
-      },
-    };
+    const end = (entity: string, field: string, multiplicity: string, aggregation?: AggregationKind): RelationshipEnd => setMultiplicity({
+      entity,
+      cardinality: multiplicity === '*' ? Cardinality.MANY : Cardinality.ONE,
+      name: field || undefined,
+      ...(aggregation && { aggregation }),
+    }, multiplicity);
+    const source = end(pendingEdge.sourceId, data.sourceField, data.sourceMultiplicity, data.sourceAggregation);
+    const target = end(pendingEdge.targetId, data.targetField, data.targetMultiplicity);
+    const relationship: Relationship = { uuid: crypto.randomUUID(), description: data.description, source, target };
 
     try {
       await relationshipApi.createRelationship(pendingEdge.service, relationship);
@@ -219,10 +210,13 @@ export function useCytoscapeEdgeCreation(
       source: pendingEdge.sourceId,
       target: pendingEdge.targetId,
       label: data.description,
-      sourceCardinality: data.sourceCardinality,
-      targetCardinality: data.targetCardinality,
-      sourceName: data.sourceName || undefined,
-      targetName: data.targetName || undefined,
+      sourceCardinality: source.cardinality,
+      targetCardinality: target.cardinality,
+      ...(source.multiplicity && { sourceMultiplicity: source.multiplicity }),
+      ...(target.multiplicity && { targetMultiplicity: target.multiplicity }),
+      ...(source.aggregation && { sourceAggregation: source.aggregation }),
+      sourceName: source.name,
+      targetName: target.name,
     };
     try {
       // Add the edge immediately, through the same mapping as fetched edges so

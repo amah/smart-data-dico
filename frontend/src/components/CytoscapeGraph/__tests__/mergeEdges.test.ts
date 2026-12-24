@@ -3,7 +3,7 @@
  *
  * Reciprocal relationship records between the same entity pair collapse into a
  * single edge, and arrowheads follow navigability: an arrowhead sits at an end
- * iff that end is named (navigable). Both named → one double-headed edge.
+ * iff the opposite end names a field that reaches it. Both named → one double-headed edge.
  */
 import { describe, it, expect } from 'vitest';
 import type { GraphEdge } from '../../../types';
@@ -15,7 +15,7 @@ const edge = (over: Partial<GraphEdge> & { id: string; source: string; target: s
 });
 
 describe('mergeRelationshipEdges', () => {
-  it('arrowhead at each named end; both named → double-headed single edge', () => {
+  it('both ends named → reachable both ways, one edge', () => {
     const [m] = mergeRelationshipEdges([
       edge({ id: 'r', source: 'A', target: 'B', sourceName: 'bs', targetName: 'as' }),
     ]);
@@ -24,12 +24,12 @@ describe('mergeRelationshipEdges', () => {
     expect(m.merged).toBe(false);
   });
 
-  it('one named end → a single arrowhead at that end', () => {
+  it('one named end → a single arrowhead at the opposite end, the one it reaches', () => {
     const [m] = mergeRelationshipEdges([
       edge({ id: 'r', source: 'A', target: 'B', sourceName: 'bs' }),
     ]);
-    expect(m.arrowAtSource).toBe(true);
-    expect(m.arrowAtTarget).toBe(false);
+    expect(m.arrowAtSource).toBe(false);
+    expect(m.arrowAtTarget).toBe(true);
   });
 
   it('no named ends → no arrowheads (plain line)', () => {

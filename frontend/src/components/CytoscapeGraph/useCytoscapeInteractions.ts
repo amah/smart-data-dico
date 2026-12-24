@@ -281,6 +281,9 @@ function nodePanelData(node: any): InfoPanelData {
     attributes: node.data('attributes') as Attribute[],
     viewMode: node.data('viewMode'),
     constraints: node.data('constraints'),
+    keywords: node.data('keywords'),
+    isAbstract: node.data('isAbstract'),
+    literals: node.data('literals'),
     styleName: node.data('styleName'),
     hidden: node.data('hidden') === true,
   };

@@ -222,6 +222,11 @@ export default function CytoscapeInfoPanel({
         </div>
 
         {/* Entity description, right below the header. */}
+        {data.type === 'node' && (data.keywords?.length || data.isAbstract) && (
+          <p className="text-xs opacity-70 mb-2">
+            {[...(data.keywords?.length ? [`«${data.keywords.join(', ')}»`] : []), ...(data.isAbstract ? ['{abstract}'] : [])].join(' ')}
+          </p>
+        )}
         {data.type === 'node' && data.description && (
           <p className="text-xs opacity-70 whitespace-pre-wrap mb-3">{data.description}</p>
         )}
@@ -238,6 +243,20 @@ export default function CytoscapeInfoPanel({
         {/* Divider before the attribute/column detail. */}
         {data.type === 'node' && data.description && (
           <div className="border-b border-base-300 mb-3" />
+        )}
+
+        {data.type === 'node' && !!data.literals?.length && (
+          <div className="mb-3">
+            <h4 className="font-semibold text-sm mb-2">Literals ({data.literals.length})</h4>
+            <ul className="space-y-1">
+              {data.literals.map((l) => (
+                <li key={l.name} className="text-xs px-2 py-1 rounded bg-base-200">
+                  <span className="font-mono">{l.name}</span>
+                  {l.description && <span className="opacity-70"> {l.description}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {/* Per-mode node detail (#188) — compact nodes, detail here. */}

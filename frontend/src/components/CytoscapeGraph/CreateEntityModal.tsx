@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useIgnoreOpeningClick } from './useIgnoreOpeningClick';
-import type { Stereotype } from '../../types';
+import type { EntityKind, Stereotype } from '../../types';
+import { KIND_LABELS, stereotypeFitsKind } from '../../utils/uml';
 import { stereotypeApi } from '../../services/api';
 
 interface CreateEntityModalProps {
   /** Pre-selected package. If only one option, selector is disabled. */
   packageOptions: string[];
   defaultPackage: string;
-  onConfirm: (data: { packageName: string; name: string; description: string; stereotype?: string }) => void;
+  onConfirm: (data: { packageName: string; name: string; description: string; stereotype?: string; kind?: EntityKind }) => void;
   onCancel: () => void;
   /** Why the last attempt failed; the form stays open so nothing is lost. */
   error?: string | null;
@@ -28,6 +29,7 @@ export default function CreateEntityModal({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [stereotype, setStereotype] = useState<string>('');
+  const [kind, setKind] = useState<EntityKind>('class');
   const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function CreateEntityModal({
       name: trimmedName,
       description: description.trim(),
       stereotype: stereotype || undefined,
+      kind: kind === 'class' ? undefined : kind,
     });
   };
 
@@ -97,14 +100,34 @@ export default function CreateEntityModal({
           </div>
 
           <div className="form-control">
-            <label className="label"><span className="label-text">Stereotype</span></label>
+            <label className="label" htmlFor="new-entity-kind"><span className="label-text">Kind</span></label>
             <select
+              id="new-entity-kind"
+              className="select select-bordered"
+              value={kind}
+              onChange={(e) => {
+                const next = e.target.value as EntityKind;
+                setKind(next);
+                const current = stereotypes.find((s) => s.id === stereotype);
+                if (current && !stereotypeFitsKind(current, next)) setStereotype('');
+              }}
+            >
+              {Object.entries(KIND_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-control">
+            <label className="label" htmlFor="new-entity-stereotype"><span className="label-text">Stereotype</span></label>
+            <select
+              id="new-entity-stereotype"
               className="select select-bordered"
               value={stereotype}
               onChange={(e) => setStereotype(e.target.value)}
             >
               <option value="">(none)</option>
-              {stereotypes.map((s) => (
+              {stereotypes.filter((s) => stereotypeFitsKind(s, kind)).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>

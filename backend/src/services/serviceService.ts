@@ -1,4 +1,4 @@
-import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults, normalizeRelationship } from '../models/EntitySchema.js';
+import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults, normalizeRelationship, validateEntity } from '../models/EntitySchema.js';
 import { multiplicityOf, relationshipStructureErrors } from '../models/umlStructure.js';
 import { stereotypeService } from './stereotypeService.js';
 import { logger } from '../utils/logger.js';
@@ -287,6 +287,10 @@ export class ServiceService {
           errors: [`Entity ${service}.${entity.name} not found`]
         };
       }
+
+      // The write below refuses an invalid entity too, but can't say why.
+      const validation = validateEntity(entity);
+      if (!validation.valid) return { success: false, errors: validation.errors };
 
       // Validate metadata against stereotype (warn but don't block updates)
       if (entity.stereotype) {

@@ -8,13 +8,14 @@ import EntityPhysicalSection from './EntityPhysicalSection';
 import RelationshipOrmOverview from './RelationshipOrmOverview';
 import ReviewComments from './ReviewComments';
 import LineageView from './LineageView';
-import MetadataEditor from './MetadataEditor';
+import EntityDefinitionEditor from './EntityDefinitionEditor';
 import AttributeList from './AttributeList';
 import RelationshipList from './RelationshipList';
 import EntityRulesList from '../plugins/data-dictionary/components/rules/EntityRulesList';
 import { EntityActionsTab } from '../plugins/data-dictionary/components/actions/EntityActionsTab';
 import { EntityEventsTab } from '../plugins/data-dictionary/components/events/EntityEventsTab';
 import { EntityStateMachinesTab } from '../plugins/data-dictionary/components/state-machines/EntityStateMachinesTab';
+import { umlKeywords } from '../utils/uml';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -71,7 +72,6 @@ const EntityDetail = (props: EntityDetailProps) => {
   const [newEntityName, setNewEntityName] = useState('');
   const [newEntityDescription, setNewEntityDescription] = useState('');
   const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-  const [currentStereotype, setCurrentStereotype] = useState<Stereotype | null>(null);
   const [entityRules, setEntityRules] = useState<Rule[]>([]);
   const [entityActions, setEntityActions] = useState<Action[]>([]);
   const [entityEvents, setEntityEvents] = useState<Event[]>([]);
@@ -95,13 +95,6 @@ const EntityDetail = (props: EntityDetailProps) => {
       if (showLoader) setLoading(true);
       const response = await servicesApi.getEntitySchema(service, entity);
       setEntityData(response.data);
-
-      if (response.data?.stereotype) {
-        try {
-          const st = await stereotypeApi.getById(response.data.stereotype);
-          setCurrentStereotype(st);
-        } catch { /* ok */ }
-      }
 
       try {
         const rels = await relationshipApi.getPackageRelationships(service);
@@ -382,11 +375,12 @@ const EntityDetail = (props: EntityDetailProps) => {
   const actionsCount = entityActions.length;
   const eventsCount = entityEvents.length;
   const smCount = entityStateMachines.length;
+  const stereotypeNames = new Map(stereotypes.map((s) => [s.id, s.name]));
 
   const tabs: TabDef[] = [
     { id: 'attributes',     label: 'Attributes',      count: attrCount },
     { id: 'relationships',  label: 'Relationships',   count: relCount },
-    { id: 'metadata',       label: 'Metadata' },
+    { id: 'metadata',       label: 'Definition' },
     { id: 'orm',            label: 'ORM' },
     { id: 'lineage',        label: 'Lineage' },
     { id: 'impact',         label: 'Impact' },
@@ -426,6 +420,9 @@ const EntityDetail = (props: EntityDetailProps) => {
           meta={
             <>
               <Chip tone="meta" className="mono">{service}</Chip>
+              {[...umlKeywords(entityData ?? undefined, stereotypeNames), ...(entityData?.isAbstract ? ['abstract'] : [])].map((keyword) => (
+                <Chip key={keyword}>«{keyword}»</Chip>
+              ))}
               <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
                 {attrCount} attr · {relCount} rel
               </span>
@@ -580,35 +577,17 @@ const EntityDetail = (props: EntityDetailProps) => {
         )}
 
         {activeTab === 'metadata' && entityData && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <label style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>Stereotype:</label>
-              <select
-                style={{ ...fieldStyle, width: 240 }}
-                value={entityData.stereotype || ''}
-                onChange={(e) => {
-                  const st = stereotypes.find((s) => s.id === e.target.value) || null;
-                  setCurrentStereotype(st);
-                  setEntityData({ ...entityData, stereotype: e.target.value || undefined });
-                }}
-              >
-                <option value="">None</option>
-                {stereotypes.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-              {currentStereotype && (
-                <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-                  {currentStereotype.description}
-                </span>
-              )}
-            </div>
-            <MetadataEditor
-              entries={entityData.metadata || []}
-              stereotype={currentStereotype}
-              onChange={(entries) => setEntityData({ ...entityData, metadata: entries })}
-            />
-          </div>
+          <EntityDefinitionEditor
+            key={`${entityData.uuid} ${entityData.updatedAt}`} // start over from what was saved
+            entity={entityData}
+            all={ormEntities.map((r) => r.entity)}
+            stereotypes={stereotypes}
+            onSave={async (next) => {
+              if (!service) return;
+              await servicesApi.updateEntity(service, next.name, next);
+              await refreshEntity();
+            }}
+          />
         )}
 
         {activeTab === 'orm' && entityData && (

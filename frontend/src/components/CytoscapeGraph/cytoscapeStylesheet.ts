@@ -1,4 +1,4 @@
-import type { StylesheetStyle } from 'cytoscape';
+import type { EdgeSingular, StylesheetStyle } from 'cytoscape';
 import { emphasisLevel, type ElementStyle } from '../../utils/elementStyle';
 
 // Theme-token → DaisyUI CSS var, so Element Styles reference semantic colors
@@ -124,6 +124,15 @@ export function buildElementStyleSelectors(elementStyles: ElementStyle[]): Style
   });
 }
 
+/**
+ * How far an end label's centre is from its entity: enough for half the text, and
+ * for the arrowhead or diamond, so that it covers neither.
+ */
+export function endLabelOffset(label = '', arrow = 'none'): number {
+  const halfText = label.length * 3; // at font size 11
+  return Math.max(22, Math.min(halfText, 60) + (arrow === 'none' ? 8 : 24));
+}
+
 export function createStylesheet(serviceColorMap: Record<string, string>, elementStyles: ElementStyle[] = []): StylesheetStyle[] {
   const bg = resolveColor('--b1', '#ffffff');
   const fg = resolveColor('--bc', '#1f2937');
@@ -168,6 +177,8 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'overlay-color': accent,
       } as any,
     },
+    // An abstract classifier has its name in italics (UML).
+    { selector: 'node[?isAbstract]', style: { 'font-style': 'italic' } as any },
     // PK indicator
     {
       selector: 'node[pkCount > 0]',
@@ -215,8 +226,8 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         // mapGraphDataToCytoscape.formatEndLabel().
         'source-label': 'data(sourceEndLabel)',
         'target-label': 'data(targetEndLabel)',
-        'source-text-offset': 22,
-        'target-text-offset': 22,
+        'source-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('sourceEndLabel'), e.data('sourceArrow')),
+        'target-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('targetEndLabel'), e.data('targetArrow')),
         'font-size': 11,
         'font-family': 'ui-sans-serif, system-ui, sans-serif',
         color: fg,

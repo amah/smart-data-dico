@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
 import cytoscape, { type Core } from 'cytoscape';
 import { relationshipApi, servicesApi } from '../../../services/api';
-import { Cardinality } from '../../../types';
 import { useCytoscapeEdgeCreation } from '../useCytoscapeEdgeCreation';
 import { useCytoscapeEntityCreation } from '../useCytoscapeEntityCreation';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
@@ -10,8 +9,8 @@ import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 const options = { packageOptions: ['orders'], defaultPackage: 'orders' };
 const order = { id: 'o', label: 'Order', service: 'orders' };
 const form = {
-  description: 'Order to Item', sourceCardinality: Cardinality.ONE, targetCardinality: Cardinality.MANY,
-  sourceName: 'order', targetName: 'items',
+  description: 'Order to Item', sourceMultiplicity: '1', targetMultiplicity: '*',
+  sourceField: 'items', targetField: 'order',
 };
 const rejection = (errors: string[]) => ({ response: { data: { message: 'Failed', errors } } });
 
@@ -58,6 +57,10 @@ describe('creating from the diagram', () => {
 
     await act(() => result.current.confirmEdge(form));
     expect(create).toHaveBeenCalledOnce();
+    // An end is stored with its own entity's field: Order.items, Item.order.
+    expect(create.mock.calls[0][1]).toMatchObject({
+      source: { entity: 'o', cardinality: 'one', name: 'items' }, target: { entity: 'i', cardinality: 'many', name: 'order' },
+    });
     expect(result.current.pendingEdge).toBeNull();
     expect(cy.edges()).toHaveLength(1);
     expect(cy.edges().first().data()).toMatchObject({ sourceEndLabel: 'order', targetEndLabel: 'items *' });
