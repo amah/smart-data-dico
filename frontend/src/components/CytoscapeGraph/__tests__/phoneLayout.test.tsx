@@ -1,10 +1,12 @@
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import cytoscape from 'cytoscape';
 import CytoscapeToolbar from '../CytoscapeToolbar';
 import CytoscapeLegend from '../CytoscapeLegend';
 import CytoscapeInfoPanel from '../CytoscapeInfoPanel';
+import DiagramViewportControl from '../DiagramViewportControl';
 import { showAboveSheet } from '../diagramViewport';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 
@@ -15,13 +17,14 @@ function setPhone(matches: boolean) {
   }));
 }
 
-function renderToolbar() {
+function renderToolbar(props: Partial<ComponentProps<typeof CytoscapeToolbar>> = {}) {
   const onLayoutChange = vi.fn();
   render(
     <CytoscapeToolbar
       cyRef={{ current: null }} layoutName="fcose" layoutDirection="TB"
       onLayoutChange={onLayoutChange} onDirectionChange={vi.fn()} onRunLayout={vi.fn()}
       onSearch={vi.fn()} layouts={[]} onSaveLayout={vi.fn()} onLoadLayout={vi.fn()} onDeleteLayout={vi.fn()}
+      {...props}
     />,
   );
   return { onLayoutChange };
@@ -43,6 +46,48 @@ describe('diagram on a phone', () => {
 
     expect(onLayoutChange).toHaveBeenCalledWith('dagre');
     expect(screen.queryByRole('button', { name: 'Dagre' })).not.toBeInTheDocument();
+  });
+
+  it('groups the options and marks the chosen layout', async () => {
+    renderToolbar({ layoutName: 'elk', layoutDirection: 'LR' });
+    await userEvent.click(screen.getByRole('button', { name: 'Options' }));
+
+    const arrange = within(screen.getByRole('group', { name: 'Arrange' }));
+    expect(arrange.getByRole('button', { name: 'ELK' })).toHaveAttribute('aria-pressed', 'true');
+    expect(arrange.getByRole('button', { name: 'Force' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(screen.getByRole('group', { name: 'Direction' })).getByRole('button', { name: 'LR' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Saved layouts' })).getByRole('button', { name: 'Save layout' }))
+      .toBeInTheDocument();
+  });
+
+  it('adds an entity without opening the options', async () => {
+    const onAddEntity = vi.fn();
+    renderToolbar({ onAddEntity });
+    await userEvent.click(screen.getByRole('button', { name: '+ Entity' }));
+    expect(onAddEntity).toHaveBeenCalledOnce();
+  });
+
+  it('offers Format only once a style has been copied', async () => {
+    const painter = { armed: false, sticky: false, clipboard: null, toggle: vi.fn(), armSticky: vi.fn(), disarm: vi.fn() };
+    renderToolbar({ painter: painter as never });
+    await userEvent.click(screen.getByRole('button', { name: 'Options' }));
+    expect(screen.queryByRole('button', { name: /Format/ })).not.toBeInTheDocument();
+    cleanup();
+
+    renderToolbar({ painter: { ...painter, clipboard: 'pii' } as never });
+    await userEvent.click(screen.getByRole('button', { name: 'Options' }));
+    expect(screen.getByRole('button', { name: /Format: pii/ })).toBeEnabled();
+  });
+
+  it('has zoom buttons on the canvas', async () => {
+    const cy = cytoscape({ headless: true });
+    render(<DiagramViewportControl cyRef={{ current: cy }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(cy.zoom()).toBeCloseTo(1.2);
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(cy.zoom()).toBeCloseTo(1);
+    cy.destroy();
   });
 
   it('closes the options on Esc, without reaching other Esc handlers, and on an outside press', async () => {
