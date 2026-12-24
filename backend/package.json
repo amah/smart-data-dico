@@ -9,6 +9,7 @@
     "dev": "node ../scripts/dev-seed-active-project.mjs && nodemon",
     "mcp": "tsx src/mcp/cli.ts",
     "validate:dico": "tsx src/scripts/validateDico.ts",
+    "convert:uml": "tsx src/scripts/convertToUml.ts",
     "build": "tsc",
     "test": "jest",
     "lint": "eslint . --ext .ts",

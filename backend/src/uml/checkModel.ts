@@ -1,0 +1,159 @@
+/** Problems in a UML model: names that lead nowhere, stereotypes in the wrong place, tagged values nobody defined. */
+import { parseMultiplicity } from '../models/umlStructure.js';
+import { getMetaclass, isKindOf } from '../metamodel/umlCore.js';
+import { profileToUml } from './fromDictionary.js';
+import { LIBRARY_PROFILES } from './library.js';
+import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
+import { BUILT_IN_PROFILES } from './stereotypes.js';
+import type { UmlAction, UmlClassifier, UmlConstraint, UmlElement, UmlModel, UmlProperty, UmlStateMachine, UmlStereotype, UmlVertex } from './types.js';
+
+export interface Problem { severity: 'error' | 'warning'; at: string; message: string }
+
+/** Kept as they were found, so there is nothing to check in them. */
+const OPEN = new Set(['dico::Preserved']);
+
+export function checkModel(model: UmlModel): Problem[] {
+  const problems: Problem[] = [];
+  const add = (severity: Problem['severity'], at: string, message: string) => { problems.push({ severity, at, message }); };
+  const index = NameIndex.of(model);
+
+  // ── Stereotypes and what they inherit
+  const stereotypes = new Map<string, UmlStereotype>();
+  const applied = BUILT_IN_PROFILES.filter((p) => model.profileApplications.includes(p.name) || model.profiles.some((x) => x.imports?.includes(p.name)));
+  for (const p of [...LIBRARY_PROFILES, ...applied.map(profileToUml), ...model.profiles]) {
+    p.stereotypes.forEach((s) => {
+      const key = `${p.name}::${s.name}`;
+      if (stereotypes.has(key)) add('error', key, 'is defined twice');
+      stereotypes.set(key, s);
+    });
+  }
+  const resolved = new Map<string, { on: string; tags: Map<string, UmlProperty> }>();
+  const definition = (key: string, path: string[] = []): { on: string; tags: Map<string, UmlProperty> } | undefined => {
+    const s = stereotypes.get(key);
+    if (!s) return undefined;
+    if (path.includes(key)) { add('error', key, 'specializes itself'); return undefined; }
+    if (resolved.has(key)) return resolved.get(key);
+    const parents = (s.generalizations ?? []).map((g) => {
+      const parentKey = g.includes('::') ? g : `${key.split('::')[0]}::${g}`;
+      const parent = definition(parentKey, [...path, key]);
+      if (!parent && !path.includes(parentKey)) add('error', key, `specializes ${g}, which doesn't exist`);
+      return parent;
+    });
+    const on = s.extends ?? parents.find(Boolean)?.on ?? 'Element';
+    if (!getMetaclass(on)) add('error', key, `extends '${on}', which is not a UML metaclass known here`);
+    const result = { on, tags: new Map([...parents.flatMap((p) => [...(p?.tags ?? [])]), ...(s.ownedAttributes ?? []).map((a): [string, UmlProperty] => [a.name!, a])]) };
+    resolved.set(key, result);
+    return result;
+  };
+  stereotypes.forEach((_, key) => definition(key));
+
+  const element = (e: UmlElement, metaclass: string, at: string) => {
+    for (const [key, tags] of Object.entries(e.appliedStereotypes ?? {})) {
+      if (OPEN.has(key)) continue;
+      const def = definition(key);
+      if (!def) { add('error', at, `has stereotype ${key}, which doesn't exist`); continue; }
+      if (stereotypes.get(key)!.isAbstract) add('error', at, `has stereotype ${key}, which is abstract`);
+      if (!isKindOf(metaclass, def.on)) add('error', at, `is a ${metaclass}, but stereotype ${key} is for ${def.on}`);
+      for (const tag of Object.keys(tags ?? {})) if (!def.tags.has(tag)) add('warning', at, `sets ${key}.${tag}, which is not defined`);
+      def.tags.forEach((tag, name) => {
+        if (/^[1-9]/.test(tag.multiplicity ?? '1') && (tags ?? {})[name] === undefined) add('warning', at, `needs a value for ${key}.${name}`);
+      });
+    }
+  };
+
+  // ── References
+  const refers = (ref: string | undefined, scope: string, wanted: Wanted, at: string, what: string) => {
+    if (ref !== undefined && !index.resolve(ref, scope, wanted)) add('error', at, `${what} '${ref}', which can't be found`);
+  };
+  const multiplicity = (m: string | undefined, at: string) => {
+    if (m !== undefined && !parseMultiplicity(m)) add('error', at, `has multiplicity '${m}'. Use for example 1, *, 0..1 or 1..*`);
+  };
+  const property = (p: UmlProperty, scope: string, at: string) => {
+    element(p, 'Property', at);
+    multiplicity(p.multiplicity, at);
+    refers(p.type, scope, aClassifier, at, 'has type');
+  };
+  const constraint = (r: UmlConstraint, scope: string, at: string) => {
+    element(r, 'Constraint', at);
+    r.constrainedElements?.forEach((ref) => refers(ref, scope, () => true, at, 'constrains'));
+  };
+  const anOperation = ofMetaclass('Operation');
+  const aSignal = ofMetaclass('Signal');
+  const action = (a: UmlAction, scope: string, at: string): void => {
+    if (a.metaclass === 'SendSignalAction' || a.metaclass === 'AcceptEventAction') refers(a.signal, scope, aSignal, at, 'uses signal');
+    if (a.metaclass === 'CallOperationAction') refers(a.operation, scope, anOperation, at, 'calls operation');
+    if (a.metaclass === 'ConditionalNode') [...a.then, ...(a.else ?? [])].forEach((x) => action(x, scope, at));
+  };
+  const machine = (m: UmlStateMachine, scope: string, at: string) => {
+    element(m, 'StateMachine', at);
+    const all = (list: UmlVertex[]): UmlVertex[] => list.flatMap((v) => [v, ...all(v.subvertices ?? [])]);
+    const vertices = new Map(all(m.subvertices ?? []).map((v) => [v.name, v]));
+    vertices.forEach((v) => element(v, 'State', `${at}, state ${v.name}`));
+    for (const t of m.transitions ?? []) {
+      element(t, 'Transition', at);
+      for (const end of [t.source, t.target]) if (!vertices.has(end)) add('error', at, `has a transition using state '${end}', which doesn't exist`);
+      if (vertices.get(t.source)?.metaclass === 'FinalState') add('error', at, `has a transition leaving final state '${t.source}'`);
+      t.effect?.forEach((ref) => refers(ref, scope, anOperation, at, 'calls operation'));
+    }
+  };
+  const classifier = (c: UmlClassifier, scope: string) => {
+    const at = joinName(scope, c.name);
+    element(c, c.metaclass, at);
+    c.generalizations?.forEach((g) => refers(g, scope, aClassifier, at, 'specializes'));
+    c.interfaceRealizations?.forEach((g) => refers(g, scope, ofMetaclass('Interface'), at, 'realizes'));
+    c.ownedAttributes?.forEach((a) => property(a, at, `${at}::${a.name}`));
+    c.ownedOperations?.forEach((o) => {
+      const here = `${at}::${o.name}()`;
+      element(o, 'Operation', here);
+      o.ownedParameters?.forEach((p) => {
+        element(p, 'Parameter', here);
+        multiplicity(p.multiplicity, here);
+        refers(p.type, at, aClassifier, here, 'has a parameter of type');
+      });
+      o.method?.forEach((x) => action(x, at, here));
+    });
+    c.ownedBehaviors?.forEach((m) => machine(m, at, `${at}, state machine ${m.name}`));
+    c.ownedRules?.forEach((r) => constraint(r, at, `${at}, constraint ${r.name ?? ''}`.trim()));
+    c.nestedClassifiers?.forEach((n) => classifier(n, at));
+  };
+
+  // ── The whole model
+  model.packagedElements.forEach((t) => classifier(t, ''));
+  model.ownedRules?.forEach((r) => constraint(r, '', `constraint ${r.name}`));
+  for (const p of model.packages) {
+    const scope = packageScope(p.path);
+    element(p, 'Package', scope);
+    p.ownedRules?.forEach((r) => constraint(r, scope, `${scope}, constraint ${r.name}`));
+    for (const e of p.packagedElements) {
+      if (e.metaclass === 'Association') {
+        const at = `${scope}, association ${e.name ?? e.id}`;
+        element(e, 'Association', at);
+        e.memberEnds.forEach((end) => property(end, scope, at));
+        if (e.memberEnds.filter((x) => x.aggregation && x.aggregation !== 'none').length > 1) add('error', at, 'has two wholes. Only one end can have an aggregation');
+      } else if (e.metaclass === 'Package') {
+        const at = joinName(scope, e.name);
+        element(e, 'Package', at);
+        e.elementImports?.forEach((r) => refers(r, scope, aClassifier, at, 'imports'));
+        e.ownedRules?.forEach((r) => constraint(r, scope, `${at}, constraint ${r.name}`));
+      } else classifier(e, scope);
+    }
+  }
+
+  const names = new Map<string, number>();
+  const ids = new Map<string, string>();
+  for (const n of index.all) {
+    if (n.metaclass !== 'View' && n.qualified) {
+      const kind = n.metaclass === 'Property' || n.metaclass === 'Operation' || n.metaclass === 'Package' ? n.metaclass : 'type';
+      const key = `${kind} ${n.qualified}`;
+      names.set(key, (names.get(key) ?? 0) + 1);
+    }
+    const id = n.element.id;
+    if (!id) continue;
+    const other = ids.get(id);
+    const own = n.qualified || `${n.metaclass} ${id}`;
+    if (other !== undefined) add('error', own, `has the same id as ${other}`);
+    else ids.set(id, own);
+  }
+  names.forEach((count, key) => { if (count > 1) add('error', key.slice(key.indexOf(' ') + 1), 'is defined more than once'); });
+  return problems;
+}

@@ -1,0 +1,144 @@
+# UML Format Reference
+
+The model as UML 2.5.1, in YAML. The names of the keys and element kinds are UML's. The YAML is ours: UML's own file format is XMI.
+
+> **Status:** the core model, the files, the checker and the converter exist (`backend/src/uml/`). The app itself still opens the earlier format (`format-reference.md`), so convert a copy and keep working on the original.
+
+```bash
+cd backend
+npm run convert:uml -- <projectDir> --check      # report only
+npm run convert:uml -- <projectDir> <newDir>     # write the UML project to a new folder
+npm run convert:uml -- --back <umlDir> <newDir>  # to the earlier format
+```
+
+The converter reads the original and never changes it. Before writing, it converts the result back and compares: if anything would be lost it says what, and writes nothing.
+
+## Files
+
+```
+my-project/
+├── dico.config.json                  # "format": "uml", and display settings
+├── model.uml.yaml                    # model name, applied profiles, rules for the whole model
+├── types.uml.yaml                    # data types shared by all packages
+├── .dico/profiles/*.profile.yaml     # your metamodel
+└── order-service/                    # one folder per package
+    ├── package.uml.yaml              # the package itself, and its rules
+    ├── Order.uml.yaml                # one class, with its operations and state machines
+    ├── associations.uml.yaml
+    └── Ordering.case.uml.yaml        # a business view
+```
+
+Each `*.uml.yaml` file starts with `package: <folder>` or `model: <name>`, followed by `packagedElements`. How elements are spread over files is up to you.
+
+## Names
+
+Elements refer to each other by name. A name is looked up in the element's own namespace, then in each one around it: `OrderItem`, `user-service::User`, `Order::status`. `#<id>` refers to an element by id, for those without a name or with an ambiguous one. Primitive types are always available: `String`, `Integer`, `Real`, `Boolean`, `Date`, `Time`, `DateTime`, `Timestamp`, `Duration`, `UUID`, `Object`, `Any`. `uml::Date` means the primitive when a class of yours is called `Date`.
+
+`id` stays the same when an element is renamed. After renaming by hand, update the names that refer to it; the checker lists those left behind.
+
+## Class
+
+```yaml
+package: order-service
+packagedElements:
+  - metaclass: Class                  # Class | Interface | DataType | Enumeration | Signal
+    id: 96a3ac78-…
+    name: Order
+    isAbstract: false
+    generalizations: [Document]
+    interfaceRealizations: [Payable]
+    appliedStereotypes:               # any number, each with its own values
+      shop::PricedAggregate: { currency: EUR }
+      persistence::Table: { name: orders, schema: commerce }
+    ownedAttributes:
+      - id: 291d2c7a-…
+        name: orderNumber
+        type: String
+        multiplicity: 1               # 1 when left out; 0..1 is optional, 0..* is a list
+        appliedStereotypes:
+          validation::Text: { pattern: "^ORD-" }
+      - { name: status, type: OrderStatus, multiplicity: 1, defaultValue: PENDING }
+      - { name: totalAmount, type: Real, multiplicity: 1 }
+      - { name: shippingAddress, type: Address, multiplicity: 1, aggregation: composite }
+    ownedRules:
+      - name: total-is-positive
+        specification: totalAmount > 0          # or { language: SQL, body: … }
+        constrainedElements: ["Order::totalAmount"]
+        appliedStereotypes:
+          governance::BusinessRule: { severity: error, enforcement: save }
+    nestedClassifiers:
+      - { metaclass: Enumeration, name: OrderStatus, ownedLiterals: [PENDING, SHIPPED] }
+```
+
+`isID: true` marks the identifier. `description` is short for a UML comment.
+
+## Association
+
+```yaml
+  - metaclass: Association
+    id: rel-order-item-001
+    memberEnds:
+      - { name: items, type: OrderItem, multiplicity: 1..*, aggregation: composite }
+      - { name: order, type: Order, multiplicity: 1 }
+```
+
+An end is a property **typed by the class it leads to**. The first line reads "an Order has `items`, one or more, which it owns". The earlier format wrote the role and the aggregation on the opposite end.
+
+## Behaviour
+
+- **Operations** (`ownedOperations`): `ownedParameters` (`direction: return` for the result), `visibility`, `isQuery` (`true` query, `false` command). `method` lists UML actions in order: `AddStructuralFeatureValueAction`, `SendSignalAction`, `AcceptEventAction`, `CallOperationAction`, `CallBehaviorAction`, `ConditionalNode`.
+- **Signals**: the events. One nested in a class is sent by that class.
+- **State machines** (`ownedBehaviors`): `subvertices` (`State`, `FinalState`, and a `Pseudostate` of kind `initial`) and `transitions` (`source`, `target`, `trigger`, `guard`, `effect`). A transition from any state leaves a composite state, `AnyState`, that groups all states that aren't final.
+
+## Your metamodel: profiles
+
+```yaml
+# .dico/profiles/shop.profile.yaml
+profile: shop
+imports: [ddd]                             # profiles whose stereotypes it specializes
+stereotypes:
+  - name: PricedAggregate
+    generalizations: ["ddd::AggregateRoot"]
+    ownedAttributes:                       # its tagged values
+      - { name: currency, type: String, multiplicity: 1 }
+    notation: { badge: PA, border: warning }   # look in diagrams (ours, not UML's)
+  - name: Sensitive
+    extends: Property                      # the UML metaclass it is for
+    ownedAttributes:
+      - { name: category, type: String, multiplicity: 1 }
+```
+
+There is no loose metadata: every custom value belongs to a stereotype, which says what type it has and whether it is needed. These profiles are built in and always apply:
+
+| Profile | Stereotypes |
+|---|---|
+| `persistence` | `Table`, `Column`, `MappedClass`, `MappedProperty`, `MappedAssociation`, `AssociationKey`, `UniqueKey`, `Check`, `ForeignKey`, `Index` |
+| `validation` | `Text`, `Number`, `AllowedValues`, `Collection` |
+| `governance` | `BusinessRule`, `Lifecycle`, `Review`, `Documented`, `CodeList`, `Reference`, `Lineage`, `Unit`, `TagSeverity` |
+| `dico` | `View`, `Case`, `TracksAttribute`, `AnyState`, `Terminal`, `Preserved` |
+
+`ddd` is built in too, and applies when `profileApplications` lists it or a profile imports it. The definitions are in `backend/src/uml/library.ts`.
+
+## What the converter does
+
+| Earlier format | UML |
+|---|---|
+| `entities[]`, `kind` | `Class`, `Interface`, `DataType`, `Enumeration` |
+| `stereotype: aggregate-root` | `ddd::AggregateRoot`, or `project::AggregateRoot` when the project defines its own |
+| `physical.*`, `orm.*`, `system.*` metadata | `persistence::…`, `dico::View` |
+| other metadata | the property of the element's stereotype with that name; else a generated profile, `custom` |
+| `required`, `type: array` | `multiplicity` |
+| inline objects and enum values | nested `DataType` and `Enumeration` |
+| `orm.embedded` with `orm.javaType` | an attribute typed by that class, `aggregation: composite` |
+| `validation`, `constraints`, `rules` | `validation::…`; `ownedRules` with `persistence::…` or `governance::BusinessRule` |
+| `dico.config.json` `types[]` | shared types |
+| actions, events, cases | operations, signals, packages with `dico::Case` |
+
+Keys without a UML meaning are kept under `dico::Preserved` and reported.
+
+These differences are treated as spelling, and don't come back when converting in reverse:
+
+- which file an element was in, file names, comments, and the order of elements within a package, of states, of metadata and of constraints;
+- `source`/`target` next to `ends`, `cardinality` next to `multiplicity`, `stereotype: composition` for a composite aggregation, `orm.extends` for `extends`, `isPrimaryKey` metadata for `primaryKey`;
+- keys that say nothing: empty lists and objects, empty (null) values, `required: false`, `unique: false`, `primaryKey: false`, `internal: false`, `terminal: false`, `resolved: false`, `isAbstract: false`, `kind: class`, `type: structural`, `returns: void`;
+- the owner repeated on a rule (`scope`, `packageName`, `entityUuid`, `caseUuid`).
