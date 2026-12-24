@@ -65,5 +65,5 @@ describe('MCP server (#62)', () => {
       config.git.autoCommit = before.autoCommit;
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // loads most of the backend
 });

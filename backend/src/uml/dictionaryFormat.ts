@@ -9,12 +9,14 @@ import type { MetadataEntry, Relationship } from '../models/EntitySchema.js';
 import { aggregationOf, multiplicityOf } from '../models/umlStructure.js';
 import type { Profile } from '../metamodel/types.js';
 import type { DerivedType } from '../services/dicoConfigService.js';
-import { mergePackageSections, parseSectionsFromString, type SectionsFile } from '../utils/fileOperations.js';
+import { mergePackageSections, sectionsOf, type SectionsFile } from '../utils/fileOperations.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- files can hold any key, and none may be dropped silently */
 export type Raw = Record<string, any>;
 /** Text files of a project, by path relative to its root, with `/`. */
 export type ProjectFiles = Map<string, string>;
+/** The same files, parsed. Treat the contents as read-only: they are shared. */
+export type ProjectDocs = Map<string, unknown>;
 
 export const SECTIONS = ['entities', 'relationships', 'rules', 'cases', 'actions', 'events', 'stateMachines'] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -62,23 +64,30 @@ export function compact<T extends object>(obj: T): T {
 
 // ── Reading ─────────────────────────────────────────────────────────────
 
-function parseYaml(files: ProjectFiles, path: string): any {
-  try {
-    return YAML.parse(files.get(path)!);
-  } catch (e) {
-    throw new Error(`${path} is not valid YAML: ${(e as Error).message}`);
-  }
+export function readDictionary(files: ProjectFiles): ReadResult {
+  const parsed = new Map<string, any>();
+  return readDictionaryDocs([...files.keys()], (path) => {
+    if (!parsed.has(path)) {
+      try {
+        parsed.set(path, path.endsWith('.json') ? JSON.parse(files.get(path)!) : YAML.parse(files.get(path)!));
+      } catch (e) {
+        throw new Error(`${path} is not valid ${path.endsWith('.json') ? 'JSON' : 'YAML'}: ${(e as Error).message}`);
+      }
+    }
+    return parsed.get(path);
+  });
 }
 
-export function readDictionary(files: ProjectFiles): ReadResult {
+/** `doc` gives the parsed content of a file. It is only called for files that can hold model content. */
+export function readDictionaryDocs(allPaths: string[], doc: (path: string) => any): ReadResult {
   const notes: string[] = [];
   const used = new Set<string>();
-  const paths = [...files.keys()].sort();
-  const take = (path: string) => { used.add(path); return parseYaml(files, path); };
+  const paths = [...allPaths].sort();
+  const files = new Set(paths);
+  const take = (path: string) => { used.add(path); return doc(path); };
 
   if (!files.has('dico.config.json')) throw new Error('No dico.config.json here, so this is not a dictionary project');
-  used.add('dico.config.json');
-  const { types = [], profiles: applied = [], ...settings } = JSON.parse(files.get('dico.config.json')!);
+  const { types = [], profiles: applied = [], ...settings } = take('dico.config.json');
   if (settings.format === 'uml') throw new Error('This project is already in the UML format');
 
   const packagePaths = paths
@@ -86,13 +95,13 @@ export function readDictionary(files: ProjectFiles): ReadResult {
     .map((p) => p.slice(0, -'/package.yaml'.length));
 
   const packages = packagePaths.map((path): DictionaryPackage => {
-    const marker = take(`${path}/package.yaml`) ?? {};
+    const marker = { ...take(`${path}/package.yaml`) };
     const parsed: Array<{ label: string; sections: SectionsFile }> = [];
     for (const file of paths.filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/') && p.endsWith('.yaml'))) {
       const name = file.slice(path.length + 1);
       if (name === 'package.yaml') continue;
-      const doc = parseYaml(files, file); // reports bad YAML, which the loader only logs
-      const sections = parseSectionsFromString(files.get(file)!, file, name);
+      const content = doc(file);
+      const sections = sectionsOf(content, file, name);
       if (name === 'metadata.yaml' || SECTIONS.every((s) => sections[s].length === 0)) {
         notes.push(`${file}: holds no model content the app reads. Copied unchanged`);
         continue;
@@ -100,9 +109,9 @@ export function readDictionary(files: ProjectFiles): ReadResult {
       used.add(file);
       parsed.push({ label: file, sections });
       const known = new Set<string>([...SECTIONS, 'perspectives']);
-      const extra = isObject(doc) && !doc.uuid ? Object.keys(doc).filter((k) => !known.has(k)) : [];
+      const extra = isObject(content) && !content.uuid ? Object.keys(content).filter((k) => !known.has(k)) : [];
       if (extra.length > 0) {
-        marker.unreadSections = { ...marker.unreadSections, [name]: Object.fromEntries(extra.map((k) => [k, doc[k]])) };
+        marker.unreadSections = { ...marker.unreadSections, [name]: Object.fromEntries(extra.map((k) => [k, content[k]])) };
         notes.push(`${file}: the app ignores ${extra.join(', ')}. Kept with the package`);
       }
     }
@@ -124,11 +133,11 @@ export function readDictionary(files: ProjectFiles): ReadResult {
   const schemas = paths
     .filter((p) => /^\.dico\/schemas\/(_meta\/)?[^/]+\.yaml$/.test(p))
     .flatMap((p) => {
-      const doc = take(p) ?? {};
+      const schema = take(p) ?? {};
       const marker = p.endsWith('/package.yaml');
-      const extra = Object.keys(doc).filter((k) => k !== (marker ? 'name' : 'entities'));
+      const extra = Object.keys(schema).filter((k) => k !== (marker ? 'name' : 'entities'));
       if (extra.length > 0) notes.push(`${p}: the app ignores ${extra.join(', ')}. Left out`);
-      return marker ? [] : (doc.entities ?? []);
+      return marker ? [] : (schema.entities ?? []);
     })
     .filter((e: Raw) => e.name !== 'metadata-schema');
   const profiles = paths
@@ -309,26 +318,29 @@ export function sorted(p: DictionaryProject): DictionaryProject {
 
 // ── Writing ─────────────────────────────────────────────────────────────
 
-const yaml = (v: unknown): string => YAML.stringify(v, { aliasDuplicateObjects: false });
-
 export function writeDictionary(p: DictionaryProject): ProjectFiles {
-  const files: ProjectFiles = new Map();
-  files.set('dico.config.json', `${JSON.stringify({ version: 1, ...p.settings, ...compact({ types: p.types, profiles: p.applied }) }, null, 2)}\n`);
-  if (p.globalRules.length > 0) files.set('rules.yaml', yaml(p.globalRules));
+  return new Map([...dictionaryDocs(p)].map(([path, doc]) =>
+    [path, path.endsWith('.json') ? `${JSON.stringify(doc, null, 2)}\n` : YAML.stringify(doc, { aliasDuplicateObjects: false })]));
+}
+
+export function dictionaryDocs(p: DictionaryProject): ProjectDocs {
+  const files: ProjectDocs = new Map();
+  files.set('dico.config.json', { version: 1, ...p.settings, ...compact({ types: p.types, profiles: p.applied }) });
+  if (p.globalRules.length > 0) files.set('rules.yaml', p.globalRules);
   if (p.schemas.length > 0) {
-    files.set('.dico/schemas/package.yaml', yaml({ name: '.dico/schemas' }));
-    files.set(SCHEMA_MARKER, yaml({
+    files.set('.dico/schemas/package.yaml', { name: '.dico/schemas' });
+    files.set(SCHEMA_MARKER, {
       entities: [{ uuid: '00000000-0000-1000-8000-000000000001', name: 'metadata-schema', description: 'Marks the entities in this folder as stereotype definitions.', attributes: [] }],
-    }));
-    p.schemas.forEach((s) => files.set(`.dico/schemas/${s.name}.entity.yaml`, yaml({ entities: [s] })));
+    });
+    p.schemas.forEach((s) => files.set(`.dico/schemas/${s.name}.entity.yaml`, ({ entities: [s] })));
   }
-  if (p.stereotypes.length > 0) files.set('.dico/stereotypes.yaml', yaml(p.stereotypes));
-  p.profiles.forEach((x) => files.set(`.dico/profiles/${x.name}.yaml`, yaml(x)));
+  if (p.stereotypes.length > 0) files.set('.dico/stereotypes.yaml', p.stereotypes);
+  p.profiles.forEach((x) => files.set(`.dico/profiles/${x.name}.yaml`, x));
 
   for (const pkg of p.packages) {
-    files.set(`${pkg.path}/package.yaml`, yaml({ name: pkg.path.split('/').pop(), ...pkg.marker }));
+    files.set(`${pkg.path}/package.yaml`, { name: pkg.path.split('/').pop(), ...pkg.marker });
     const put = (name: string, section: Section, list: Raw[]) => {
-      if (list.length > 0) files.set(uniquePath(files, `${pkg.path}/${name.replace(/[^\w.-]+/g, '_')}`), yaml({ [section]: list }));
+      if (list.length > 0) files.set(uniquePath(files, `${pkg.path}/${name.replace(/[^\w.-]+/g, '_')}`), { [section]: list });
     };
     const ownerName = new Map(pkg.entities.map((e) => [e.uuid, e.name]));
     const perOwner = (section: Section, suffix: string) => {
@@ -362,10 +374,10 @@ function withCardinalities(r: Raw): Raw {
   };
 }
 
-const takenPaths = new WeakMap<ProjectFiles, Set<string>>();
+const takenPaths = new WeakMap<Map<string, unknown>, Set<string>>();
 
 /** Windows and macOS see `Order.yaml` and `order.yaml` as one file. */
-export function uniquePath(files: ProjectFiles, path: string): string {
+export function uniquePath(files: Map<string, unknown>, path: string): string {
   const taken = takenPaths.get(files) ?? new Set([...files.keys()].map((k) => k.toLowerCase()));
   takenPaths.set(files, taken);
   let candidate = path;

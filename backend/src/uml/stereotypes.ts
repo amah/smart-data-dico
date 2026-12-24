@@ -25,9 +25,9 @@ export function unique(base: string, taken: Set<string>): string {
 }
 
 /** Names for a profile's stereotypes, in order: two ids may give the same name. */
-export function stereotypeNames(ids: string[]): Map<string, string> {
-  const taken = new Set<string>();
-  return new Map(ids.map((id) => [id, unique(pascal(id), taken)]));
+export function stereotypeNames(ids: string[], known: ReadonlyMap<string, string> = new Map()): Map<string, string> {
+  const taken = new Set<string>(ids.flatMap((id) => known.get(id) ?? []));
+  return new Map(ids.map((id) => [id, known.get(id) ?? unique(pascal(id), taken)]));
 }
 
 /** Built-in profiles in use: applied by the project, or extended by one of its profiles. */

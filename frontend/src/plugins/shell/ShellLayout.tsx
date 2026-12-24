@@ -11,6 +11,7 @@ import Navbar from '../../components/Navbar';
 import Sidebar from '../../components/Sidebar';
 import Breadcrumbs from '../../components/Breadcrumbs';
 import Footer from '../../components/Footer';
+import ProjectProblems from '../../components/ProjectProblems';
 import { usePageHeaderMounted } from '../../components/ui/PageHeader';
 import { useKeyboardShortcuts, useKeyboardShortcutsEnabled } from '../../hooks/useKeyboardShortcuts';
 import KeyboardShortcutsModal from '../../components/KeyboardShortcutsModal';
@@ -91,6 +92,7 @@ const ShellLayout: React.FC = () => {
     <div className="h-screen overflow-hidden flex flex-col bg-base-200">
       {/* Header slot */}
       <Navbar toggleSidebar={toggleSidebar} toggleChat={() => setChatOpen(o => !o)} chatOpen={chatOpen} />
+      <ProjectProblems />
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar slot */}

@@ -17,7 +17,8 @@ class StorageRegistry {
    * backend per case don't read stale cached data.
    */
   onBackendChange(fn: () => void): void { this.changeListeners.push(fn); }
-  private notifyChange(): void { for (const fn of this.changeListeners) fn(); }
+  /** Contents changed in more places than the one written to, so cached ones are stale. */
+  notifyChange(): void { for (const fn of this.changeListeners) fn(); }
 
   setBackend(b: IStorageBackend): void { this.backend = b; this.notifyChange(); }
   getBackend(): IStorageBackend {

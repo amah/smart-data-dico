@@ -2,13 +2,14 @@
 
 The model as UML 2.5.1, in YAML. The names of the keys and element kinds are UML's. The YAML is ours: UML's own file format is XMI.
 
-> **Status:** the core model, the files, the checker and the converter exist (`backend/src/uml/`). The app itself still opens the earlier format (`format-reference.md`), so convert a copy and keep working on the original.
+> **Status:** the app opens and saves projects in this format as well as the earlier one (`format-reference.md`). Its screens still show the model the earlier way, so for now they show one stereotype per element. New projects are created in the earlier format; use the converter to get a UML one.
 
 ```bash
 cd backend
 npm run convert:uml -- <projectDir> --check      # report only
 npm run convert:uml -- <projectDir> <newDir>     # write the UML project to a new folder
 npm run convert:uml -- --back <umlDir> <newDir>  # to the earlier format
+npm run validate:dico -- <projectDir>            # check a project in either format
 ```
 
 The converter reads the original and never changes it. Before writing, it converts the result back and compares: if anything would be lost it says what, and writes nothing.
@@ -118,6 +119,17 @@ There is no loose metadata: every custom value belongs to a stereotype, which sa
 | `dico` | `View`, `Case`, `TracksAttribute`, `AnyState`, `Terminal`, `Preserved` |
 
 `ddd` is built in too, and applies when `profileApplications` lists it or a profile imports it. The definitions are in `backend/src/uml/library.ts`.
+
+## Editing in the app and by hand
+
+You can do both. The app notices changes to the files within seconds.
+
+- Saving from the app changes only the elements you edited. Comments, layout and what the screens don't show, such as a second stereotype, stay.
+- `id` is optional. An element without one gets an id worked out from its name. The app writes it to the file when you change that element, so that renaming it later doesn't break references.
+- New elements go to a file of their own, except associations and events, which are kept together.
+- Renaming a class in the app updates the names that refer to it, in all files.
+- A save that the UML files can't hold exactly is refused with the reason, and nothing is written.
+- A file that can't be read is named at the top of the app. The rest is shown, and nothing can be saved until it is fixed.
 
 ## What the converter does
 

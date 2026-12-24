@@ -24,6 +24,7 @@ import {
 import { generateUUID } from '../utils/uuid.js';
 import { logger } from '../utils/logger.js';
 import { getProjection } from '../storage/projection/ProjectionRegistry.js';
+import { rethrowRefusal } from '../storage/contract/errors.js';
 import { wsId } from '../storage/contract/types.js';
 import type { LogicalPath } from '../storage/projection/LogicalProjection.js';
 import type { Case } from '../models/EntitySchema.js';
@@ -229,6 +230,7 @@ class RuleService {
           await projection.writeEntity(logicalPath, entity);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to write entity-scope rule via projection: ${(e as Error).message}`);
           return false;
         }
@@ -242,6 +244,7 @@ class RuleService {
           await projection.writePackageRules(packageLogicalPath, updated);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to write package-scope rules via projection: ${(e as Error).message}`);
           return false;
         }
@@ -261,6 +264,7 @@ class RuleService {
           await projection.writeCase(caseLogicalPath, c);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to write case-scope rule via projection: ${(e as Error).message}`);
           return false;
         }
@@ -272,6 +276,7 @@ class RuleService {
           await projection.writeGlobalRules(updated);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to write global rules via projection: ${(e as Error).message}`);
           return false;
         }
@@ -299,6 +304,7 @@ class RuleService {
           await projection.writeEntity(logicalPath, entity);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to remove entity-scope rule via projection: ${(e as Error).message}`);
           return false;
         }
@@ -312,6 +318,7 @@ class RuleService {
           await projection.writePackageRules(packageLogicalPath, updated);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to remove package-scope rule via projection: ${(e as Error).message}`);
           return false;
         }
@@ -331,6 +338,7 @@ class RuleService {
           await projection.writeCase(caseLogicalPath, c);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to remove case-scope rule via projection: ${(e as Error).message}`);
           return false;
         }
@@ -342,6 +350,7 @@ class RuleService {
           await projection.writeGlobalRules(updated);
           return true;
         } catch (e) {
+          rethrowRefusal(e);
           logger.error(`Failed to remove global rule via projection: ${(e as Error).message}`);
           return false;
         }

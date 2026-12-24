@@ -5,6 +5,7 @@ import type { MetadataEntry } from '../models/EntitySchema.js';
 import type { Profile } from '../metamodel/types.js';
 import { METACLASS_OF_TARGET } from '../metamodel/umlCore.js';
 import { compact, isObject, type DictionaryPackage, type DictionaryProject, type Raw } from './dictionaryFormat.js';
+import { literalValue, type Known } from './known.js';
 import { LIBRARY_NAMES, PRIMITIVE_OF, tagOfMetadata, type MetadataScope } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
 import { aliasFor, builtInsInUse, pascal, profilePropertyNames, stereotypeNames, unique } from './stereotypes.js';
@@ -21,8 +22,9 @@ const DATA_OF_SCOPE: Record<MetadataScope, [string, string]> = {
   package: ['PackageData', 'Package'], rule: ['ConstraintData', 'Constraint'],
 };
 
-export function toUml(project: DictionaryProject, name: string): Converted {
-  return new Converter(project, name).run();
+/** `known` is the model the project is a view of, so that its choices are kept. */
+export function toUml(project: DictionaryProject, name: string, known?: Known): Converted {
+  return new Converter(project, name, known).run();
 }
 
 class Converter {
@@ -35,17 +37,18 @@ class Converter {
   private readonly preserved = new Map<string, number>();
   /** Stereotype id → UML name and property names. The project's own win over a profile's. */
   private readonly stereotypes = new Map<string, { key: string; tags: Set<string> }>();
+  private tagsByKey?: Map<string, Set<string>>;
   private readonly customValues = new Map<MetadataScope, Map<string, unknown[]>>();
   private readonly ownProfile: string;
   private readonly customProfile: string;
 
-  constructor(private readonly project: DictionaryProject, private readonly name: string) {
+  constructor(private readonly project: DictionaryProject, private readonly name: string, private readonly known?: Known) {
     const names = project.profiles.map((p) => p.name);
     const clash = names.find((n) => LIBRARY_NAMES.has(n));
     if (clash) throw new Error(`Profile '${clash}' has the name of a library profile. Rename it first`);
     const taken = new Set(names);
-    this.ownProfile = unique('project', taken);
-    this.customProfile = unique('custom', taken);
+    this.ownProfile = known?.profileFrom('stereotypes') ?? unique('project', taken);
+    this.customProfile = known?.profileFrom('metadata') ?? unique('custom', taken);
   }
 
   run(): Converted {
@@ -77,7 +80,7 @@ class Converter {
     const inherited = profilePropertyNames(all);
     const keyOf = new Map<string, string>();
     for (const p of all) {
-      stereotypeNames((p.stereotypes ?? []).map((s) => s.name)).forEach((umlName, id) => {
+      stereotypeNames((p.stereotypes ?? []).map((s) => s.name), this.known?.stereotypeNames(p.name)).forEach((umlName, id) => {
         keyOf.set(id, `${p.name}::${umlName}`);
         this.stereotypes.set(id, { key: `${p.name}::${umlName}`, tags: inherited.get(id) ?? new Set() });
       });
@@ -87,16 +90,17 @@ class Converter {
     const ids = [...schemas.map((s) => s.name as string), ...stereotypes.map((s) => s.id as string)];
     if (ids.length > 0) {
       // A schema-entity hides an older entry with the same id, but both are kept.
-      const taken = new Set<string>();
+      const given = this.known?.stereotypeNames(this.ownProfile);
+      const taken = new Set<string>(given?.values());
       const own: UmlProfile = { name: this.ownProfile, label: 'Project', origin: 'stereotypes', stereotypes: [], ownedTypes: [] };
       const names = NameIndex.ofProfile(own);
       const add = (id: string, tags: string[], rest: Omit<UmlStereotype, 'name'>, attributes: Raw[]) => {
-        const umlName = unique(pascal(id), taken);
-        const known = this.stereotypes.get(id);
-        if (!known?.key.startsWith(`${this.ownProfile}::`)) this.stereotypes.set(id, { key: `${this.ownProfile}::${umlName}`, tags: new Set(tags) });
+        const umlName = given?.get(id) ?? unique(pascal(id), taken);
+        const existing = this.stereotypes.get(id);
+        if (!existing?.key.startsWith(`${this.ownProfile}::`)) this.stereotypes.set(id, { key: `${this.ownProfile}::${umlName}`, tags: new Set(tags) });
         own.stereotypes.push(compact({
           name: umlName, ...aliasFor(id, umlName), ...rest,
-          ownedAttributes: attributes.map((a) => this.property(a, { types: own.ownedTypes!, scope: '', prefix: umlName, index: names })),
+          ownedAttributes: attributes.map((a) => this.property(a, { types: own.ownedTypes!, scope: '', prefix: umlName, index: names, path: `${this.ownProfile}::${umlName}` })),
         }));
       };
       for (const s of schemas) {
@@ -125,7 +129,7 @@ class Converter {
 
   profile(p: Profile, keyOf: Map<string, string>): UmlProfile {
     const { name, label, version, description, stereotypes = [] } = p;
-    const names = stereotypeNames(stereotypes.map((s) => s.name));
+    const names = stereotypeNames(stereotypes.map((s) => s.name), this.known?.stereotypeNames(name));
     const ownedTypes: UmlClassifier[] = [];
     const index = new NameIndex();
     const converted = stereotypes.map((s): UmlStereotype => {
@@ -134,7 +138,7 @@ class Converter {
       return compact({
         name: umlName, ...aliasFor(s.name, umlName), label: s.label, description: s.description, isAbstract: s.isAbstract || undefined,
         extends: s.appliesTo, generalizations: parent ? [parent] : [],
-        ownedAttributes: (s.properties ?? []).map((d) => this.property(definitionToAttribute(d as unknown as Raw), { types: ownedTypes, scope: '', prefix: umlName, index })),
+        ownedAttributes: (s.properties ?? []).map((d) => this.property(definitionToAttribute(d as unknown as Raw), { types: ownedTypes, scope: '', prefix: umlName, index, path: `${name}::${umlName}` })),
         notation: s.notation,
       });
     });
@@ -167,10 +171,11 @@ class Converter {
   }
 
   /** Turns `stereotype`, `metadata`, status and dates into applied stereotypes, and keeps whatever is left. */
-  private applied(raw: Raw, scope: MetadataScope, what: string, before: AppliedStereotypes = {}): { appliedStereotypes?: AppliedStereotypes } {
+  private applied(raw: Raw, scope: MetadataScope, what: string, key: string | undefined, before: AppliedStereotypes = {}): { appliedStereotypes?: AppliedStereotypes } {
     const { stereotype, metadata = [], status, createdAt, updatedAt, ...rest } = raw;
     const result: AppliedStereotypes = {};
-    const set = (key: string, tag: string, value: unknown) => { (result[key] ??= {})[tag] = value; };
+    const set = (to: string, tag: string, value: unknown) => { (result[to] ??= {})[tag] = value; };
+    const known = this.known?.appliedTo(key);
 
     const own = stereotype === undefined ? undefined : this.stereotypes.get(stereotype);
     if (own) result[own.key] = {};
@@ -178,7 +183,8 @@ class Converter {
       rest.stereotype = stereotype;
       this.notes.push(`${what} uses stereotype '${stereotype}', which is not defined anywhere`);
     }
-    Object.entries(before).forEach(([key, tags]) => { result[key] = { ...tags }; });
+    known?.others.forEach((other) => { result[other] ??= {}; });
+    Object.entries(before).forEach(([name, tags]) => { result[name] = { ...tags }; });
 
     const seen = new Set<string>();
     const left: unknown[] = [];
@@ -187,8 +193,12 @@ class Converter {
       if (!name || value === undefined || value === null || seen.has(name) || Object.keys(more).length > 0) { left.push(entry); continue; }
       seen.add(name);
       const reserved = tagOfMetadata(scope, name);
-      if (reserved && result[reserved.stereotype]?.[reserved.tag] === undefined) set(reserved.stereotype, reserved.tag, value);
+      const place = known?.places.get(name);
+      const other = known?.others.find((o) => this.tagsOf(o)?.has(name));
+      if (place && (result[place.stereotype] || place.stereotype.startsWith(`${this.customProfile}::`)) && !reserved) set(place.stereotype, place.tag, value);
+      else if (reserved && result[reserved.stereotype]?.[reserved.tag] === undefined) set(reserved.stereotype, reserved.tag, value);
       else if (own?.tags.has(name)) set(own.key, name, value);
+      else if (other) set(other, name, value);
       else {
         set(`${this.customProfile}::${DATA_OF_SCOPE[scope][0]}`, name, value);
         const values = this.customValues.get(scope) ?? new Map<string, unknown[]>();
@@ -207,6 +217,11 @@ class Converter {
     return Object.keys(result).length > 0 ? { appliedStereotypes: result } : {};
   }
 
+  private tagsOf(key: string): Set<string> | undefined {
+    if (!this.tagsByKey) this.tagsByKey = new Map([...this.stereotypes.values()].map((s) => [s.key, s.tags]));
+    return this.tagsByKey.get(key);
+  }
+
   // ── Types and properties ──────────────────────────────────────────────
 
   private sharedType(raw: Raw): UmlClassifier {
@@ -214,7 +229,7 @@ class Converter {
     const { kind, values = [], source, ...more } = (domain ?? {}) as Raw;
     const isList = kind === 'enum' || kind === 'codelist';
     if (!isList && values.length > 0) more.values = values;
-    if (kind === 'enum' && source !== undefined) more.source = source;
+    if (kind !== 'codelist' && kind !== 'reference' && source !== undefined) more.source = source;
     if (kind && !isList && kind !== 'reference') more.kind = kind;
     if (Object.keys(more).length > 0) rest.domain = more;
     const applied: AppliedStereotypes = {
@@ -249,10 +264,14 @@ class Converter {
   }
 
   /** `types` receives the data types and enumerations made from inline objects and value lists. */
-  private property(raw: Raw, at: { types: UmlClassifier[]; scope: string; prefix?: string; index?: NameIndex }): UmlProperty {
+  private property(raw: Raw, at: { types: UmlClassifier[]; scope: string; prefix?: string; index?: NameIndex; path?: string; key?: string }): UmlProperty {
     const { uuid, name, description, type, required, unique: isUnique, primaryKey, defaultValue, examples, validation, properties, items, ...rest } = raw;
     const index = at.index ?? this.index;
-    const typeName = (base: string) => unique((at.prefix ?? '') + pascal(base), new Set(at.types.map((t) => t.name)));
+    const key = at.key ?? (at.path ? `${at.path}::${name}` : uuid);
+    const known = this.known?.typeOf(key);
+    const isNested = known && (at.index || (known.owner && known.owner.metaclass !== 'Package'));
+    const typeName = (base: string) => unique(isNested ? known.element.name! : (at.prefix ?? '') + pascal(base), new Set(at.types.map((t) => t.name)));
+    const elsewhere = known && !isNested && known.element.id ? this.index.resolve(`#${known.element.id}`, at.scope, aClassifier) : undefined;
     const checks = { ...(validation as Raw) };
     let metadata = (rest.metadata ?? []) as MetadataEntry[];
     const meta = (key: string) => metadata.find((m) => m.name === key)?.value;
@@ -265,7 +284,7 @@ class Converter {
       multiplicity = '0..*';
       if (required) collection.required = true;
       if (items && items.type && items.type !== 'array') {
-        const { type: itemType, multiplicity: itemMultiplicity, ...details } = this.property({ ...items, name: items.name ?? name }, at);
+        const { type: itemType, multiplicity: itemMultiplicity, ...details } = this.property({ ...items, name: items.name ?? name }, { ...at, key: key ?? '' });
         umlType = itemType!;
         collection.item = compact({ ...details, name: items.name, ...(itemMultiplicity === '1' && { multiplicity: '1' }) });
       } else {
@@ -275,11 +294,15 @@ class Converter {
     } else if (type === 'object' && properties?.length > 0) {
       const nested: UmlClassifier = { metaclass: 'DataType', name: typeName(name) };
       at.types.push(nested);
-      nested.ownedAttributes = properties.map((p: Raw) => this.property(p, { ...at, prefix: nested.name }));
+      const path = at.path && `${at.path.split('::')[0]}::${nested.name}`;
+      nested.ownedAttributes = properties.map((p: Raw) => this.property(p, { ...at, key: undefined, path, prefix: nested.name }));
       umlType = nested.name;
+    } else if (type === 'enum' && elsewhere && known?.metaclass === 'Enumeration' && sameValues(known.element as UmlClassifier, checks.enumValues)) {
+      umlType = this.index.refFor(elsewhere, at.scope, aClassifier);
+      delete checks.enumValues;
     } else if (type === 'enum' && checks.enumValues?.length > 0) {
       const literals = checks.enumValues.map(literal);
-      const wanted = typeof meta('orm.enumType') === 'string' ? pascal(String(meta('orm.enumType')).split('.').pop()!) : typeName(name);
+      const wanted = isNested ? known.element.name! : typeof meta('orm.enumType') === 'string' ? pascal(String(meta('orm.enumType')).split('.').pop()!) : typeName(name);
       // Attributes sharing a type name and values share the enumeration.
       const same = at.types.find((t) => t.name === wanted && JSON.stringify(t.ownedLiterals) === JSON.stringify(literals));
       const nested: UmlClassifier = same ?? { metaclass: 'Enumeration', name: unique(wanted, new Set(at.types.map((t) => t.name))), ownedLiterals: literals };
@@ -288,7 +311,7 @@ class Converter {
       delete checks.enumValues;
     } else {
       const embedded = type === 'object' && String(meta('orm.embedded')) === 'true' && typeof meta('orm.javaType') === 'string'
-        ? this.classNamed(meta('orm.javaType') as string, at.scope) : undefined;
+        ? (elsewhere && known?.element.name === meta('orm.javaType') ? this.index.refFor(elsewhere, at.scope, aClassifier) : this.classNamed(meta('orm.javaType') as string, at.scope)) : undefined;
       if (embedded) {
         umlType = embedded;
         aggregation = 'composite';
@@ -300,7 +323,7 @@ class Converter {
     if (type !== 'array' && items) rest.items = items;
 
     const limits = this.validation(checks, rest); // adds to `rest`
-    const applied = this.applied({ ...rest, metadata }, 'attribute', `Attribute '${name}'`, {
+    const applied = this.applied({ ...rest, metadata }, 'attribute', `Attribute '${name}'`, key, {
       ...limits,
       ...(Object.keys(collection).length > 0 && { 'validation::Collection': collection }),
       ...(isUnique && { 'persistence::Column': { unique: true } }),
@@ -356,7 +379,7 @@ class Converter {
       const { uuid, name: eventName, description: about, payload, ownerRef, ...more } = e;
       if (ownerRef !== undefined && !owner) more.ownerRef = ownerRef;
       const signal: UmlClassifier = { metaclass: 'Signal', ...compact({ id: uuid, name: eventName, description: about }) } as UmlClassifier;
-      Object.assign(signal, this.applied(more, 'entity', `Event '${eventName}'`));
+      Object.assign(signal, this.applied(more, 'entity', `Event '${eventName}'`, uuid));
       const at = joinName(owner ? joinName(scope, owner.name) : scope, eventName);
       this.attributes(signal, payload ?? [], at);
       if (owner) (owner.nestedClassifiers ??= []).push(signal);
@@ -368,7 +391,7 @@ class Converter {
     pkg.relationships.forEach((r) => result.packagedElements.push(this.association(r, scope)));
     pkg.cases.forEach((c) => result.packagedElements.push(this.view(c, scope)));
     if (pkg.rules.length > 0) this.later.push(() => { result.ownedRules = pkg.rules.map((r) => this.rule(r, scope)); });
-    Object.assign(result, this.applied({ ...rest, ...elsewhere }, 'package', `Package '${pkg.path}'`, known));
+    Object.assign(result, this.applied({ ...rest, ...elsewhere }, 'package', `Package '${pkg.path}'`, `package ${pkg.path}`, known));
     return result;
   }
 
@@ -424,7 +447,7 @@ class Converter {
       if (parents.length > 0) c.generalizations = parents.map((p) => this.index.refForId(p, scope, aClassifier));
       if (interfaces.length > 0) c.interfaceRealizations = interfaces.map((p) => this.index.refForId(p, scope, aClassifier));
     });
-    Object.assign(c, this.applied(rest, 'entity', `Entity '${name}'`));
+    Object.assign(c, this.applied(rest, 'entity', `Entity '${name}'`, uuid));
     this.attributes(c, attributes, at);
     if (literals?.length > 0) c.ownedLiterals = literals.map((l: UmlLiteral) => (Object.keys(l).length === 1 ? l.name : l));
     if (constraints.length > 0) c.ownedRules = constraints.map((x: Raw) => this.physical(x));
@@ -462,22 +485,22 @@ class Converter {
     const result: UmlAssociation = {
       metaclass: 'Association', id: uuid, ...compact({ description }),
       memberEnds: [{}, {}],
-      ...this.applied(rest, 'relationship', `Relationship '${uuid}'`, type === 'lineage' ? { 'governance::Lineage': {} } : {}),
+      ...this.applied(rest, 'relationship', `Relationship '${uuid}'`, uuid, type === 'lineage' ? { 'governance::Lineage': {} } : {}),
     };
     // In UML an end is a property of the class at the other end: `items`, of type OrderItem, belongs to Order.
-    const end = (from: Raw, to: Raw): UmlProperty => {
+    const end = (from: Raw, to: Raw, i: number): UmlProperty => {
       const { entity: _entity, role, aggregation, multiplicity: _own, referenceAttributes, ...more } = from;
       return {
         ...compact({ name: role }),
         type: this.index.refForId(to.entity, scope, aClassifier),
         multiplicity: to.multiplicity,
         ...compact({ aggregation }),
-        ...this.applied(more, 'attribute', `Relationship end '${role ?? uuid}'`,
+        ...this.applied(more, 'attribute', `Relationship end '${role ?? uuid}'`, `${uuid} end ${i}`,
           referenceAttributes ? { 'persistence::AssociationKey': { attributes: referenceAttributes } } : {}),
       };
     };
-    if (ends.length !== 2) throw new Error(`Relationship ${uuid} doesn't have two ends. Fix it first`);
-    this.later.push(() => { result.memberEnds = [end(ends[0], ends[1]), end(ends[1], ends[0])]; });
+    if (ends.length !== 2 || ends.some((e: Raw) => !e.entity)) throw new Error(`Relationship ${uuid} doesn't have two ends. Fix it first`);
+    this.later.push(() => { result.memberEnds = [end(ends[0], ends[1], 0), end(ends[1], ends[0], 1)]; });
     return result;
   }
 
@@ -485,7 +508,7 @@ class Converter {
     const { uuid, name, description, rootEntities = [], nodes, maxDepth, rules, ...rest } = raw;
     const result: UmlView = {
       metaclass: 'Package', id: uuid, name, ...compact({ description }),
-      ...this.applied(rest, 'package', `Case '${name}'`, { 'dico::Case': compact({ maxDepth, nodes }) }),
+      ...this.applied(rest, 'package', `Case '${name}'`, uuid, { 'dico::Case': compact({ maxDepth, nodes }) }),
     };
     this.later.push(() => {
       if (rootEntities.length > 0) result.elementImports = rootEntities.map((r: string) => this.index.refForId(r, scope, aClassifier));
@@ -513,7 +536,7 @@ class Converter {
       ...compact({ id: uuid, name, description }),
       ...(usable && { specification: !language || language === 'text' ? body : { language, body } }),
       ...compact({ constrainedElements: refs }),
-      ...this.applied(rest, 'rule', `Rule '${name}'`, { 'governance::BusinessRule': compact({ severity, enforcement, tags }) }),
+      ...this.applied(rest, 'rule', `Rule '${name}'`, uuid, { 'governance::BusinessRule': compact({ severity, enforcement, tags }) }),
     };
   }
 
@@ -542,13 +565,13 @@ class Converter {
       ...compact({ id: uuid, name, description }),
       ...(internal && { visibility: 'private' as const }),
       ...((actionKind === 'query' || actionKind === 'command') && { isQuery: actionKind === 'query' }),
-      ...this.applied(rest, 'entity', `Action '${name}'`),
+      ...this.applied(rest, 'entity', `Action '${name}'`, uuid),
     };
     this.later.push(() => {
       const parameters = [
         ...params.map((p: Raw) => {
           const { name: param, type, required, description: about, ...more } = p;
-          return { ...compact({ name: param, description: about, type: this.parameterType(type, scope) }), multiplicity: required ? '1' : '0..1', ...this.applied(more, 'attribute', `Parameter '${param}'`) };
+          return { ...compact({ name: param, description: about, type: this.parameterType(type, scope) }), multiplicity: required ? '1' : '0..1', ...this.applied(more, 'attribute', `Parameter '${param}'`, `${uuid} parameter ${param}`) };
         }),
         ...(returns ? [{ direction: 'return' as const, ...compact({ type: this.parameterType(returns.type, scope), description: returns.description }) }] : []),
       ];
@@ -601,28 +624,29 @@ class Converter {
       const final = terminal && !leaves.has(state);
       return {
         metaclass: final ? 'FinalState' : 'State', ...compact({ name: state, description: about }),
-        ...this.applied(more, 'entity', `State '${state}'`, terminal && !final ? { 'dico::Terminal': {} } : {}),
+        ...this.applied(more, 'entity', `State '${state}'`, `${uuid} state ${state}`, terminal && !final ? { 'dico::Terminal': {} } : {}),
       };
     });
     const taken = new Set<string>(states.map((s: Raw) => s.name));
     const isEnd = (v: UmlVertex) => v.metaclass === 'FinalState' || !!v.appliedStereotypes?.['dico::Terminal'];
-    const any = leaves.has('*') ? unique('AnyState', taken) : undefined;
+    const known = this.known?.startOf(uuid);
+    const any = leaves.has('*') ? unique(known?.any ?? 'AnyState', taken) : undefined;
     const subvertices: UmlVertex[] = any
       ? [{ metaclass: 'State', name: any, appliedStereotypes: { 'dico::AnyState': {} }, subvertices: vertices.filter((v: UmlVertex) => !isEnd(v)) }, ...vertices.filter(isEnd)]
       : vertices;
-    const initial = initialState === undefined ? undefined : unique('initial', taken);
+    const initial = initialState === undefined ? undefined : unique(known?.initial ?? 'initial', taken);
     if (initial) subvertices.unshift({ metaclass: 'Pseudostate', kind: 'initial', name: initial });
     const machine: UmlStateMachine = {
       metaclass: 'StateMachine', ...compact({ id: uuid, name, description }), subvertices,
-      ...this.applied(rest, 'entity', `StateMachine '${name}'`, stateAttribute ? { 'dico::TracksAttribute': { attribute: stateAttribute } } : {}),
+      ...this.applied(rest, 'entity', `StateMachine '${name}'`, uuid, stateAttribute ? { 'dico::TracksAttribute': { attribute: stateAttribute } } : {}),
     };
     this.later.push(() => {
       machine.transitions = [
-        ...(initial ? [{ source: initial, target: initialState }] : []),
+        ...(initial ? [{ ...known?.first, source: initial, target: initialState }] : []),
         ...transitions.map(({ uuid: id, from, to, on, guard, invoke, ...more }: Raw) => ({
           ...compact({ id, source: from === '*' ? any : from, target: to, trigger: on, guard }),
           ...compact({ effect: invoke?.map((a: string) => this.index.refForId(a, scope, ofMetaclass('Operation'))) }),
-          ...this.applied(more, 'entity', `Transition '${id}'`),
+          ...this.applied(more, 'entity', `Transition '${id}'`, id),
         })),
       ];
     });
@@ -631,6 +655,9 @@ class Converter {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
+
+const sameValues = (type: UmlClassifier, values: unknown): boolean =>
+  JSON.stringify((type.ownedLiterals ?? []).map(literalValue)) === JSON.stringify(values ?? []);
 
 function literal(value: unknown): string | UmlLiteral {
   if (typeof value === 'string') return value;

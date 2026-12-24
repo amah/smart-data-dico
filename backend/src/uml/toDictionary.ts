@@ -11,10 +11,11 @@ import { compact, type DictionaryPackage, type DictionaryProject, type Raw } fro
 import { DICTIONARY_TYPE_OF, LIBRARY_NAMES, metadataOfTag, type MetadataScope } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope } from './names.js';
 import { profileToUml } from './fromDictionary.js';
+import { literalValue } from './known.js';
 import { BUILT_IN_PROFILES, stereotypeId } from './stereotypes.js';
 import {
   type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlExpression,
-  type UmlLiteral, type UmlModel, type UmlOperation, type UmlProfile, type UmlProperty, type UmlStateMachine, type UmlStereotype, type UmlVertex, type UmlView,
+  type UmlModel, type UmlOperation, type UmlProfile, type UmlProperty, type UmlStateMachine, type UmlStereotype, type UmlVertex, type UmlView,
 } from './types.js';
 
 const KIND_OF_METACLASS: Record<string, string | undefined> = { Interface: 'interface', DataType: 'dataType', Enumeration: 'enumeration' };
@@ -117,7 +118,7 @@ class Converter {
       ['validation::Text', 'validation::Number', 'validation::AllowedValues', 'validation::Collection', 'governance::Documented'],
     );
     const checks = Converter.validation(applied);
-    const many = /\*$/.test(p.multiplicity ?? '1');
+    const many = /(\*|[2-9]|\d\d)$/.test(p.multiplicity ?? '1');
     if (!['0..1', '1', '0..*', undefined].includes(p.multiplicity)) this.limits.add(`Attribute multiplicity ${p.multiplicity} is simplified`);
 
     const result: Raw = {
@@ -380,12 +381,6 @@ class Converter {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
-
-const literalValue = (l: string | UmlLiteral): unknown => {
-  if (typeof l === 'string') return l;
-  const value = l.value ?? l.name;
-  return l.label === undefined ? value : { value, label: l.label };
-};
 
 const expression = (e: UmlExpression | undefined): Raw | undefined =>
   e === undefined ? undefined : typeof e === 'string' ? { language: 'text', body: e } : { ...e };

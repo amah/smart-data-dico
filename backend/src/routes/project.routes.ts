@@ -6,6 +6,9 @@ import { config } from '../kernel/config.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
 import { ACTIVE_PROJECT_FILE } from '../utils/appDir.js';
+import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
+import { wsId } from '../storage/contract/types.js';
+import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
 import { logger } from '../utils/logger.js';
 
 const router: Router = Router();
@@ -110,7 +113,7 @@ router.get('/api/filesystem/browse', (req, res) => {
   }
 });
 
-router.get('/api/project', (req, res) => {
+router.get('/api/project', async (req, res) => {
   const dataDir = config.dataDir;
   const isOpen = fs.existsSync(path.join(dataDir, 'dico.config.json'));
   res.json({
@@ -119,9 +122,22 @@ router.get('/api/project', (req, res) => {
       name: path.basename(path.dirname(dataDir)) || path.basename(dataDir),
       isOpen,
       profile: config.profile,
+      ...(await formatOf(isOpen)),
     },
   });
 });
+
+/** The project's format and, for UML, the files that can't be read. Saving is off until they are fixed. */
+async function formatOf(isOpen: boolean): Promise<{ format?: 'uml' | 'dictionary'; problems?: string[] }> {
+  if (!isOpen) return {};
+  try {
+    const backend = storageRegistry.getBackend();
+    const { isUml, problems } = backend instanceof UmlStorageBackend ? await backend.status(wsId('dictionaries')) : { isUml: false, problems: [] };
+    return { format: isUml ? 'uml' : 'dictionary', problems };
+  } catch (e) {
+    return { problems: [(e as Error).message] };
+  }
+}
 
 router.get('/api/project/status', async (_req, res) => {
   try {

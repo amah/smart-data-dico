@@ -13,10 +13,14 @@ import {
   listMicroservices,
   mergePackageSections,
   parseSectionsFromString,
+  sectionsOf,
+  normalizedRelationships,
   getReservedPackageFiles,
   ParsedSections,
 } from '../utils/fileOperations.js';
 import { config } from '../kernel/config.js';
+import { UmlProject } from '../uml/project.js';
+import { isUmlFile } from '../uml/umlFiles.js';
 import { logger } from '../utils/logger.js';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -128,6 +132,12 @@ async function loadGitRefSnapshot(ref: string, service?: string): Promise<ModelS
     return { packages: [] };
   }
 
+  const uml = await openUmlAtRef(ref, prefix);
+  if (uml) {
+    const names = service ? [service] : [...uml.view.keys()].flatMap((p) => p.match(/^([^./][^/]*)\/package\.yaml$/)?.[1] ?? []);
+    return { packages: names.filter((n) => uml.view.has(`${n}/package.yaml`)).map((n) => toSnapshot(n, umlSections(uml, n, ref))) };
+  }
+
   const packageNames = service
     ? [service]
     : await listPackagesAtRef(ref, prefix);
@@ -189,7 +199,7 @@ async function listPackagesAtRef(ref: string, prefix: string): Promise<string[]>
       // `prefix` is relative to the repo root. Without it, ls-tree
       // interprets the pathspec relative to cwd and returns nothing
       // (or worse — a stale/partial listing).
-      `git ls-tree --name-only --full-tree "${ref}" "${prefix}"`,
+      `git ls-tree --name-only --full-tree "${ref}" "${prefix || '.'}"`,
       { cwd: process.cwd() },
     );
     const entries = stdout.trim().split('\n')
@@ -236,23 +246,55 @@ async function loadPackageFromGitRef(
       });
     }
 
-    const model = mergePackageSections(packageName, parsed);
-    return {
-      packageName,
-      service: packageName,
-      entities: model.entities,
-      relationships: model.relationships,
-      rules: [
-        ...model.rules,
-        // Entity-scoped rules inlined on entities (#106) feed the same
-        // diff engine — surface them in the flat rules list.
-        ...model.entities.flatMap(e => e.rules || []),
-      ],
-    };
+    return toSnapshot(packageName, parsed);
   } catch (e) {
     logger.warn(`Failed to load package '${packageName}' at ref '${ref}': ${e}`);
     return null;
   }
+}
+
+function toSnapshot(packageName: string, parsed: ParsedSections[]): PackageSnapshot {
+  const model = mergePackageSections(packageName, parsed);
+  return {
+    packageName,
+    service: packageName,
+    entities: model.entities,
+    relationships: normalizedRelationships(model.relationships, packageName),
+    rules: [
+      ...model.rules,
+      // Entity-scoped rules inlined on entities (#106) feed the same
+      // diff engine — surface them in the flat rules list.
+      ...model.entities.flatMap(e => e.rules || []),
+    ],
+  };
+}
+
+/** The project at the ref when it was in the UML format then, whatever it is now. */
+async function openUmlAtRef(ref: string, prefix: string): Promise<UmlProject | null> {
+  const settings = await readFileAtRef(ref, `${prefix}dico.config.json`);
+  if (!settings || !/"format"\s*:\s*"uml"/.test(settings)) return null;
+  const { stdout } = await execAsync(
+    `git ls-tree -r -z --name-only --full-tree "${ref}" "${prefix || '.'}"`,
+    { cwd: process.cwd(), maxBuffer: 50 * 1024 * 1024 },
+  );
+  const files = stdout.split('\0').filter(Boolean).map(p => p.slice(prefix.length)).filter(isUmlFile);
+  const texts = new Map([['dico.config.json', settings]]);
+  const next = async (): Promise<void> => {
+    for (let file = files.shift(); file !== undefined; file = files.shift()) {
+      const text = await readFileAtRef(ref, prefix + file);
+      if (text !== null) texts.set(file, text);
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, next));
+  const project = UmlProject.open(texts);
+  project.problems.forEach(p => logger.warn(`UML project at '${ref}': ${p}`));
+  return project;
+}
+
+function umlSections(project: UmlProject, packageName: string, ref: string): ParsedSections[] {
+  return [...project.view]
+    .filter(([p]) => path.posix.dirname(p) === packageName && !getReservedPackageFiles().has(path.posix.basename(p)))
+    .map(([p, doc]) => ({ label: `${ref}:${p}`, sections: sectionsOf(doc, p) }));
 }
 
 /**
