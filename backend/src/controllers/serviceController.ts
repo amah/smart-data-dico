@@ -3,6 +3,8 @@ import { serviceService } from '../services/serviceService.js';
 import { logger } from '../utils/logger.js';
 import { Entity, Relationship } from '../models/EntitySchema.js';
 import { getSearchIndex, getSearchIndexHealth } from '../services/search/searchIndexService.js';
+import { modelToSearchDocs } from '../services/search/searchDocuments.js';
+import { readUmlModel } from '../services/umlModelService.js';
 
 /**
  * @swagger
@@ -311,6 +313,16 @@ export const suggestSearch = async (req: Request, res: Response) => {
   } catch (error) {
     logger.error(`Error building search suggestions: ${error}`);
     return res.json({ ready: false, hits: [] });
+  }
+};
+
+/** Everything that can be found, for a client that searches by itself while there is no index. */
+export const getSearchRecords = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: modelToSearchDocs(await readUmlModel()) });
+  } catch (error) {
+    logger.error(`Error listing what can be searched: ${error}`);
+    res.status(500).json({ message: 'Error listing what can be searched' });
   }
 };
 

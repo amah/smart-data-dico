@@ -67,6 +67,10 @@ export const KIND_LABELS: Record<EntityKind, string> = {
   enumeration: 'Enumeration',
 };
 
+export const METACLASS_OF_KIND = { class: 'Class', interface: 'Interface', dataType: 'DataType', enumeration: 'Enumeration' } as const;
+export const KIND_OF_METACLASS: Record<string, EntityKind | undefined> =
+  Object.fromEntries((Object.keys(METACLASS_OF_KIND) as EntityKind[]).map((kind) => [METACLASS_OF_KIND[kind], kind]));
+
 type Stereotyped = Pick<Entity, 'stereotype' | 'additionalStereotypes'>;
 
 /** All stereotypes of an element, by id. */
@@ -79,15 +83,15 @@ export type StereotypesById = ReadonlyMap<string, Pick<Stereotype, 'name' | 'sho
 
 export const stereotypesById = (list: Stereotype[]): StereotypesById => new Map(list.map((s) => [s.id, s]));
 
-/** Those a diagram shows: some only record data, such as a security level. */
-export function stereotypesInDiagrams(element: Stereotyped | undefined, known?: StereotypesById): string[] {
-  return stereotypesOf(element).filter((id) => known?.get(id)?.showInDiagrams !== false);
+/** Of these stereotypes, those a diagram shows: some only record data, such as a security level. */
+export function shownInDiagrams(ids: string[], known?: StereotypesById): string[] {
+  return ids.filter((id) => known?.get(id)?.showInDiagrams !== false);
 }
 
 /** What UML writes between « and » above the name. A plain class has nothing. */
-export function umlKeywords(entity: Pick<Entity, 'kind'> | undefined, stereotypes: string[], known?: StereotypesById): string[] {
+export function umlKeywords(kind: EntityKind | undefined, stereotypes: string[], known?: StereotypesById): string[] {
   return [
-    ...(entity?.kind && entity.kind !== 'class' ? [entity.kind] : []),
+    ...(kind && kind !== 'class' ? [kind] : []),
     ...stereotypes.map((id) => known?.get(id)?.name ?? id),
   ];
 }

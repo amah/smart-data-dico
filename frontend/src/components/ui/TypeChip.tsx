@@ -32,11 +32,13 @@ const TYPE_VARIANTS: Record<string, TypeVariant> = {
 
 export interface TypeChipProps {
   type: string;
+  /** Shown instead of `type`, which then only sets the colour. */
+  label?: string;
   title?: string;
   className?: string;
 }
 
-const TypeChip = ({ type, title, className }: TypeChipProps) => {
+const TypeChip = ({ type, label, title, className }: TypeChipProps) => {
   const v = TYPE_VARIANTS[type] ?? { tone: 'neutral' as const };
   return (
     <Chip
@@ -47,7 +49,7 @@ const TypeChip = ({ type, title, className }: TypeChipProps) => {
       title={title}
       className={className}
     >
-      {type}
+      {label ?? type}
     </Chip>
   );
 };

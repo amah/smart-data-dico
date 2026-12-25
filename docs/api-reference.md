@@ -547,6 +547,30 @@ The validation above applies to API writes. Direct YAML loading only detects dup
 UUIDs and duplicate `(ownerRef, name)` pairs; it does not perform the same reference and structural
 validation, and ignores entries missing `uuid`, `name`, or `ownerRef`.
 
+### UML Model
+
+The model as UML, for display. The same for a project in either file format. Names
+that refer to other elements come resolved: `{ "name", "id", "metaclass", "package" }`.
+
+```http
+GET /uml/diagram?package={path}&classifier={name}
+```
+
+What a diagram draws: `data.packages`, `data.classifiers` and `data.associations`.
+Without parameters it is the whole model. With both, it is that classifier and its
+neighbours, whichever package they are in. Hidden elements are left out. A classifier
+carries its operations (`ownedOperations`, their steps in `method`) and state machines
+(`ownedBehaviors`), with the operations and signals these name resolved too.
+
+```http
+GET /uml/classifier?package={path}&name={name}
+```
+
+One classifier: `data.classifier`, its `data.associations` from every package, and
+what refers to it (`data.specializations`, `data.usedBy`).
+
+Both answer `404` when the package or classifier doesn't exist.
+
 ### Graph Data
 
 #### Get Graph Data

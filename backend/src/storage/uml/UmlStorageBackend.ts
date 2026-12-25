@@ -18,6 +18,7 @@ import {
 } from '../contract/types.js';
 import { SECTIONS, isObject } from '../../uml/dictionaryFormat.js';
 import { CONFIG, UmlEditError, UmlProject } from '../../uml/project.js';
+import type { UmlModel } from '../../uml/types.js';
 import { isUmlFile } from '../../uml/umlFiles.js';
 import { logger } from '../../utils/logger.js';
 
@@ -51,6 +52,11 @@ export class UmlStorageBackend implements IStorageBackend {
   async status(ws: WorkspaceId): Promise<{ isUml: boolean; problems: string[] }> {
     const { project } = await this.current(ws);
     return { isUml: !!project, problems: project?.problems ?? [] };
+  }
+
+  /** The model of a UML project; undefined for one in the earlier format. The same object until it changes. */
+  async umlModel(ws: WorkspaceId): Promise<UmlModel | undefined> {
+    return (await this.uml(ws))?.project.umlModel;
   }
 
   /** Every file may be different now, and even the format. */

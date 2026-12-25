@@ -1,5 +1,8 @@
 import type { Core } from 'cytoscape';
-import type { Attribute, Entity, Package, PhysicalConstraint } from '../../types';
+import type { Package } from '../../types';
+import type { UmlLiteral, UmlOperation, UmlProperty } from '../../types/uml';
+import type { TableConstraint } from '../../utils/umlElement';
+import type { DiagramEnd } from './diagramModel';
 import type { ViewMode } from './viewMode';
 
 export type GraphMode = 'service' | 'organization';
@@ -45,26 +48,26 @@ export interface InfoPanelData {
   label: string;
   service?: string;
   description?: string;
-  attributes?: Attribute[];
+  attributes?: UmlProperty[];
+  operations?: UmlOperation[];
   /** Node-detail mode — drives the per-mode node detail (#188). */
   viewMode?: DetailMode;
-  /** Entity physical constraints, for the physical-view node detail (#188). */
-  constraints?: PhysicalConstraint[];
+  /** Constraints of its table, for the physical-view node detail (#188). */
+  constraints?: TableConstraint[];
   /** The «…» line of an entity: its kind and stereotype. */
   keywords?: string[];
   isAbstract?: boolean;
   /** Values of an enumeration. */
-  literals?: Entity['literals'];
+  literals?: UmlLiteral[];
   /** Resolved element-style name on the node, for the Appearance picker (format painter). */
   styleName?: string;
   /** Whether the entity is currently hidden (system.hidden), for the hide/unhide toggle. */
   hidden?: boolean;
   sourceLabel?: string;
   targetLabel?: string;
-  sourceCardinality?: string;
-  targetCardinality?: string;
-  sourceMultiplicity?: string;
-  targetMultiplicity?: string;
+  /** The ends of an association. Absent for other edges, such as a foreign key. */
+  sourceEnd?: DiagramEnd;
+  targetEnd?: DiagramEnd;
 }
 
 export interface CytoscapeRef {

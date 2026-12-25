@@ -187,8 +187,8 @@ tab to view its machines, expand their diagrams, or create and edit them. Each m
 initial state, one or more named states, and zero or more transitions.
 
 - `stateAttribute` optionally identifies the entity attribute that stores the current state.
-- Marking a state terminal changes its presentation and keeps wildcard edges from originating
-  there in the state-machine diagram. Explicit outgoing transitions from a terminal state are
+- Marking a state terminal keeps wildcard transitions from originating there. It is drawn as a UML
+  final state, unless a transition leaves it. Explicit outgoing transitions from a terminal state are
   currently allowed.
 - A transition's `on` and `guard` values are descriptive strings; the application does not execute
   them. `on` is not a reference to a modeled Event UUID.
@@ -241,6 +241,21 @@ The visualization feature helps you understand the relationships between entitie
 2. Select a service from the dropdown
 3. The visualization displays all entities in the service and their relationships
 4. Use the controls to zoom in/out and pan the diagram
+
+### UML Diagrams of Behaviour
+
+The diagram page has a tab for each kind. Choose the behaviour to show in the list above the
+diagram. The links next to it lead to the activities it uses and to what uses it.
+
+- **State machines**: the states of an entity and the transitions between them, written as
+  `trigger [guard] / actions`. Transitions from any state leave the frame around these states.
+- **Activities**: the steps of an action. Signals sent and awaited have UML's own symbols. Click a
+  called action to open its activity.
+- **Sequences**: who takes part when an action is called, and the messages between them. It is
+  worked out from the steps of the actions, so there is nothing more to model. An external system
+  has a dashed box, and a signal ends in a dot when nothing in the model waits for it.
+
+All three are edited in the State Machines and Actions tabs of the entity.
 
 ### Customizing the Visualization
 

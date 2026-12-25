@@ -54,7 +54,7 @@ function cssColorToHex(color: string): string | null {
   }
 }
 
-function resolveColor(cssVar: string, fallback: string): string {
+export function resolveColor(cssVar: string, fallback: string): string {
   const val = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
   if (!val) return fallback;
 

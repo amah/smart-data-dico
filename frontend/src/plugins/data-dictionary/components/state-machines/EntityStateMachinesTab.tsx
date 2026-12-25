@@ -3,21 +3,24 @@
  *
  * One card per machine. Each card shows:
  *   - Machine name + stateAttribute binding
- *   - Read-only Cytoscape diagram
+ *   - Read-only UML state machine diagram
  *   - Transition table (from → to, event, guard, invoke)
  * ADMIN/EDITOR users get Create / Edit / Delete affordances.
  * Form-based editor appears in a side panel.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import type { StateMachine, SMState, Transition, Entity } from '../../../../types';
 import { stateMachinesApi } from '../../../../services/api';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
-import { StateMachineDiagram } from './StateMachineDiagram';
+import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import type { UmlClassifier } from '../../../../types/uml';
 
 interface EntityStateMachinesTabProps {
   entity: Entity;
   machines: StateMachine[];
+  /** The entity in the UML model, which the diagrams are drawn from. */
+  classifier?: UmlClassifier;
   onMachinesChanged: () => void;
 }
 
@@ -245,7 +248,13 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
 
 // ── Machine card ──────────────────────────────────────────────────────────────
 
-function MachineSummary({ sm }: { sm: StateMachine }) {
+function MachineSummary({ sm, classifier }: { sm: StateMachine; classifier?: UmlClassifier }) {
+  const behavior = useMemo(() => {
+    const machine = classifier?.ownedBehaviors?.find(b => b.id === sm.uuid);
+    return machine && { kind: 'state-machine' as const, machine };
+  }, [classifier, sm.uuid]);
+  const operationName = (id: string) =>
+    behavior?.machine.transitions?.flatMap(t => t.effect ?? []).find(o => o.id === id)?.name ?? id;
   return (
     <div style={{ padding: '0 0 8px 0' }}>
       {sm.stateAttribute && (
@@ -261,8 +270,7 @@ function MachineSummary({ sm }: { sm: StateMachine }) {
         {sm.transitions.length} transition{sm.transitions.length !== 1 ? 's' : ''}
       </div>
 
-      {/* Cytoscape diagram */}
-      <StateMachineDiagram sm={sm} height={280} />
+      {behavior && <BehaviorDiagram behavior={behavior} owner={classifier?.name} height={300} />}
 
       {/* Transitions table */}
       {sm.transitions.length > 0 && (
@@ -287,7 +295,7 @@ function MachineSummary({ sm }: { sm: StateMachine }) {
                     {t.guard ?? '—'}
                   </td>
                   <td style={{ padding: '4px 8px', fontFamily: 'var(--font-mono)', color: 'var(--text-subtle)', fontSize: 'calc(var(--fs-xs) - 1px)' }}>
-                    {(t.invoke ?? []).join(', ') || '—'}
+                    {(t.invoke ?? []).map(operationName).join(', ') || '—'}
                   </td>
                 </tr>
               ))}
@@ -301,7 +309,7 @@ function MachineSummary({ sm }: { sm: StateMachine }) {
 
 // ── Main tab ──────────────────────────────────────────────────────────────────
 
-export function EntityStateMachinesTab({ entity, machines, onMachinesChanged }: EntityStateMachinesTabProps) {
+export function EntityStateMachinesTab({ entity, machines, classifier, onMachinesChanged }: EntityStateMachinesTabProps) {
   const [panelMachine, setPanelMachine] = useState<StateMachine | 'new' | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [expandedUuid, setExpandedUuid] = useState<string | null>(
@@ -386,7 +394,7 @@ export function EntityStateMachinesTab({ entity, machines, onMachinesChanged }: 
           {/* Card body */}
           {expandedUuid === sm.uuid && (
             <div style={{ padding: '4px 14px 14px' }}>
-              <MachineSummary sm={sm} />
+              <MachineSummary sm={sm} classifier={classifier} />
             </div>
           )}
         </div>

@@ -2,9 +2,9 @@
  * The text of a node, laid out as in UML: a «keyword, Stereotype» line above the
  * name. Cytoscape has one text channel per node, so this is all one label.
  */
-import type { Entity } from '../../types';
+import type { UmlClassifier, UmlLiteral } from '../../types/uml';
 import type { ElementStyle } from '../../utils/elementStyle';
-import { stereotypesInDiagrams, umlKeywords, type StereotypesById } from '../../utils/uml';
+import { KIND_OF_METACLASS, shownInDiagrams, umlKeywords, type StereotypesById } from '../../utils/uml';
 
 export interface UmlNodeData {
   /** Ids of the stereotypes shown. */
@@ -12,18 +12,19 @@ export interface UmlNodeData {
   isAbstract?: boolean;
   /** What stands between « and » above the name. */
   keywords?: string[];
-  literals?: Entity['literals'];
+  literals?: UmlLiteral[];
 }
 
 /** UML facts carried on a node. Left out when unset, so plain nodes stay as they were. */
-export function umlNodeData(entity: Entity | undefined, known?: StereotypesById, extra: string[] = []): UmlNodeData {
-  const stereotypes = stereotypesInDiagrams(entity, known);
-  const keywords = [...new Set([...umlKeywords(entity, stereotypes, known), ...extra])];
+export function umlNodeData(classifier: UmlClassifier | undefined, known?: StereotypesById, extra: string[] = []): UmlNodeData {
+  const stereotypes = shownInDiagrams(classifier?.stereotypes ?? [], known);
+  const keywords = [...new Set([...umlKeywords(KIND_OF_METACLASS[classifier?.metaclass ?? ''], stereotypes, known), ...extra])];
+  const literals = classifier?.ownedLiterals?.map((l) => (typeof l === 'string' ? { name: l } : l));
   return {
     ...(stereotypes.length > 0 && { stereotypes }),
-    ...(entity?.isAbstract && { isAbstract: true }),
+    ...(classifier?.isAbstract && { isAbstract: true }),
     ...(keywords.length > 0 && { keywords }),
-    ...(entity?.literals?.length && { literals: entity.literals }),
+    ...(literals?.length && { literals }),
   };
 }
 

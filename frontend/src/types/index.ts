@@ -1,3 +1,4 @@
+import type { SearchKind } from '../plugins/search/kinds';
 // Dictionary types
 export interface Dictionary {
   id: string;
@@ -577,7 +578,7 @@ export interface Entity {
  * Interface for search result
  */
 export interface SearchResult {
-  type: 'entity' | 'attribute' | 'metadata' | 'relationship' | 'package';
+  type: SearchKind;
   entityName: string;
   attributeName?: string;
   service: string;
@@ -586,6 +587,8 @@ export interface SearchResult {
   path: string;
   score?: number;
   matchContext?: string;
+  /** Page that shows it. */
+  route?: string;
 }
 
 export interface ImpactAnalysis {

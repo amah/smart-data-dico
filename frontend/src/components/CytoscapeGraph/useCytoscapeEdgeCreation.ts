@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { relationshipApi } from '../../services/api';
-import { Cardinality, type AggregationKind, type GraphEdge, type Relationship, type RelationshipEnd } from '../../types';
+import { Cardinality, type AggregationKind, type Relationship, type RelationshipEnd } from '../../types';
 import { setMultiplicity } from '../../utils/uml';
+import type { DiagramEdge } from './diagramModel';
 import type { NewRelationship } from './CreateRelationshipModal';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
@@ -39,7 +40,7 @@ interface EdgeCreationState {
 export function useCytoscapeEdgeCreation(
   /** The live instance (state, not a ref) so handlers bind once it exists. */
   cy: Core | null,
-  onEdgeCreated?: (edge: GraphEdge) => void,
+  onEdgeCreated?: (edge: DiagramEdge) => void,
 ): EdgeCreationState {
   const [connecting, setConnecting] = useState(false);
   const [sourceNode, setSourceNode] = useState<EdgeCreationState['sourceNode']>(null);
@@ -205,18 +206,14 @@ export function useCytoscapeEdgeCreation(
     // Saved. A drawing problem from here on must not read as a failed save, or
     // a retry would create a second relationship.
     setPendingEdge((current) => (current === pendingEdge ? null : current));
-    const edge: GraphEdge = {
+    const edge: DiagramEdge = {
       id: relationship.uuid,
       source: pendingEdge.sourceId,
       target: pendingEdge.targetId,
       label: data.description,
-      sourceCardinality: source.cardinality,
-      targetCardinality: target.cardinality,
-      ...(source.multiplicity && { sourceMultiplicity: source.multiplicity }),
-      ...(target.multiplicity && { targetMultiplicity: target.multiplicity }),
-      ...(source.aggregation && { sourceAggregation: source.aggregation }),
-      sourceName: source.name,
-      targetName: target.name,
+      // A field belongs to one entity and is drawn next to the one it leads to.
+      sourceEnd: { name: target.name, multiplicity: data.sourceMultiplicity },
+      targetEnd: { name: source.name, multiplicity: data.targetMultiplicity, aggregation: source.aggregation },
     };
     try {
       // Add the edge immediately, through the same mapping as fetched edges so

@@ -7,20 +7,25 @@ import { registerSearchAgentTools } from '../agentTools.js';
 import { getAgentTool } from '../../ai/agentToolRegistry.js';
 import { SearchIndex } from '../searchIndex.js';
 import { __setSearchIndexForTest, resetSearchIndexForTest } from '../searchIndexService.js';
-import type { Package } from '../../../models/Dictionary.js';
+import { modelToSearchDocs } from '../searchDocuments.js';
+import { readerOf } from './shopModel.js';
 import type { AgentToolContext } from '../../ai/agentToolRegistry.js';
 
 const ctx: AgentToolContext = { dataDir: '/tmp/x' };
 
-const ordering = {
-  id: 'ordering', name: 'ordering', description: 'orders', subPackages: [], relationships: [],
-  entities: [
-    { uuid: 'u1', name: 'Payment', description: 'Payment transaction for an order', attributes: [
-      { uuid: 'a1', name: 'iban', description: 'international bank account number', type: 'string', required: true },
-    ], metadata: [] },
-    { uuid: 'u2', name: 'Order', description: 'Customer order', attributes: [], metadata: [] },
-  ],
-} as unknown as Package;
+const ordering = modelToSearchDocs(readerOf({
+  'dico.config.json': '{"format":"uml"}',
+  'ordering/package.uml.yaml': `
+package: ordering
+description: orders
+packagedElements:
+  - metaclass: Class
+    name: Payment
+    description: Payment transaction for an order
+    ownedAttributes: [{ name: iban, description: international bank account number, type: String }]
+  - { metaclass: Class, name: Order, description: Customer order }
+`,
+}));
 
 describe('searchModel agent tool', () => {
   beforeAll(() => registerSearchAgentTools());
@@ -40,7 +45,7 @@ describe('searchModel agent tool', () => {
     const idx = new SearchIndex(':memory:');
     await idx.open();
     if (!idx.isReady()) { console.warn('node:sqlite unavailable — skipping'); return; }
-    idx.rebuildFrom([ordering]);
+    idx.rebuildFrom(ordering);
     __setSearchIndexForTest(idx);
 
     const res = await tool().execute({ query: 'iban' }, ctx) as { success: boolean; count: number; results: Array<{ kind: string; name: string; entity?: string }> };
@@ -55,7 +60,7 @@ describe('searchModel agent tool', () => {
     const idx = new SearchIndex(':memory:');
     await idx.open();
     if (!idx.isReady()) return;
-    idx.rebuildFrom([ordering]);
+    idx.rebuildFrom(ordering);
     __setSearchIndexForTest(idx);
 
     const res = await tool().execute({ query: 'payment', kind: 'entity' }, ctx) as { results: Array<{ kind: string }> };
@@ -67,7 +72,7 @@ describe('searchModel agent tool', () => {
     const idx = new SearchIndex(':memory:');
     await idx.open();
     if (!idx.isReady()) return;
-    idx.rebuildFrom([ordering]);
+    idx.rebuildFrom(ordering);
     __setSearchIndexForTest(idx);
     const status = await getAgentTool('getSearchIndexStatus')!.execute({}, ctx) as any;
     expect(status.ready).toBe(true);

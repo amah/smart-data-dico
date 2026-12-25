@@ -51,29 +51,40 @@ export function compileHideRules(rules: HideRule[] | undefined): CompiledRule[] 
   return out;
 }
 
-/** The fields a rule can match against for a given entity + owning package. */
-function entityMatchTargets(entity: Entity, packageName?: string): Record<HideRule['match'], string | undefined> {
-  return {
-    entityName: entity.name,
-    physicalTableName: metaValue(entity.metadata, 'physical.tableName'),
-    packageName,
-  };
+/** What decides whether an element is hidden, whichever model it was read from. */
+export interface Hideable {
+  name: string;
+  /** `true` hides, `false` pins it visible. As text or as a boolean. */
+  flag?: unknown;
+  hiddenReason?: string;
+  tableName?: unknown;
 }
 
 /**
  * Effective visibility for an entity. Returns whether it's hidden and, when a rule
  * caused it, the rule's reason (useful for the Hidden-Items manager / triage UI).
  */
-export function entityHidden(entity: Entity, rules: CompiledRule[], packageName?: string): { hidden: boolean; reason?: string } {
-  const flag = metaValue(entity.metadata, HIDDEN_META_KEY);
+function hiddenState(element: Hideable, rules: CompiledRule[], packageName?: string): { hidden: boolean; reason?: string } {
+  const flag = element.flag === undefined ? undefined : String(element.flag);
   if (flag === 'false') return { hidden: false };                 // pinned visible — wins over rules
-  if (flag === 'true') return { hidden: true, reason: metaValue(entity.metadata, 'system.hiddenReason') };
-  const targets = entityMatchTargets(entity, packageName);
+  if (flag === 'true') return { hidden: true, reason: element.hiddenReason };
+  const targets: Record<HideRule['match'], unknown> = { entityName: element.name, physicalTableName: element.tableName, packageName };
   for (const r of rules) {
     const target = targets[r.match];
-    if (target && r.re.test(target)) return { hidden: true, reason: r.reason ?? 'matched hide rule' };
+    if (target && r.re.test(String(target))) return { hidden: true, reason: r.reason ?? 'matched hide rule' };
   }
   return { hidden: false };
+}
+
+export const isHidden = (element: Hideable, rules: CompiledRule[], packageName?: string): boolean => hiddenState(element, rules, packageName).hidden;
+
+export function entityHidden(entity: Entity, rules: CompiledRule[], packageName?: string): { hidden: boolean; reason?: string } {
+  return hiddenState({
+    name: entity.name,
+    flag: metaValue(entity.metadata, HIDDEN_META_KEY),
+    hiddenReason: metaValue(entity.metadata, 'system.hiddenReason'),
+    tableName: metaValue(entity.metadata, 'physical.tableName'),
+  }, rules, packageName);
 }
 
 export const isEntityHidden = (entity: Entity, rules: CompiledRule[], packageName?: string): boolean =>

@@ -1,103 +1,53 @@
-/**
- * arrowShapes.test.ts (#uml)
- *
- * UML edge decorations:
- *   - navigability: bidirectional → no arrowheads; one-way → a single open arrow;
- *   - composition (orphanRemoval / cascade ALL|REMOVE) → a filled diamond at the
- *     whole (the "one" side); everything else is a plain reference.
- */
-import { describe, it, expect } from 'vitest';
-import {
-  referenceArrows,
-  isComposition,
-  compositionWholeEnd,
-  associationArrows,
-} from '../arrowShapes';
+/** UML decorations of association edges (#uml). */
+import { describe, expect, it } from 'vitest';
+import { isMappedComposition, mappedArrows, navigabilityArrows, structuralArrows } from '../arrowShapes';
+import { edge, mapped } from './fixtures';
 
-describe('referenceArrows (navigability)', () => {
-  it('bidirectional → no arrowheads', () => {
-    expect(referenceArrows({ arrowAtSource: true, arrowAtTarget: true })).toEqual({
-      sourceArrow: 'none',
-      targetArrow: 'none',
-    });
-  });
+const ends = (sourceName?: string, targetName?: string) => edge('A', 'B', { sourceEnd: { name: sourceName }, targetEnd: { name: targetName } });
 
-  it('one-way → a single open arrow at the navigable end', () => {
-    expect(referenceArrows({ arrowAtSource: true, arrowAtTarget: false })).toEqual({
-      sourceArrow: 'vee',
-      targetArrow: 'none',
-    });
-    expect(referenceArrows({ arrowAtSource: false, arrowAtTarget: true })).toEqual({
-      sourceArrow: 'none',
-      targetArrow: 'vee',
-    });
-  });
-
-  it('non-navigable → no arrowheads', () => {
-    expect(referenceArrows({ arrowAtSource: false, arrowAtTarget: false })).toEqual({
-      sourceArrow: 'none',
-      targetArrow: 'none',
-    });
+describe('navigabilityArrows', () => {
+  it.each([
+    ['both ways → a plain line', 'a', 'b', 'none', 'none'],
+    ['to the source only', 'a', undefined, 'vee', 'none'],
+    ['to the target only', undefined, 'b', 'none', 'vee'],
+    ['neither way', undefined, undefined, 'none', 'none'],
+    ['a blank name is no name', ' ', 'b', 'none', 'vee'],
+  ])('%s', (_, a, b, sourceArrow, targetArrow) => {
+    expect(navigabilityArrows(ends(a, b))).toEqual({ sourceArrow, targetArrow });
   });
 });
 
-describe('isComposition', () => {
-  it('is true for orphanRemoval or cascade ALL/REMOVE', () => {
-    expect(isComposition([{ name: 'orm.orphanRemoval', value: true }])).toBe(true);
-    expect(isComposition([{ name: 'orm.cascade', value: 'ALL' }])).toBe(true);
-    expect(isComposition([{ name: 'orm.cascade', value: 'PERSIST, REMOVE' }])).toBe(true);
-  });
-
-  it('is false for a plain reference (no orphan, cascade without ALL/REMOVE)', () => {
-    expect(isComposition([{ name: 'orm.cascade', value: 'PERSIST, MERGE' }])).toBe(false);
-    expect(isComposition([{ name: 'orm.fetch', value: 'LAZY' }])).toBe(false);
-    expect(isComposition(undefined)).toBe(false);
-  });
+it('puts the diamond at the whole, opposite the part', () => {
+  expect(structuralArrows(edge('A', 'B', { targetEnd: { name: 'b', aggregation: 'composite' } }))).toEqual({ sourceArrow: 'diamond', targetArrow: 'none' });
+  expect(structuralArrows(edge('A', 'B', { sourceEnd: { aggregation: 'shared' } }))).toEqual({ sourceArrow: 'none', targetArrow: 'diamond-hollow' });
 });
 
-describe('compositionWholeEnd', () => {
-  it('is the "one" side (one whole owns many parts)', () => {
-    expect(compositionWholeEnd({ sourceCardinality: 'one', targetCardinality: 'many' })).toBe('source');
-    expect(compositionWholeEnd({ sourceCardinality: 'many', targetCardinality: 'one' })).toBe('target');
-  });
-
-  it('is unknown for many-to-many', () => {
-    expect(compositionWholeEnd({ sourceCardinality: 'many', targetCardinality: 'many' })).toBe('');
-  });
+it('sees strong ownership in the mapping', () => {
+  expect(isMappedComposition(mapped({ orphanRemoval: true }))).toBe(true);
+  expect(isMappedComposition(mapped({ cascade: ['ALL'] }))).toBe(true);
+  expect(isMappedComposition(mapped({ cascade: 'PERSIST, REMOVE' }))).toBe(true);
+  expect(isMappedComposition(mapped({ cascade: ['PERSIST', 'MERGE'] }))).toBe(false);
+  expect(isMappedComposition(mapped({ fetch: 'LAZY' }))).toBe(false);
+  expect(isMappedComposition({})).toBe(false);
 });
 
-describe('associationArrows', () => {
-  it('composition → filled diamond at the whole, no other arrowhead', () => {
-    const r = associationArrows({
-      arrowAtSource: true,
-      arrowAtTarget: true,
-      sourceCardinality: 'one',
-      targetCardinality: 'many',
-      metadata: [{ name: 'orm.orphanRemoval', value: true }],
-    });
-    expect(r).toEqual({ sourceArrow: 'diamond', targetArrow: 'none', edgeType: 'composition' });
+describe('mappedArrows', () => {
+  const owned = mapped({ orphanRemoval: true });
+  const one = { multiplicity: '1' };
+  const many = { multiplicity: '*' };
+
+  it('takes the side there is one of as the whole', () => {
+    expect(mappedArrows(edge('A', 'B', { sourceEnd: one, targetEnd: many, ...owned }))).toEqual({ sourceArrow: 'diamond', targetArrow: 'none', edgeType: 'composition' });
+    expect(mappedArrows(edge('A', 'B', { sourceEnd: many, targetEnd: one, ...owned }))).toEqual({ sourceArrow: 'none', targetArrow: 'diamond', edgeType: 'composition' });
   });
 
-  it('reference → navigability arrows (bidirectional = plain line)', () => {
-    const r = associationArrows({
-      arrowAtSource: true,
-      arrowAtTarget: true,
-      sourceCardinality: 'one',
-      targetCardinality: 'many',
-      metadata: [{ name: 'orm.fetch', value: 'LAZY' }],
-    });
-    expect(r).toEqual({ sourceArrow: 'none', targetArrow: 'none', edgeType: 'reference' });
+  it('stays a reference when neither side can be the whole, or nothing is owned', () => {
+    expect(mappedArrows(edge('A', 'B', { sourceEnd: many, targetEnd: { ...many, name: 'bs' }, ...owned }))).toEqual({ sourceArrow: 'none', targetArrow: 'vee', edgeType: 'reference' });
+    expect(mappedArrows(edge('A', 'B', { sourceEnd: one, targetEnd: many })).edgeType).toBe('reference');
   });
 
-  it('a many-to-many composition falls back to a reference (no whole end)', () => {
-    const r = associationArrows({
-      arrowAtSource: false,
-      arrowAtTarget: true,
-      sourceCardinality: 'many',
-      targetCardinality: 'many',
-      metadata: [{ name: 'orm.cascade', value: 'ALL' }],
-    });
-    expect(r.edgeType).toBe('reference');
-    expect(r.targetArrow).toBe('vee');
+  it('prefers the aggregation the model states', () => {
+    expect(mappedArrows(edge('A', 'B', { sourceEnd: one, targetEnd: { ...many, aggregation: 'shared' }, ...owned })))
+      .toEqual({ sourceArrow: 'diamond-hollow', targetArrow: 'none', edgeType: 'reference' });
   });
 });

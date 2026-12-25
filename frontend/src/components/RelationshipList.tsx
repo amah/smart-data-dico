@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Relationship, RelationshipType } from '../types';
-import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
+import { Relationship, RelationshipType, type AggregationKind } from '../types';
+import { aggregationOf, multiplicityOf, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import MultiplicityInput from './MultiplicityInput';
 import { entityApi, relationshipApi } from '../services/api';
 import {
@@ -32,7 +32,8 @@ import type { RelationshipKind } from './ui';
  * RelationshipList — Phase 4.2 redesign.
  *
  * Grammar:
- *   Standard: From · To · Kind · Multiplicity · Description
+ *   Standard: Field · Leads to · Multiplicity · Opposite end · Kind · Description,
+ *     as seen from this entity, the way UML reads an association
  *   Metadata: Owner, Cascade, CDC, Navigability, … (stereotype-driven)
  *   Cross-service targets carry a dashed `xsvc` chip next to the name.
  *
@@ -44,6 +45,9 @@ import type { RelationshipKind } from './ui';
 
 interface RelationshipListProps {
   relationships: Relationship[];
+  /** Package each is stored in, by uuid, when it isn't this entity's. */
+  packageOf: ReadonlyMap<string, string>;
+  entityUuid: string;
   entityName: string;
   serviceName: string;
   onRelationshipUpdated?: () => void;
@@ -53,6 +57,8 @@ type EntityLookup = Record<string, { name: string; service: string }>;
 
 const RelationshipList = ({
   relationships,
+  packageOf,
+  entityUuid,
   entityName,
   serviceName,
   onRelationshipUpdated,
@@ -111,9 +117,9 @@ const RelationshipList = ({
     updater: (r: Relationship) => Relationship,
   ) => {
     const updated = updater(rel);
-    await relationshipApi.updateRelationship(serviceName, rel.uuid, updated);
+    await relationshipApi.updateRelationship(packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated);
     onRelationshipUpdated?.();
-  }, [serviceName, onRelationshipUpdated]);
+  }, [packageOf, serviceName, onRelationshipUpdated]);
 
   // Prune stale uuids so the header checkbox tri-state stays accurate
   // when relationships are removed (by this action or another client).
@@ -146,7 +152,7 @@ const RelationshipList = ({
     try {
       const ids = Array.from(selection).map(String);
       const results = await Promise.allSettled(
-        ids.map(uuid => relationshipApi.deleteRelationship(serviceName, uuid)),
+        ids.map(uuid => relationshipApi.deleteRelationship(packageOf.get(uuid) ?? serviceName, uuid)),
       );
       const failed = results.filter(r => r.status === 'rejected').length;
       if (failed > 0) {
@@ -157,69 +163,71 @@ const RelationshipList = ({
     } finally {
       setBulkSaving(false);
     }
-  }, [selection, serviceName, onRelationshipUpdated]);
+  }, [selection, packageOf, serviceName, onRelationshipUpdated]);
 
   const filtered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();
     if (!needle) return relationships;
     return relationships.filter(rel => {
-      const fromName = entityMap[rel.source.entity]?.name || rel.source.name || rel.source.entity;
-      const toName = entityMap[rel.target.entity]?.name || rel.target.name || rel.target.entity;
+      const { field, opposite, entity } = seenFrom(entityUuid, rel);
       return (
-        fromName.toLowerCase().includes(needle) ||
-        toName.toLowerCase().includes(needle) ||
+        (entityMap[entity]?.name ?? entity).toLowerCase().includes(needle) ||
+        [field, opposite].some((name) => name?.toLowerCase().includes(needle)) ||
         (rel.description || '').toLowerCase().includes(needle)
       );
     });
-  }, [relationships, searchTerm, entityMap]);
+  }, [relationships, searchTerm, entityMap, entityUuid]);
 
   const activeMetaColumns = allColumns.filter(c => metaVisible.has(c.name));
 
   const columns: ColumnDef<Relationship>[] = useMemo(() => {
     const std: ColumnDef<Relationship>[] = [
       {
-        key: 'from',
-        header: 'From',
+        key: 'field',
+        header: 'Field',
+        group: 'standard',
+        mono: true,
+        sortable: true,
+        filterable: true,
+        width: 'minmax(120px, 0.8fr)',
+        accessor: (r) => seenFrom(entityUuid, r).field ?? '',
+        render: (r) => seenFrom(entityUuid, r).field ?? <Missing title="This entity has no field for it">not navigable</Missing>,
+      },
+      {
+        key: 'to',
+        header: 'Leads to',
         group: 'standard',
         mono: true,
         sortable: true,
         filterable: true,
         width: 'minmax(160px, 1fr)',
-        accessor: (r) => entityMap[r.source.entity]?.name || r.source.name || r.source.entity,
-        render: (r) => renderEnd(r.source.entity, r.source.name, entityMap, serviceName),
+        accessor: (r) => { const { entity } = seenFrom(entityUuid, r); return entityMap[entity]?.name ?? entity; },
+        render: (r) => renderEntity(seenFrom(entityUuid, r).entity, entityMap, serviceName),
       },
       {
-        key: 'to',
-        header: 'To',
+        key: 'multiplicity',
+        header: 'Multiplicity',
         group: 'standard',
         mono: true,
-        sortable: true,
-        filterable: true,
-        width: 'minmax(180px, 1fr)',
-        accessor: (r) => entityMap[r.target.entity]?.name || r.target.name || r.target.entity,
-        render: (r) => renderEnd(r.target.entity, r.target.name, entityMap, serviceName),
+        width: 110,
+        accessor: (r) => seenFrom(entityUuid, r).multiplicity,
+      },
+      {
+        key: 'opposite',
+        header: 'Opposite end',
+        group: 'standard',
+        mono: true,
+        width: 'minmax(120px, 0.8fr)',
+        accessor: (r) => { const e = seenFrom(entityUuid, r); return [e.opposite, `[${e.oppositeMultiplicity}]`].filter(Boolean).join(' '); },
       },
       {
         key: 'kind',
         header: 'Kind',
         group: 'standard',
         sortable: true,
-        width: 110,
+        width: 130,
         accessor: (r) => kindOf(r),
-        render: (r) => renderKind(r),
-      },
-      {
-        key: 'cardinality',
-        header: 'Multiplicity',
-        group: 'standard',
-        width: 110,
-        align: 'center',
-        accessor: (r) => multiplicityPair(r),
-        render: (r) => (
-          <Chip tone="neutral" mono>
-            {multiplicityPair(r)}
-          </Chip>
-        ),
+        render: (r) => renderKind(r, entityUuid),
       },
       {
         key: 'description',
@@ -247,7 +255,7 @@ const RelationshipList = ({
     }));
 
     return [...std, ...meta];
-  }, [activeMetaColumns, entityMap, serviceName]);
+  }, [activeMetaColumns, entityMap, entityUuid, serviceName]);
 
   const chooserCols = useMemo(() => columns as unknown as ColumnDef<unknown>[], [columns]);
 
@@ -259,6 +267,13 @@ const RelationshipList = ({
     for (const name of metaVisible) set.add(`meta:${name}`);
     return set;
   }, [columns, metaVisible]);
+
+  // The editor page works within one package, so it opens from an entity of that package.
+  const editorPath = (rel: Relationship) => {
+    const at = packageOf.get(rel.uuid) ?? serviceName;
+    const local = [rel.source.entity, rel.target.entity].map((id) => entityMap[id]).find((e) => e?.service === at);
+    return `/packages/${at}/entities/${at === serviceName ? entityName : local?.name ?? entityName}/relationships/${rel.uuid}/edit`;
+  };
 
   const handleVisibleChange = useCallback((next: Set<string>) => {
     const nextMeta = new Set<string>();
@@ -301,7 +316,7 @@ const RelationshipList = ({
         onRowClick={(r) => setEditRel(r)}
         selection={selection}
         onSelectionChange={setSelection}
-        resizeKey="relationship-list"
+        resizeKey="relationship-list-ends"
         showFilterRow
         attached
         emptyMessage={
@@ -331,7 +346,7 @@ const RelationshipList = ({
           rel={editRel}
           entityMap={entityMap}
           currentService={serviceName}
-          entityName={entityName}
+          editorPath={editorPath(editRel)}
           metaColumns={allColumns}
           onClose={() => setEditRel(null)}
           onSave={async (patch) => {
@@ -351,42 +366,44 @@ const RelationshipList = ({
 
 // ──────────────── Cell renderers ────────────────
 
-function renderEnd(
-  uuid: string,
-  navName: string | undefined,
-  entityMap: EntityLookup,
-  currentService: string,
-): ReactNode {
+interface EndsSeen {
+  /** What this entity calls the other one. Undefined when it can't reach it. */
+  field?: string;
+  entity: string;
+  multiplicity: string;
+  /** What the other one calls this entity. */
+  opposite?: string;
+  oppositeMultiplicity: string;
+  /** This entity owns the other one, or shares it. */
+  aggregation: AggregationKind;
+  isSource: boolean;
+}
+
+/** An association as one of its entities sees it. An end is stored with its own entity's field. */
+export function seenFrom(entityUuid: string, rel: Relationship): EndsSeen {
+  const isSource = rel.source.entity === entityUuid;
+  const [mine, other] = isSource ? [0, 1] : [1, 0];
+  const ends = [rel.source, rel.target];
+  const nameOf = (i: number) => rel.ends?.[i]?.role || ends[i].name || undefined;
+  return {
+    field: nameOf(mine), entity: ends[other].entity, multiplicity: multiplicityOf(ends[other]),
+    opposite: nameOf(other), oppositeMultiplicity: multiplicityOf(ends[mine]),
+    aggregation: aggregationOf(rel.ends?.[mine] ?? ends[mine]), isSource,
+  };
+}
+
+const Missing = ({ title, children }: { title: string; children: ReactNode }) => (
+  <span title={title} style={{ color: 'var(--text-subtle)', fontFamily: 'var(--font-sans)' }}>{children}</span>
+);
+
+function renderEntity(uuid: string, entityMap: EntityLookup, currentService: string): ReactNode {
   const info = entityMap[uuid];
-  const name = info?.name || navName || uuid;
-  const crossService = !!info && info.service !== currentService;
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-      <span
-        style={{
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          fontWeight: 500,
-        }}
-        title={info?.service ? `${name} (${info.service})` : name}
-      >
-        {name}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }} title={info && `${info.name} (${info.service})`}>
+        {info?.name ?? uuid}
       </span>
-      {crossService && (
-        <Chip tone="info" dashed className="mono" title={`in ${info!.service}`}>
-          xsvc
-        </Chip>
-      )}
-      {navName && navName !== name && (
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}
-          title="Navigation role"
-        >
-          · {navName}
-        </span>
-      )}
+      {!!info && info.service !== currentService && <Chip tone="info" dashed className="mono" title={`in ${info.service}`}>xsvc</Chip>}
     </span>
   );
 }
@@ -399,9 +416,11 @@ function kindOf(rel: Relationship): RelationshipKind | 'lineage' {
   return hasRefs ? 'reference' : 'embedded';
 }
 
-function renderKind(rel: Relationship): ReactNode {
+function renderKind(rel: Relationship, entityUuid: string): ReactNode {
   const k = kindOf(rel);
-  if (k === 'lineage') return <Chip tone="info" soft>lineage</Chip>;
+  const { aggregation, isSource } = seenFrom(entityUuid, rel);
+  if (k === 'lineage') return <Chip tone="info" soft>{isSource ? 'lineage to' : 'lineage from'}</Chip>;
+  if (aggregation !== 'none') return <Chip tone="accent" soft>{aggregation === 'composite' ? 'owns' : 'shares'}</Chip>;
   return <RelationshipKindChip kind={k} />;
 }
 
@@ -424,7 +443,7 @@ interface SidePanelProps {
   rel: Relationship;
   entityMap: EntityLookup;
   currentService: string;
-  entityName: string;
+  editorPath: string;
   metaColumns: MetadataColumn[];
   onClose: () => void;
   onSave: (patch: Partial<Relationship>) => Promise<void>;
@@ -435,7 +454,7 @@ const RelationshipSidePanel = ({
   rel,
   entityMap,
   currentService,
-  entityName,
+  editorPath,
   metaColumns,
   onClose,
   onSave,
@@ -531,7 +550,7 @@ const RelationshipSidePanel = ({
             edit relationship
           </span>
           <div style={{ flex: 1 }} />
-          <Link to={`/packages/${currentService}/entities/${entityName}/relationships/${rel.uuid}/edit`}>
+          <Link to={editorPath}>
             <Button size="sm" variant="ghost" icon="edit">Full editor</Button>
           </Link>
           <Button size="sm" variant="ghost" icon="close" onClick={onClose} iconOnly aria-label="close" />

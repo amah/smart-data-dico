@@ -63,7 +63,7 @@ describe('creating from the diagram', () => {
     });
     expect(result.current.pendingEdge).toBeNull();
     expect(cy.edges()).toHaveLength(1);
-    expect(cy.edges().first().data()).toMatchObject({ sourceEndLabel: 'order', targetEndLabel: 'items *' });
+    expect(cy.edges().first().data()).toMatchObject({ sourceEndLabel: 'order 1', targetEndLabel: 'items *' });
   });
 
   it('cancels connect mode with Esc', () => {

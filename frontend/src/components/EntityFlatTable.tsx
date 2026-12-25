@@ -10,6 +10,7 @@ import {
 } from '../utils/visibility';
 import {
   resolveElementStyle,
+  styleableEntity,
   compileStyleRules,
   type ElementStyle,
   type StyleRule,
@@ -291,7 +292,7 @@ const EntityFlatTable = () => {
           const hidden = hiddenSet.has(r.entity.uuid);
           // The flat list has no FK adjacency, so no role signals are passed;
           // explicit / rule / stereotype styles still resolve.
-          const resolved = resolveElementStyle(r.entity, undefined, elementStyles, compiledStyleRules, knownStereotypes);
+          const resolved = resolveElementStyle(styleableEntity(r.entity), undefined, elementStyles, compiledStyleRules, knownStereotypes);
           return (
             <span
               className="mono"

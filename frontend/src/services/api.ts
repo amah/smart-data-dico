@@ -1,3 +1,6 @@
+import type { ClassifierDetail, DiagramModel } from '../types/uml';
+import type { SearchKind } from '../plugins/search/kinds';
+import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import axios from 'axios';
 
 import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, Event } from '../types';
@@ -36,6 +39,14 @@ export interface SearchIndexHealth {
   nodeVersion: string;
 }
 
+export const umlApi = {
+  /** What a diagram draws: the whole model, a package, or one classifier with its neighbours. */
+  getDiagram: async (scope: { package?: string; classifier?: string } = {}): Promise<DiagramModel> =>
+    (await api.get('/uml/diagram', { params: scope })).data.data,
+  getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
+    (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
+};
+
 export const searchApi = {
   getStatus: async (): Promise<SearchIndexHealth> => {
     // Health is live process state; bypass ETag/304 caching so every poll has a
@@ -43,6 +54,9 @@ export const searchApi = {
     const response = await api.get('/search/status', { params: { _: Date.now() } });
     return response.data.data;
   },
+
+  /** Everything that can be found, to search here while the server has no index. */
+  getRecords: async (): Promise<IndexRecord[]> => (await api.get('/search/records')).data.data,
 };
 
 // Add auth token to requests if available
@@ -157,11 +171,6 @@ export const servicesApi = {
     return response.data;
   },
 
-  // Get graph data for visualization
-  getGraphData: async (service: string) => {
-    const response = await api.get(`/graph/${service}`);
-    return response.data;
-  },
 };
 
 // Diagram layout API endpoints
@@ -312,7 +321,7 @@ export const relationshipApi = {
 /** One ranked hit from the server-side full-text index (#search-index). */
 export interface SearchSuggestHit {
   id: string;
-  kind: 'entity' | 'attribute' | 'package' | 'relationship' | 'rule' | 'metadata' | 'case';
+  kind: SearchKind;
   name: string;
   description: string;
   package: string;

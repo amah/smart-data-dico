@@ -3,7 +3,6 @@ import type { Core } from 'cytoscape';
 import { isCompactScreen } from '../../hooks/useCompactScreen';
 import { fitPadding } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
-import type { Attribute } from '../../types';
 import { setFade } from './fadeLayers';
 
 interface InteractionState {
@@ -163,10 +162,8 @@ export function useCytoscapeInteractions(
         label: edge.data('label') || 'Relationship',
         sourceLabel: sourceNode.data('label'),
         targetLabel: targetNode.data('label'),
-        sourceCardinality: edge.data('sourceCardinality'),
-        targetCardinality: edge.data('targetCardinality'),
-        sourceMultiplicity: edge.data('sourceMultiplicity'),
-        targetMultiplicity: edge.data('targetMultiplicity'),
+        sourceEnd: edge.data('sourceEnd'),
+        targetEnd: edge.data('targetEnd'),
       });
     };
 
@@ -278,7 +275,8 @@ function nodePanelData(node: any): InfoPanelData {
     label: node.data('label'),
     service: node.data('service'),
     description: node.data('description'),
-    attributes: node.data('attributes') as Attribute[],
+    attributes: node.data('attributes'),
+    operations: node.data('operations'),
     viewMode: node.data('viewMode'),
     constraints: node.data('constraints'),
     keywords: node.data('keywords'),

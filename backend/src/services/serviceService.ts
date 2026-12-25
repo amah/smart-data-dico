@@ -34,7 +34,7 @@ interface SearchFilters {
 }
 
 interface SearchResult {
-  type: 'entity' | 'attribute' | 'metadata' | 'relationship' | 'package';
+  type: SearchKind;
   service: string;
   entityName: string;
   attributeName?: string;
@@ -43,6 +43,8 @@ interface SearchResult {
   path: string;
   score: number;
   matchContext?: string;
+  /** Page that shows it, when it came from the index. */
+  route?: string;
 }
 
 interface ImpactAnalysis {
@@ -527,13 +529,12 @@ export class ServiceService {
     if (idx && query.trim() && !unsupportedFilter) {
       const kinds = filters?.type ? [filters.type as SearchKind] : undefined;
       const hits = idx.search(query, { package: filters?.service, kinds, limit: 50 });
-      const supported = new Set(['entity', 'attribute', 'metadata', 'relationship', 'package']);
-      const filtered = hits.filter((h) => supported.has(h.kind));
+      const filtered = hits.filter((h) => h.kind !== 'document' && h.kind !== 'documentation-chunk');
       // The index already returns hits best-first (bm25 + per-kind tier). Legacy
       // score semantics are "higher = better", so emit a rank-based descending
       // score in (0,1] that preserves that order regardless of bm25 magnitude.
       return filtered.map((h, i) => ({
-        type: h.kind as SearchResult['type'],
+        type: h.kind,
         service: h.package,
         entityName: h.entityName,
         attributeName: h.kind === 'attribute' ? h.name : undefined,
@@ -544,6 +545,7 @@ export class ServiceService {
           : h.package,
         score: 1 - i / (filtered.length || 1),
         matchContext: h.snippet,
+        route: h.route,
       }));
     }
 

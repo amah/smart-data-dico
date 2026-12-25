@@ -6,7 +6,8 @@
  * stylesheet keys off, so styling scales to 1000+ nodes. See docs/element-style.md.
  */
 
-import { stereotypesInDiagrams, stereotypesOf, type StereotypesById } from './uml';
+import type { Entity } from '../types';
+import { shownInDiagrams, stereotypesOf, type StereotypesById } from './uml';
 
 export interface ElementStyle {
   name: string;
@@ -51,12 +52,22 @@ export interface RoleSignals {
   remote?: boolean;       // cross-package / cross-repo target
 }
 
-interface MetaEntry { name: string; value: unknown }
-export interface StyleableElement { name?: string; stereotype?: string; additionalStereotypes?: string[]; metadata?: MetaEntry[] }
+/** What decides the style of an element, whichever model it was read from. */
+export interface StyleableElement {
+  name?: string;
+  /** Ids of its stereotypes. */
+  stereotypes: string[];
+  /** Style chosen for this very element. */
+  style?: string;
+  tableName?: string;
+}
 
-function metaValue(metadata: MetaEntry[] | undefined, key: string): string | undefined {
-  const hit = metadata?.find((m) => m.name === key);
-  return hit == null ? undefined : String(hit.value);
+export function styleableEntity(entity: Pick<Entity, 'name' | 'stereotype' | 'additionalStereotypes' | 'metadata'>): StyleableElement {
+  const value = (key: string) => {
+    const found = entity.metadata?.find((m) => m.name === key)?.value;
+    return found === undefined || found === null ? undefined : String(found);
+  };
+  return { name: entity.name, stereotypes: stereotypesOf(entity), style: value('system.style'), tableName: value('physical.tableName') };
 }
 
 function globToRegExp(glob: string): RegExp {
@@ -109,22 +120,22 @@ export function resolveElementStyle(
     name && byName.has(name) ? { styleName: name, style: byName.get(name), role } : null;
 
   // 1. explicit override
-  const override = pick(metaValue(element.metadata, 'system.style'));
+  const override = pick(element.style);
   if (override) return override;
 
   // 2. style rules
   const targets: Record<StyleRule['match'], Array<string | undefined>> = {
-    stereotype: stereotypesOf(element),
+    stereotype: element.stereotypes,
     role: [role],
     entityName: [element.name],
-    physicalTableName: [metaValue(element.metadata, 'physical.tableName')],
+    physicalTableName: [element.tableName],
   };
   for (const r of compiledRules) {
     if (targets[r.match].some((t) => t && r.re.test(t))) { const hit = pick(r.style); if (hit) return hit; }
   }
 
   // 3. detected role → same-named style; 4. the first stereotype for diagrams that has one
-  for (const name of [role, ...stereotypesInDiagrams(element, stereotypes)]) {
+  for (const name of [role, ...shownInDiagrams(element.stereotypes, stereotypes)]) {
     const hit = pick(name);
     if (hit) return hit;
   }

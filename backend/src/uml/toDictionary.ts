@@ -3,16 +3,16 @@
  * the other direction loses nothing, and lets code that still expects that
  * format work on a UML model. What the format can't hold is listed in `limits`.
  */
-import { aggregationOf, stereotypesOf } from '../models/umlStructure.js';
+import { aggregationOf } from '../models/umlStructure.js';
 import type { MetadataEntry } from '../models/EntitySchema.js';
 import type { Profile, ProfileStereotype } from '../metamodel/types.js';
 import { METACLASS_OF_TARGET } from '../metamodel/umlCore.js';
 import { compact, type DictionaryPackage, type DictionaryProject, type Raw } from './dictionaryFormat.js';
 import { DICTIONARY_TYPE_OF, LIBRARY_NAMES, metadataOfTag, type MetadataScope } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope } from './names.js';
-import { profileToUml } from './fromDictionary.js';
 import { literalValue } from './known.js';
-import { BUILT_IN_PROFILES, stereotypeId } from './stereotypes.js';
+import { StereotypeIds } from './reader.js';
+import { stereotypeId } from './stereotypes.js';
 import {
   type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlExpression,
   type UmlModel, type UmlOperation, type UmlProfile, type UmlProperty, type UmlStateMachine, type UmlStereotype, type UmlVertex, type UmlView,
@@ -28,15 +28,11 @@ export function toDictionary(model: UmlModel): { project: DictionaryProject; lim
 class Converter {
   private readonly limits = new Set<string>();
   private readonly index: NameIndex;
-  private readonly idOfKey = new Map<string, string>();
-  private readonly generated: Set<string>;
+  private readonly stereotypes: StereotypeIds;
 
   constructor(private readonly model: UmlModel) {
     this.index = NameIndex.of(model);
-    this.generated = new Set(model.profiles.filter((p) => p.origin === 'metadata').map((p) => p.name));
-    for (const p of [...BUILT_IN_PROFILES.map(profileToUml), ...model.profiles]) {
-      p.stereotypes.forEach((s) => this.idOfKey.set(`${p.name}::${s.name}`, stereotypeId(s)));
-    }
+    this.stereotypes = new StereotypeIds(model);
   }
 
   run(): { project: DictionaryProject; limits: string[] } {
@@ -61,25 +57,18 @@ class Converter {
     const { 'dico::Preserved': kept = {}, 'governance::Lifecycle': lifecycle = {}, 'governance::TagSeverity': severity = {} } = applied;
     const levels = (severity.levels ?? {}) as Raw;
     const metadata: MetadataEntry[] = [];
-    const ids: string[] = [];
     const skip = new Set(['dico::Preserved', 'governance::Lifecycle', 'governance::TagSeverity', ...handled]);
     for (const [key, tags] of Object.entries(applied)) {
       if (skip.has(key)) continue;
       const profile = key.split('::')[0];
-      if (!LIBRARY_NAMES.has(profile) && !this.generated.has(profile)) {
-        ids.push(this.idOfKey.get(key) ?? key);
-      }
       for (const [tag, value] of Object.entries(tags ?? {})) {
         const name = LIBRARY_NAMES.has(profile) ? metadataOfTag(scope, key, tag) : tag;
         if (!name) this.limits.add(`${key}.${tag} has no place on this kind of element`);
         else metadata.push({ name, value: value as MetadataEntry['value'], ...(levels[name] && { severity: levels[name] }) });
       }
     }
-    const { metadata: extra = [], stereotype: first, additionalStereotypes: others, ...rest } = kept as Raw;
-    // The kept ones say the order, and name those that aren't defined.
-    const defined = new Set(this.idOfKey.values());
-    const named = stereotypesOf({ stereotype: first, additionalStereotypes: others }).filter((id) => ids.includes(id) || !defined.has(id));
-    const [stereotype, ...additionalStereotypes] = new Set([...named, ...ids]);
+    const { metadata: extra = [], stereotype: _first, additionalStereotypes: _others, ...rest } = kept as Raw;
+    const [stereotype, ...additionalStereotypes] = this.stereotypes.of(applied);
     return compact({ stereotype, additionalStereotypes, ...lifecycle, ...rest, metadata: [...metadata, ...(extra as MetadataEntry[])] });
   }
 
@@ -347,7 +336,7 @@ class Converter {
 
   private profile(p: UmlProfile): Profile {
     const index = NameIndex.ofProfile(p);
-    const idOf = (ref: string) => this.idOfKey.get(ref.includes('::') ? ref : `${p.name}::${ref}`) ?? ref;
+    const idOf = (ref: string) => this.stereotypes.idOf(ref.includes('::') ? ref : `${p.name}::${ref}`) ?? ref;
     return compact({
       name: p.name, label: p.label, version: p.version, description: p.description, extends: p.imports,
       stereotypes: p.stereotypes.map((s) => compact({

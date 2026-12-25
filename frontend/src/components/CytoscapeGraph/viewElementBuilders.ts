@@ -4,11 +4,9 @@
  * One entry point — {@link buildViewElements} — selects a per-mode builder by
  * `viewMode` and produces the `ElementDefinition[]` fed to Cytoscape:
  *
- *   - `structural` → the original {@link mapGraphDataToCytoscape} output, byte
- *     for byte (snapshot-locked). The baseline view, unchanged.
- *   - `logical`    → ORM class model from `orm.*` (#184 labels/badges/edges, #185
- *     inheritance is-a edges).
- *   - `physical`   → DB table model from `physical.*` + `constraints[]` (#186
+ *   - `structural` → the UML class model, with the ORM mapping as an overlay
+ *     (#184 labels/badges/edges)
+ *   - `physical`   → DB table model from the `persistence` profile (#186
  *     tables/FK/join-tables, #187 logical↔physical drift overlay).
  *
  * All builders are pure functions of (nodes, edges, parentMapping) so each is
@@ -16,7 +14,7 @@
  * and the same canvas/layout/export — only element building + styling differ.
  */
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode, GraphEdge } from '../../types';
+import type { DiagramEdge, DiagramNode } from './diagramModel';
 import type { ViewMode } from './viewMode';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { buildLogicalElements } from './logicalElements';
@@ -42,8 +40,8 @@ export interface ViewOptions {
 
 export function buildViewElements(
   viewMode: ViewMode,
-  nodes: GraphNode[],
-  edges: GraphEdge[],
+  nodes: DiagramNode[],
+  edges: DiagramEdge[],
   parentMapping?: Record<string, string>,
   options: ViewOptions = {},
 ): ElementDefinition[] {

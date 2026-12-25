@@ -1,21 +1,23 @@
 /**
  * Diagram view modes (#181/#182).
  *
- * The diagram renders the same Cytoscape canvas in one of two modes, selected by
+ * What the diagram page shows, selected by
  * a page-level tab and persisted in the URL (`?view=`):
  *
  *   - `structural` — the entity/relationship graph (default). An "ORM mapping"
  *     legend toggle overlays the ORM class model derived from `orm.*` (#184/#185).
  *   - `physical`   — DB table model derived from `physical.*` + `constraints[]` (#186/#187).
+ *   - `state-machine`, `activity`, `sequence` — UML diagrams of one behaviour of a class at a time.
+ *   - `process`    — how the actions and events of a package trigger each other.
  *
  * This module is the single source of truth for the mode list, labels and the
  * URL-param ⇄ mode mapping; it is intentionally framework-free so it can be
  * unit-tested in isolation and reused by both the page and the element builder.
  */
 
-export type ViewMode = 'structural' | 'physical' | 'process';
+export type ViewMode = 'structural' | 'physical' | 'state-machine' | 'activity' | 'sequence' | 'process';
 
-export const VIEW_MODES: readonly ViewMode[] = ['structural', 'physical', 'process'] as const;
+export const VIEW_MODES: readonly ViewMode[] = ['structural', 'physical', 'state-machine', 'activity', 'sequence', 'process'] as const;
 
 export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
 
@@ -27,6 +29,9 @@ export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
 export const VIEW_MODE_LABELS: Record<ViewMode, string> = {
   structural: 'Structural',
   physical: 'Physical',
+  'state-machine': 'State machines',
+  activity: 'Activities',
+  sequence: 'Sequences',
   process: 'Process',
 };
 

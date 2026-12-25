@@ -1,72 +1,26 @@
-/**
- * mergeEdges.test.ts (#bidi)
- *
- * Reciprocal relationship records between the same entity pair collapse into a
- * single edge, and arrowheads follow navigability: an arrowhead sits at an end
- * iff the opposite end names a field that reaches it. Both named → one double-headed edge.
- */
-import { describe, it, expect } from 'vitest';
-import type { GraphEdge } from '../../../types';
-import { mergeRelationshipEdges } from '../mergeEdges';
+/** Associations between the same pair become one edge (#bidi). */
+import { expect, it } from 'vitest';
+import { mergeEdges } from '../mergeEdges';
+import { edge, mapped } from './fixtures';
 
-const edge = (over: Partial<GraphEdge> & { id: string; source: string; target: string }): GraphEdge => ({
-  label: '',
-  ...over,
+it('joins what both sides say, in the direction of the first', () => {
+  const merged = mergeEdges([
+    edge('A', 'B', { id: 'fwd', targetEnd: { name: 'items', multiplicity: '*' } }),
+    edge('B', 'A', { id: 'back', targetEnd: { name: 'order', multiplicity: '1' }, sourceEnd: { aggregation: 'composite', multiplicity: '1..*' } }),
+  ]);
+  expect(merged).toHaveLength(1);
+  expect(merged[0]).toMatchObject({
+    id: 'fwd', source: 'A', target: 'B', associationIds: ['fwd', 'back'],
+    sourceEnd: { name: 'order', multiplicity: '1' },
+    targetEnd: { name: 'items', multiplicity: '*', aggregation: 'composite' },
+  });
 });
 
-describe('mergeRelationshipEdges', () => {
-  it('both ends named → reachable both ways, one edge', () => {
-    const [m] = mergeRelationshipEdges([
-      edge({ id: 'r', source: 'A', target: 'B', sourceName: 'bs', targetName: 'as' }),
-    ]);
-    expect(m.arrowAtSource).toBe(true);
-    expect(m.arrowAtTarget).toBe(true);
-    expect(m.merged).toBe(false);
-  });
+it('keeps other pairs, and a class linked to itself, apart', () => {
+  expect(mergeEdges([edge('A', 'B'), edge('B', 'C'), edge('A', 'A')]).map((e) => e.associationIds)).toEqual([['A-B'], ['B-C'], ['A-A']]);
+});
 
-  it('one named end → a single arrowhead at the opposite end, the one it reaches', () => {
-    const [m] = mergeRelationshipEdges([
-      edge({ id: 'r', source: 'A', target: 'B', sourceName: 'bs' }),
-    ]);
-    expect(m.arrowAtSource).toBe(false);
-    expect(m.arrowAtTarget).toBe(true);
-  });
-
-  it('no named ends → no arrowheads (plain line)', () => {
-    const [m] = mergeRelationshipEdges([edge({ id: 'r', source: 'A', target: 'B' })]);
-    expect(m.arrowAtSource).toBe(false);
-    expect(m.arrowAtTarget).toBe(false);
-  });
-
-  it('merges a reciprocal pair (A→B and B→A) into one edge, unioning navigability', () => {
-    const merged = mergeRelationshipEdges([
-      edge({ id: 'fwd', source: 'A', target: 'B', sourceName: 'items' }), // A→B navigable
-      edge({ id: 'back', source: 'B', target: 'A', sourceName: 'order' }), // B→A navigable
-    ]);
-    expect(merged).toHaveLength(1);
-    const m = merged[0];
-    expect(m.merged).toBe(true);
-    expect(m.relationshipIds).toEqual(['fwd', 'back']);
-    // canonical orientation = first edge (A→B); both directions navigable now
-    expect(m.source).toBe('A');
-    expect(m.target).toBe('B');
-    expect(m.arrowAtSource).toBe(true); // from back (B→A)
-    expect(m.arrowAtTarget).toBe(true); // from fwd (A→B)
-  });
-
-  it('keeps distinct entity pairs separate', () => {
-    const merged = mergeRelationshipEdges([
-      edge({ id: 'r1', source: 'A', target: 'B' }),
-      edge({ id: 'r2', source: 'B', target: 'C' }),
-    ]);
-    expect(merged).toHaveLength(2);
-  });
-
-  it('prefers a constituent carrying orm.* metadata as the representative', () => {
-    const [m] = mergeRelationshipEdges([
-      edge({ id: 'plain', source: 'A', target: 'B' }),
-      edge({ id: 'orm', source: 'B', target: 'A', metadata: [{ name: 'orm.fetch', value: 'LAZY' }] }),
-    ]);
-    expect(m.metadata?.some((x) => x.name === 'orm.fetch')).toBe(true);
-  });
+it('takes the mapping from the one that has it', () => {
+  const [m] = mergeEdges([edge('A', 'B'), edge('B', 'A', mapped({ fetch: 'LAZY' }))]);
+  expect(m.appliedStereotypes).toEqual(mapped({ fetch: 'LAZY' }).appliedStereotypes);
 });

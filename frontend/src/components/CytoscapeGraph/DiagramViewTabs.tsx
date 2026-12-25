@@ -18,6 +18,7 @@ const DiagramViewTabs = ({ value, onChange }: DiagramViewTabsProps) => (
     style={{
       display: 'flex',
       gap: 0,
+      overflowX: 'auto',
       padding: '0 8px',
       background: 'var(--bg-raised)',
       border: '1px solid var(--border)',
@@ -35,6 +36,7 @@ const DiagramViewTabs = ({ value, onChange }: DiagramViewTabsProps) => (
           onClick={() => onChange(m)}
           style={{
             padding: '8px 12px',
+            whiteSpace: 'nowrap',
             background: 'transparent',
             border: 'none',
             borderBottom: `2px solid ${isActive ? 'var(--accent)' : 'transparent'}`,

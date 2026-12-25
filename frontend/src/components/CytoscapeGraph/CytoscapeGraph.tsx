@@ -1,12 +1,14 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { ElementDefinition } from 'cytoscape';
-import type { Attribute, Stereotype } from '../../types';
+import type { Stereotype } from '../../types';
+import type { UmlProperty } from '../../types/uml';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
 import { configApi, servicesApi, stereotypeApi } from '../../services/api';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
+import { isEmbeddable } from './physicalElements';
 import { buildViewElements } from './viewElementBuilders';
 import { stereotypesById, type StereotypesById } from '../../utils/uml';
 import { useCytoscapeInstance } from './useCytoscapeInstance';
@@ -73,19 +75,11 @@ export default function CytoscapeGraph({
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
   const { withCreated, addNode, addEdge } = useCreatedElements(nodes, edges);
 
-  // Embeddable entities (orm.embeddable) by name → attributes, so the physical
-  // info panel can flatten an @Embedded field into the owner table's columns.
-  const embeddableIndex = useMemo(() => {
-    const map = new Map<string, Attribute[]>();
-    for (const n of nodes) {
-      const md = n.data?.metadata;
-      const isEmbeddable = md?.some(
-        (e) => e.name === 'orm.embeddable' && (e.value === true || e.value === 'true'),
-      );
-      if (isEmbeddable && n.data) map.set(n.data.name, n.data.attributes ?? []);
-    }
-    return map;
-  }, [nodes]);
+  // Attributes of embeddable classes, so the physical info panel can show the
+  // columns an attribute holding one adds to its owner's table.
+  const embeddables = useMemo(() => new Map<string, UmlProperty[]>(
+    nodes.filter(isEmbeddable).map((n) => [n.id, n.data?.ownedAttributes ?? []]),
+  ), [nodes]);
 
   // Build Cytoscape elements
   const elements = useMemo<ElementDefinition[]>(() => {
@@ -423,7 +417,7 @@ export default function CytoscapeGraph({
             data={infoPanel}
             onClose={() => setInfoPanel(null)}
             onNavigate={handleNodeClick}
-            embeddables={embeddableIndex}
+            embeddables={embeddables}
             styles={elementStyles}
             onApplyStyle={applyStyleFromPanel}
             onCopyFormat={(name) => painter.copyAndArm(name)}
