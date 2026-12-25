@@ -9,6 +9,7 @@ import {
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import AttributeSidePanel from './AttributeSidePanel';
+import PackageFilter, { usePackageParam } from './PackageFilter';
 import {
   BatchActionBar,
   Chip,
@@ -60,6 +61,7 @@ const AttributeFlatTable = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [pkgFilter, setPkgFilter] = usePackageParam();
   const { allColumns } = useStereotypeMetadata('attribute');
   const [metaVisible, setMetaVisible] = useState<Set<string>>(() => {
     try {
@@ -170,14 +172,15 @@ const AttributeFlatTable = () => {
 
   const filtered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();
-    if (!needle) return flatAttrs;
-    return flatAttrs.filter(f =>
+    const inScope = pkgFilter ? flatAttrs.filter(f => f.packageName === pkgFilter) : flatAttrs;
+    if (!needle) return inScope;
+    return inScope.filter(f =>
       f.attribute.name.toLowerCase().includes(needle) ||
       (f.attribute.description ?? '').toLowerCase().includes(needle) ||
       f.entityName.toLowerCase().includes(needle) ||
       f.packageName.toLowerCase().includes(needle),
     );
-  }, [flatAttrs, searchTerm]);
+  }, [flatAttrs, searchTerm, pkgFilter]);
 
   // ──────────────── Save paths ────────────────
   //
@@ -424,7 +427,7 @@ const AttributeFlatTable = () => {
           className="mono"
           style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
         >
-          {filtered.length} of {flatAttrs.length} · flat view
+          {filtered.length} of {flatAttrs.length}
         </span>
         <Toolbar.Spacer />
         <Input
@@ -435,6 +438,7 @@ const AttributeFlatTable = () => {
           onChange={(e) => setSearchTerm(e.currentTarget.value)}
           width={240}
         />
+        <PackageFilter value={pkgFilter} packages={packages} onChange={setPkgFilter} />
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}

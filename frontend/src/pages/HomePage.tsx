@@ -24,6 +24,7 @@ import { entityApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
 import { getRecentPackages } from '../hooks/useRecentPackages';
 import { stereotypesOf } from '../utils/uml';
+import { urlIn } from '../utils/areas';
 import {
   Button,
   Chip,
@@ -769,8 +770,8 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
             Open
           </Button>
         </Link>
-        <Link to={`/packages/${pkg.name}?view=graph`}>
-          <Button size="md" variant="ghost" icon="chart" iconOnly aria-label="Diagram" />
+        <Link to={urlIn('diagrams', { package: pkg.name })}>
+          <Button size="md" variant="ghost" icon="diagram" iconOnly aria-label="Diagram" />
         </Link>
         <Menu
           align="end"
@@ -782,7 +783,7 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
           {({ close }) => (
             <div>
               <MenuItem href={`/packages/${pkg.name}`} onClose={close}>Open</MenuItem>
-              <MenuItem href={`/packages/${pkg.name}?view=graph`} onClose={close}>Diagram</MenuItem>
+              <MenuItem href={urlIn('diagrams', { package: pkg.name })} onClose={close}>Diagram</MenuItem>
               <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>
               <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>
             </div>

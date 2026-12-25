@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter } from 'react-router-dom';
 import { server } from '../../test/setup';
 import PackageFlatTable from '../PackageFlatTable';
 
@@ -47,7 +48,7 @@ describe('PackageFlatTable', () => {
 
   it('renders all packages', async () => {
     setupHandlers();
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
@@ -70,7 +71,7 @@ describe('PackageFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('Failed to load packages')).toBeInTheDocument();
@@ -86,7 +87,7 @@ describe('PackageFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('No packages found')).toBeInTheDocument();
@@ -103,7 +104,7 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
@@ -134,7 +135,7 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User microservice')).toBeInTheDocument();
@@ -161,7 +162,7 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();

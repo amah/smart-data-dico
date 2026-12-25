@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { isCompactScreen } from '../../hooks/useCompactScreen';
-import { fitPadding } from './diagramViewport';
+import { fitPadding, showBesidePanel } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
 import { setFade } from './fadeLayers';
 
@@ -93,8 +93,8 @@ export function useCytoscapeInteractions(
         });
       });
 
-      // Animate the camera to the neighbourhood (outside the batch).
-      cy.animate({ fit: { eles: hood, padding: 80 } }, { duration: 400 });
+      // Bring the neighbourhood into view. On phones the details sheet does it.
+      if (!isCompactScreen()) showBesidePanel(cy, hood);
 
       // Focused entity → full detail in the info panel (clean, per-mode #188).
       setTooltip(null); // drop any lingering hover tooltip

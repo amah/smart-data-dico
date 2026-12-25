@@ -1,15 +1,10 @@
 /**
- * DiagramViewer — the single diagram viewer used everywhere a diagram canvas
- * is shown: the standalone /diagram page and the package Diagram view.
+ * DiagramViewer — the tabs and the canvas of the diagram page.
  *
- * Owns the Structural/Physical mode (sticky via the shared `sdd-diagram-view`
- * preference), renders the tab strip and the full-height bordered canvas.
- * With `syncViewToUrl`, an explicit `?view=` URL param wins over the stored
- * preference and tab clicks write it back (the default mode is omitted to
- * keep the URL clean) — only the /diagram page does this; the package view
- * already uses `?view=` for its own List/Diagram toggle.
+ * `?view=` says what is drawn; without it, the last choice (`sdd-diagram-view`).
+ * `?of=` is the activity, sequence or state machine shown.
  */
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import CytoscapeGraph from './CytoscapeGraph';
 import DiagramViewTabs from './DiagramViewTabs';
@@ -23,23 +18,18 @@ interface DiagramViewerProps {
   service?: string;
   mode?: GraphMode;
   caseId?: string;
-  syncViewToUrl?: boolean;
 }
 
-const DiagramViewer = ({ service, mode, caseId, syncViewToUrl = false }: DiagramViewerProps) => {
+const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [storedView, setStoredView] = useStoredState('sdd-diagram-view', DEFAULT_VIEW_MODE, isViewMode);
-  const urlView = syncViewToUrl ? searchParams.get('view') : null;
+  const urlView = searchParams.get('view');
   const viewMode: ViewMode = urlView && isViewMode(urlView) ? urlView : storedView;
 
-  // The activity or state machine shown: `?of=` where the view is in the URL.
   const { entity } = useParams<{ entity?: string }>();
-  const [behavior, setBehavior] = useState<string>();
 
   const show = useCallback((next: ViewMode, of?: string) => {
     setStoredView(next);
-    setBehavior(of);
-    if (!syncViewToUrl) return;
     setSearchParams((current) => {
       const params = new URLSearchParams(current);
       if (next === DEFAULT_VIEW_MODE) params.delete('view');
@@ -48,7 +38,7 @@ const DiagramViewer = ({ service, mode, caseId, syncViewToUrl = false }: Diagram
       else params.delete('of');
       return params;
     }, { replace: !of });
-  }, [setStoredView, setSearchParams, syncViewToUrl]);
+  }, [setStoredView, setSearchParams]);
   const showBehavior = useCallback((id: string, kind: ViewMode) => show(kind, id), [show]);
 
   return (
@@ -63,9 +53,9 @@ const DiagramViewer = ({ service, mode, caseId, syncViewToUrl = false }: Diagram
         ) : viewMode === 'activity' || viewMode === 'sequence' || viewMode === 'state-machine' ? (
           <BehaviorViewer
             service={service}
-            entity={syncViewToUrl ? entity : undefined}
+            entity={entity}
             kind={viewMode}
-            selected={(syncViewToUrl ? searchParams.get('of') : undefined) ?? behavior}
+            selected={searchParams.get('of') ?? undefined}
             onSelect={showBehavior}
           />
         ) : (

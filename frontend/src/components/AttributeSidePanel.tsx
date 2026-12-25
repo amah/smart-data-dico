@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Attribute, AttributeType } from '../types';
 import { getMetadataValue, type MetadataColumn } from '../hooks/useStereotypeMetadata';
+import ElementLinks from './ElementLinks';
 import { Button, Field, MetadataField, fieldStyle, fieldStyleMono } from './ui';
 
 /**
@@ -116,7 +117,7 @@ const AttributeSidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 480,
+          width: 'min(480px, 100vw)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -178,6 +179,7 @@ const AttributeSidePanel = ({
             gap: 12,
           }}
         >
+          {contextLabel && showFullEditor && <ElementLinks package={serviceName!} entity={entityName} />}
           <Field label="Name">
             <input
               type="text"

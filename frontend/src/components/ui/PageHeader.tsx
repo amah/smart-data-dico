@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import AreaSwitch from '../AreaSwitch';
 import { useStoredState } from '../../hooks/useStoredState';
 
 // Module-level subscription so <Layout> can hide its global breadcrumb
@@ -115,6 +116,7 @@ const PageHeader = ({
             </div>
           )}
         </div>
+        <AreaSwitch />
         {tabs && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             {tabs}

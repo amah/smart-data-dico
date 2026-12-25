@@ -1,3 +1,4 @@
+import { PANEL_WIDTH } from './diagramViewport';
 import { useEffect, useRef, useState } from 'react';
 import type { UmlProperty } from '../../types/uml';
 import { operationText } from '../../utils/umlElement';
@@ -36,7 +37,6 @@ interface CytoscapeInfoPanelProps {
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 760;
-const DEFAULT_WIDTH = 320;
 /** Share of the canvas height the phone sheet covers. */
 export const SHEET_FRACTION = 0.5;
 
@@ -48,7 +48,7 @@ export default function CytoscapeInfoPanel({
   const canMove = !!onMoveEntity && moveTargets.length > 0;
   const showActionsMenu = data.type === 'node' && (hasAppearance || !!onToggleHidden || canMove);
   const compact = useCompactScreen();
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [width, setWidth] = useState(PANEL_WIDTH);
   const draggingRef = useRef(false);
 
   useEffect(() => {
@@ -107,8 +107,8 @@ export default function CytoscapeInfoPanel({
               <button
                 onClick={() => onNavigate(data.service!, data.label)}
                 className="btn btn-ghost btn-xs btn-circle shrink-0"
-                title="View entity details"
-                aria-label="View entity details"
+                title="Open the entity page"
+                aria-label="Open the entity page"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7 17 17 7M8 7h9v9" />

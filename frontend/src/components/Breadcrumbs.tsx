@@ -66,8 +66,11 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
         items.push({ label, path: `/version/${pathSegments[1]}` });
       }
     } else if (pathSegments[0] === 'diagram') {
-      items.push({ label: 'Diagram', path: '/diagram' });
+      items.push({ label: 'Diagrams', path: '/diagram' });
       if (pathSegments[1]) items.push({ label: pathSegments[1], path: `/diagram/${pathSegments[1]}` });
+    } else if (pathSegments[0] === 'flat') {
+      items.push({ label: 'Tables', path: '/flat' });
+      if (pathSegments[1]) items.push({ label: pathSegments[1].charAt(0).toUpperCase() + pathSegments[1].slice(1), path: `/flat/${pathSegments[1]}` });
     } else {
       // Default: capitalize each segment
       let currentPath = '';

@@ -1,19 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { packageApi, servicesApi, stereotypeApi, configApi, type ElementStyle } from '../services/api';
 import type { Package, Entity, Stereotype, Breadcrumb } from '../types';
 import PackageForm from '../components/PackageForm';
-import DiagramViewer from '../components/CytoscapeGraph/DiagramViewer';
 import Breadcrumbs from '../components/Breadcrumbs';
 import { Button, Chip, PageHeader, Menu, Icon } from '../components/ui';
 import { StyleSwatch } from './ElementStylesPage';
 import { useRecordRecentPackage } from '../hooks/useRecentPackages';
-import { useStoredState } from '../hooks/useStoredState';
-
-type PackageViewMode = 'page' | 'graph';
-const isPackageViewMode = (raw: string): raw is PackageViewMode =>
-  raw === 'page' || raw === 'graph';
 
 interface PackageDetailPageProps {
   packagePath: string[];
@@ -21,18 +15,6 @@ interface PackageDetailPageProps {
 
 export default function PackageDetailPage({ packagePath }: PackageDetailPageProps) {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  // Sticky List/Diagram choice: an explicit ?view= URL param wins (deep
-  // links stay deterministic), otherwise the last choice, default Diagram.
-  const [storedView, setStoredView] = useStoredState('sdd-package-view', 'graph', isPackageViewMode);
-  const urlView = searchParams.get('view');
-  const viewMode: PackageViewMode = urlView && isPackageViewMode(urlView) ? urlView : storedView;
-  const selectView = (v: PackageViewMode) => {
-    setStoredView(v);
-    const next = new URLSearchParams(searchParams);
-    next.set('view', v);
-    setSearchParams(next);
-  };
   const [pkg, setPkg] = useState<Package | null>(null);
   // Scroll container for the entity list, so an AI-applied change can
   // scroll-to + flash the changed entity row on arrival (#191 §B).
@@ -305,52 +287,11 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   ];
 
   return (
-    // In graph view the page becomes a fill-height flex column so the
-    // diagram canvas takes all space left under the header.
-    <div
-      className={`px-4 pb-4 ${viewMode === 'graph' ? 'flex flex-col flex-1 min-h-0 gap-4' : 'space-y-4'}`}
-      style={{ paddingTop: 5 }}
-    >
+    <div className="px-4 pb-4 space-y-4" style={{ paddingTop: 5 }}>
       <PageHeader
         breadcrumb={<Breadcrumbs items={headerCrumbs} />}
         meta={pkg.type ? <Chip tone="meta" soft>{pkg.type}</Chip> : undefined}
         description={pkg.description}
-        tabs={
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              border: '1px solid var(--border)',
-              borderRadius: 6,
-              padding: 2,
-              background: 'var(--bg-raised)',
-              gap: 2,
-            }}
-          >
-            {(['page', 'graph'] as const).map((v) => {
-              const active = viewMode === v;
-              return (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => selectView(v)}
-                  style={{
-                    padding: '2px 10px',
-                    fontSize: 'var(--fs-sm)',
-                    borderRadius: 4,
-                    border: 'none',
-                    background: active ? 'var(--accent-soft)' : 'transparent',
-                    color: active ? 'var(--accent)' : 'var(--text-subtle)',
-                    cursor: 'pointer',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
-                  {v === 'page' ? 'Page' : 'Diagram'}
-                </button>
-              );
-            })}
-          </div>
-        }
         actions={
           <>
             <Button size="sm" variant="ghost" icon="edit" onClick={() => setShowEdit(true)}>Edit</Button>
@@ -359,10 +300,6 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         }
       />
 
-      {viewMode === 'graph' ? (
-        <DiagramViewer service={rootPackage} mode="service" />
-      ) : (
-      <>
       {/* Stats */}
       <div className="stats stats-horizontal shadow w-full">
         <div className="stat">
@@ -713,9 +650,6 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
             </div>
           </div>
         </div>
-      )}
-
-      </>
       )}
 
       {/* Create Sub-package Modal */}

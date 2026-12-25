@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { entityApi, packageApi } from '../services/api';
 import { Package } from '../types';
+import { urlIn } from '../utils/areas';
+import ElementLinks from './ElementLinks';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -165,7 +168,17 @@ const PackageFlatTable = () => {
         render: (p) => {
           const n = p.entities?.length ?? 0;
           return n > 0
-            ? <Chip tone="neutral" soft>{n}</Chip>
+            ? (
+              <Link
+                to={urlIn('tables', { package: p.name })}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`List the ${n} entities of ${p.name}`}
+                className="inline-flex items-center justify-center min-h-6 min-w-6"
+                style={{ color: 'var(--accent)' }}
+              >
+                {n}
+              </Link>
+            )
             : <span style={{ color: 'var(--text-subtle)' }}>—</span>;
         },
       },
@@ -249,7 +262,7 @@ const PackageFlatTable = () => {
           className="mono"
           style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
         >
-          {filtered.length} of {packages.length} · flat view
+          {filtered.length} of {packages.length}
         </span>
         <Toolbar.Spacer />
         <Input
@@ -398,7 +411,7 @@ const PackageSidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 480,
+          width: 'min(480px, 100vw)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -450,6 +463,7 @@ const PackageSidePanel = ({
             gap: 12,
           }}
         >
+          <ElementLinks package={pkg.name} />
           <Field label="Name">
             <input
               type="text"

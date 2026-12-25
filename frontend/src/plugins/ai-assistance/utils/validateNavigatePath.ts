@@ -47,6 +47,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   '/metamodel',
   '/search',
   '/entities/flat',
+  '/flat',
   '/flat/packages',
   '/flat/entities',
   '/flat/attributes',

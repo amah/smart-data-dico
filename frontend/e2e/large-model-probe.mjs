@@ -78,17 +78,15 @@ await measureAction(
       : page.locator('a[href^="/packages/"]').last();
     await packageLink.click();
   },
-  () => page.getByRole('button', { name: 'Page', exact: true }).waitFor({ state: 'visible', timeout: 180_000 }),
+  () => page.getByRole('heading', { name: 'Entities', exact: true }).waitFor({ state: 'visible', timeout: 180_000 }),
 );
 
-await page.getByRole('button', { name: 'Page', exact: true }).click();
 await page.waitForTimeout(100);
 
 await measureAction(
   'open-flat-entities',
   async () => {
-    await page.getByText('Flat views', { exact: true }).click();
-    await page.locator('a[href="/flat/entities"]').click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tables' }).click();
   },
   () => page.getByText(new RegExp(`of\\s+${expectedEntities}$`))
     .waitFor({ state: 'visible', timeout: 180_000 }),

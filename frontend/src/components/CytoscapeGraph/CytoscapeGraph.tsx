@@ -15,6 +15,7 @@ import { useCytoscapeInstance } from './useCytoscapeInstance';
 import { useCytoscapeLayout } from './useCytoscapeLayout';
 import { useCytoscapeStyles } from './useCytoscapeStyles';
 import { useCytoscapeInteractions } from './useCytoscapeInteractions';
+import { useEntityInUrl } from './useEntityInUrl';
 import { useFormatPainter, CLEAR_STYLE } from './useFormatPainter';
 import { useCytoscapePersistence } from './useCytoscapePersistence';
 import { useCytoscapeCaseOverlay } from './useCytoscapeCaseOverlay';
@@ -153,12 +154,14 @@ export default function CytoscapeGraph({
 
   // Interactions — default tap navigates; Alt/Option click opens info panel.
   // Pass `cy` (state) so the hook re-runs when the instance is created.
-  const { tooltip, infoPanel, setInfoPanel, applySearchFilter, focusedId, exitFocus } =
+  const { tooltip, infoPanel, setInfoPanel, applySearchFilter, focusedId, enterFocus, exitFocus } =
     useCytoscapeInteractions(
       cy,
       (packageName) => navigate(`/diagram/${encodeURIComponent(packageName)}`),
       painter.interceptTap,
     );
+
+  useEntityInUrl(cy, infoPanel, setInfoPanel, enterFocus);
 
   const compact = useCompactScreen();
   // Phones need to zoom out further for the whole model to fit.

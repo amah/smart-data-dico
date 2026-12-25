@@ -79,6 +79,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
         if (gTimeout) clearTimeout(gTimeout);
         if (key === 'h') { navigate('/'); return; }
         if (key === 'd') { navigate('/diagram'); return; }
+        if (key === 't') { navigate('/flat/entities'); return; }
         if (key === 'q') { navigate('/quality'); return; }
         return;
       }
@@ -126,15 +127,10 @@ export function useKeyboardShortcuts(enabled: boolean) {
         return;
       }
 
-      // D — toggle diagram view (on package pages)
-      if (key === 'd' && path.startsWith('/packages/') && !path.includes('/entities/')) {
-        e.preventDefault();
-        const searchParams = new URLSearchParams(window.location.search);
-        const isGraph = searchParams.get('view') === 'graph';
-        const tab = Array.from(document.querySelectorAll('button')).find(
-          b => b.textContent?.trim() === (isGraph ? 'Page View' : 'Diagram View')
-        );
-        if (tab) tab.click();
+      // D — the same package or entity as a diagram, or as a table
+      if (key === 'd') {
+        const other = document.querySelector<HTMLAnchorElement>('[data-area-switch] a');
+        if (other) { e.preventDefault(); other.click(); }
         return;
       }
     };
@@ -155,10 +151,11 @@ export const SHORTCUT_LIST: Array<{ key: string; label: string; context: string 
   { key: 'Escape', label: 'Cancel / close modal', context: 'Global' },
   { key: 'Cmd+S', label: 'Save / submit', context: 'Any form' },
   { key: 'G then H', label: 'Go to Home', context: 'Global' },
-  { key: 'G then D', label: 'Go to Diagram', context: 'Global' },
+  { key: 'G then D', label: 'Go to Diagrams', context: 'Global' },
+  { key: 'G then T', label: 'Go to Tables', context: 'Global' },
   { key: 'G then Q', label: 'Go to Quality', context: 'Global' },
   { key: 'N', label: 'New entity', context: 'Package page' },
   { key: 'A', label: 'Add attribute row', context: 'Entity detail' },
   { key: 'E', label: 'Edit entity', context: 'Entity detail' },
-  { key: 'D', label: 'Toggle diagram view', context: 'Package page' },
+  { key: 'D', label: 'Switch between diagram and table', context: 'Diagrams and tables' },
 ];

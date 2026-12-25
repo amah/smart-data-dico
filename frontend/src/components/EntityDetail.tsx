@@ -32,7 +32,7 @@ import Breadcrumbs from './Breadcrumbs';
  * Grammar (Shell + Entity, see /design-system):
  *   - breadcrumb strip (home > packages > service > entity)
  *   - entity header: name in mono fs-2xl, bounded-context chip, counts
- *   - action cluster on the right (Clone / Visualize / Edit / status actions)
+ *   - action cluster on the right (Clone / Edit / status actions)
  *   - tabs: 8px 12px padding, 2px accent bottom border when active
  *
  * This is chrome only — every backend call, rule-fetch, and child-tab
@@ -486,9 +486,6 @@ const EntityDetail = (props: EntityDetailProps) => {
                 </>
               )}
               <Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button>
-              <Link to={`/diagram/${service}/${entity}`} style={{ display: 'inline-flex' }}>
-                <Button size="sm" variant="ghost" icon="chart">Visualize</Button>
-              </Link>
               <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
                 <Button size="sm" variant="primary" icon="edit">Edit</Button>
               </Link>

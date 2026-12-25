@@ -5,11 +5,12 @@
  * Renders existing Navbar, Sidebar, Breadcrumbs, Footer as slot content.
  */
 
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import Sidebar from '../../components/Sidebar';
 import Breadcrumbs from '../../components/Breadcrumbs';
+import AreaSwitch from '../../components/AreaSwitch';
 import Footer from '../../components/Footer';
 import ProjectProblems from '../../components/ProjectProblems';
 import ConvertToUml from '../../components/ConvertToUml';
@@ -34,6 +35,16 @@ const ShellLayout: React.FC = () => {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
 
+  // Which entity's details are open is part of the address, but it isn't another page.
+  const page = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    params.delete('entity');
+    return `${location.pathname}?${params}`;
+  }, [location.pathname, location.search]);
+
+  // On phones the menu covers the page, so it closes once a page was chosen.
+  useEffect(() => setSidebarOpen(false), [page]);
+
   // Reset before paint so navigation never briefly renders a shorter target at
   // the previous page's scroll offset. Reset the document as well as <main>:
   // older layouts and browser overflow can otherwise make window the scroll
@@ -47,7 +58,7 @@ const ShellLayout: React.FC = () => {
     document.documentElement.scrollLeft = 0;
     document.body.scrollTop = 0;
     document.body.scrollLeft = 0;
-  }, [location.pathname, location.search]);
+  }, [page]);
 
   // Left-nav width — drag the right edge to resize (desktop, when expanded); persisted.
   const SIDEBAR_MIN = 180;
@@ -144,7 +155,12 @@ const ShellLayout: React.FC = () => {
 
         {/* Main content slot */}
         <main ref={mainRef} className="flex-1 overflow-auto flex flex-col px-4 md:px-5 pb-2" style={{ paddingTop: 5 }}>
-          {!pageHasOwnHeader && <Breadcrumbs />}
+          {!pageHasOwnHeader && (
+            <div className="flex items-center justify-between gap-3 flex-wrap pb-1">
+              <Breadcrumbs />
+              <AreaSwitch />
+            </div>
+          )}
           <div className="flex-1 min-h-0 flex flex-col">
             <Outlet />
           </div>
@@ -163,7 +179,7 @@ const ShellLayout: React.FC = () => {
       {/* G-pending chord indicator */}
       {gPending && (
         <div className="fixed bottom-4 right-4 z-50 bg-base-100 border border-base-300 rounded-lg shadow-lg px-3 py-2 text-sm">
-          <kbd className="kbd kbd-sm">G</kbd> pressed — waiting for <kbd className="kbd kbd-sm">H</kbd> <kbd className="kbd kbd-sm">D</kbd> <kbd className="kbd kbd-sm">Q</kbd>
+          <kbd className="kbd kbd-sm">G</kbd> pressed — waiting for <kbd className="kbd kbd-sm">H</kbd> <kbd className="kbd kbd-sm">D</kbd> <kbd className="kbd kbd-sm">T</kbd> <kbd className="kbd kbd-sm">Q</kbd>
         </div>
       )}
     </div>

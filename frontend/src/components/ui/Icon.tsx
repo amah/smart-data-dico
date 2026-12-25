@@ -14,7 +14,7 @@ export type IconName =
   | 'more' | 'moreV' | 'eye' | 'eyeOff' | 'edit' | 'copy'
   | 'key' | 'lock' | 'link' | 'home' | 'folder' | 'layers'
   | 'chart' | 'shield' | 'gear' | 'moon' | 'sun' | 'sparkle'
-  | 'warning' | 'info' | 'branch' | 'dot';
+  | 'warning' | 'info' | 'branch' | 'dot' | 'diagram' | 'table' | 'compare';
 
 const PATHS: Record<IconName, ReactNode> = {
   search:   (<><circle cx="11" cy="11" r="7" /><path d="m20 20-3-3" /></>),
@@ -53,6 +53,9 @@ const PATHS: Record<IconName, ReactNode> = {
   warning:  (<><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v5M12 18v.5" strokeLinecap="round" /></>),
   info:     (<><circle cx="12" cy="12" r="9" /><path d="M12 8v.5M12 11v5" strokeLinecap="round" /></>),
   branch:   (<><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="12" r="2" /><path d="M6 7v10M6 12h6a4 4 0 0 0 4-4" /></>),
+  diagram:  (<><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></>),
+  table:    (<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>),
+  compare:  (<path d="M8 4 4 8l4 4M4 8h12M16 12l4 4-4 4M20 16H8" />),
   dot:      (<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />),
 };
 

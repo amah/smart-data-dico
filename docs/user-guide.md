@@ -51,14 +51,23 @@ The system supports three user roles:
 
 ### Main Navigation
 
-The main navigation menu is located on the left side of the screen and provides access to:
+The menu on the left starts with the two ways to explore a model:
 
-- **Home**: Overview dashboard
-- **Services**: List of microservices
-- **Entities**: All entities across services
-- **Visualization**: Entity relationship diagrams
-- **Version Control**: Commit history and version management
-- **Settings**: User preferences and system settings
+- **Diagrams**: draw packages, entities and their behaviour
+- **Tables**: list packages, entities, attributes and cases
+
+Then come **Home**, **Changes** (compare versions, history, save), **Quality**, **Documentation** and
+**Settings** (data types, metamodel, stereotypes, styles). The section you are in shows its pages.
+
+**Diagram | Table**, at the top right, shows the same package or entity the other way. You stay in the
+one you are in: clicking in a diagram opens details next to the diagram, clicking in a table opens
+them next to the table. To leave, use **Show in diagram** or **Open entity page** in the details. The
+address of a page includes the package and the entity that is open, so it can be shared.
+
+Below the menu are the packages, one level at a time. Click one to see what is in it, use the arrow to
+go back, or type in the filter to find a package or an entity.
+
+With keyboard shortcuts on, `G` then `D` or `T` goes to Diagrams or Tables, and `D` switches.
 
 ### Breadcrumb Navigation
 
@@ -211,11 +220,11 @@ the project as a new version; **Publish** sends the saved versions to the team.
 
 ### Comparing versions
 
-**Model Diff** compares your last saved version with the current files as soon as it opens. Choose
+**Compare versions**, under **Changes**, compares your last saved version with the current files as soon as it opens. Choose
 other versions, workspaces or one package at the top; the address can be shared. If a version can't be
 read, the page says why. State machines, actions, cases and events are not compared yet.
 
-**History**, in the workspace menu, lists the saved versions. **What changed** compares a version with
+**History**, also under **Changes**, lists the saved versions. **What changed** compares a version with
 the one before it, **With now** with the current files.
 
 ### Undoing a version
@@ -236,10 +245,9 @@ The visualization feature helps you understand the relationships between entitie
 
 ### Viewing Entity Relationships
 
-1. Click on "Visualization" in the main navigation
-2. Select a service from the dropdown
-3. The visualization displays all entities in the service and their relationships
-4. Use the controls to zoom in/out and pan the diagram
+1. Click on **Diagrams**, then on a package
+2. Click an entity for its details, or double-click it to see only what it is connected to
+3. Use the controls to zoom in/out and pan the diagram
 
 ### UML Diagrams of Behaviour
 

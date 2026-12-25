@@ -20,6 +20,8 @@ import { useNavigate } from 'react-router-dom';
 import Fuse from 'fuse.js';
 import { entityApi, searchApi, type SearchSuggestHit } from '../services/api';
 import { Icon } from './ui';
+import { usePlace } from '../hooks/usePlace';
+import { within } from '../utils/areas';
 import { SEARCH_KINDS, type SearchKind } from '../plugins/search/kinds';
 import {
   createSearchIndex,
@@ -128,6 +130,7 @@ async function runSearch(q: string): Promise<SpotlightHit[]> {
 
 export default function SpotlightSearch() {
   const navigate = useNavigate();
+  const area = usePlace()?.area;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<SpotlightHit[]>([]);
@@ -193,7 +196,7 @@ export default function SpotlightSearch() {
     setQuery('');
     setResults([]);
     inputRef.current?.blur();
-    navigate(record.route);
+    navigate(within(area, record.route));
   };
 
   const seeAll = () => {

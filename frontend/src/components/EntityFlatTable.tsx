@@ -23,6 +23,10 @@ import {
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import { stereotypesById } from '../utils/uml';
+import { entityKey } from '../utils/areas';
+import { useEntityParam } from '../hooks/useEntityParam';
+import ElementLinks from './ElementLinks';
+import PackageFilter, { usePackageParam } from './PackageFilter';
 import {
   BatchActionBar,
   Button,
@@ -33,7 +37,6 @@ import {
   Field,
   fieldStyle,
   fieldStyleMono,
-  Icon,
   Input,
   MetadataField,
   Modal,
@@ -67,7 +70,7 @@ const EntityFlatTable = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [pkgFilter, setPkgFilter] = useState<string>('');
+  const [pkgFilter, setPkgFilter] = usePackageParam();
 
   const [compiledRules, setCompiledRules] = useState<CompiledRule[]>([]);
   const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
@@ -92,7 +95,13 @@ const EntityFlatTable = () => {
     localStorage.setItem(ENTITY_COL_KEY, JSON.stringify([...metaVisible]));
   }, [metaVisible]);
 
-  const [editing, setEditing] = useState<EntityFlat | null>(null);
+  // The entity whose details are open is in the address, so it can be shared and
+  // carried to the diagrams.
+  const [openKey, setOpenKey] = useEntityParam();
+  const editing = useMemo(
+    () => (openKey && rows.find(r => entityKey(r.packageName, r.entity.name) === openKey)) || null,
+    [rows, openKey],
+  );
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
@@ -226,7 +235,7 @@ const EntityFlatTable = () => {
   const handleDeleteEntity = async (target: EntityFlat) => {
     await servicesApi.deleteEntity(target.packageName, target.entity.name);
     setDeleteTarget(null);
-    setEditing(null);
+    setOpenKey(null);
     fetchEntities();
   };
 
@@ -404,7 +413,7 @@ const EntityFlatTable = () => {
           className="mono"
           style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
         >
-          {filtered.length} of {rows.length} · flat view
+          {filtered.length} of {rows.length}
         </span>
         <Toolbar.Spacer />
         <Input
@@ -465,7 +474,7 @@ const EntityFlatTable = () => {
           getRowKey={(r) => r.entity.uuid}
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
-          onRowClick={(r) => setEditing(r)}
+          onRowClick={(r) => setOpenKey(entityKey(r.packageName, r.entity.name))}
           selection={selection}
           onSelectionChange={setSelection}
           resizeKey="entity-flat"
@@ -532,10 +541,11 @@ const EntityFlatTable = () => {
         <EntitySidePanel
           flat={editing}
           metaColumns={allColumns}
-          onClose={() => setEditing(null)}
+          onClose={() => setOpenKey(null)}
           onSave={async (patch) => {
             const next: Entity = { ...editing.entity, ...patch };
             await saveEntity(editing.packageName, editing.entity.name, next);
+            if (next.name !== editing.entity.name) setOpenKey(entityKey(editing.packageName, next.name));
           }}
           onMetadataChange={async (col, value) => {
             const next: Entity = {
@@ -634,48 +644,6 @@ function renderMetadataCell(entity: Entity, col: MetadataColumn): ReactNode {
   return <span style={{ color: 'var(--text-muted)' }}>{String(v)}</span>;
 }
 
-// ──────────────── Package filter ────────────────
-
-interface PackageFilterProps {
-  value: string;
-  packages: Package[];
-  onChange: (v: string) => void;
-}
-
-const PackageFilter = ({ value, packages, onChange }: PackageFilterProps) => (
-  <label
-    style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 6,
-      fontSize: 'var(--fs-sm)',
-      color: 'var(--text-muted)',
-    }}
-  >
-    <Icon name="filter" size={12} />
-    <select
-      value={value}
-      aria-label="Filter by package"
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        height: 28,
-        padding: '0 6px',
-        fontSize: 'var(--fs-sm)',
-        fontFamily: 'inherit',
-        background: 'var(--bg-raised)',
-        color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: 'var(--radius-sm)',
-      }}
-    >
-      <option value="">all packages</option>
-      {packages.map((p) => (
-        <option key={p.id ?? p.name} value={p.name}>{p.name}</option>
-      ))}
-    </select>
-  </label>
-);
-
 // ──────────────── Side panel ────────────────
 
 interface EntitySidePanelProps {
@@ -741,7 +709,7 @@ const EntitySidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 480,
+          width: 'min(480px, 100vw)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -796,6 +764,7 @@ const EntitySidePanel = ({
             gap: 12,
           }}
         >
+          <ElementLinks package={packageName} entity={entity.name} />
           <Field label="Name">
             <input
               type="text"

@@ -73,7 +73,6 @@ export default function VisualizationPage() {
         service={service}
         mode={service ? 'service' : 'organization'}
         caseId={caseId}
-        syncViewToUrl
       />
     </div>
   );

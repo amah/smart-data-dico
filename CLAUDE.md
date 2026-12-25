@@ -76,6 +76,9 @@ The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered
 - **reverse-engineer** — `/reverse-engineer`: derive a model from an existing codebase
 - **ai-assistance** — Chat panel, conversation history, prompt CRUD, slash commands; consumes data-dictionary services for grounding. Fenced ```sql blocks get a **▶ Run** button → `SqlRunModal` (read-only connect form prefilled from the package physical config, chunked results grid that fetches more on scroll, and on a syntax/DB error surfaces the failed query + error into the chat thread via an `ai-chat:sql-error` event, so the agent explains it and replies with a corrected query). API client: `sqlRunApi` in `services/api.ts`. The agent authors all concepts (createEntity/…/createStateMachine) and, via the agent-tool registry, plugin tools (reverse-engineer, element-style). It injects `AUTHORING_RULES` (the shared format contract) into its system prompt in designer mode. Tool-call ordering: the OpenAI-compatible direct client (`aiDirectClient.ts`) emits only tool events during the loop and the controller streams the final reply **once, after** them — so the answer never streams before its tool calls (matching the Anthropic/Vercel path).
 
+### Diagrams and Tables
+The two main areas (`utils/areas.ts`). The address says where you are: `/diagram[/<package>]` and `/flat/*?package=`, both with `?entity=<package>/<name>` for the open details; `/packages/*` pages belong to Tables. `AreaSwitch` (rendered by `PageHeader`, or by the shell on pages without one) and `within()` rely on it, so keep selections in the address instead of component state. The menu is `components/Sidebar.tsx`, the package list `PackageExplorer.tsx`.
+
 ### Frontend organization
 - **Kernel** (`src/kernel/`): `bootstrap.ts` (Host + plugin registration), `tokens.ts` (DI tokens)
 - **Plugins** (`src/plugins/`): One directory per plugin with plugin factory, services, hooks
