@@ -62,7 +62,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
     } else if (pathSegments[0] === 'version') {
       items.push({ label: 'Version Control', path: '/version' });
       if (pathSegments[1]) {
-        const label = pathSegments[1] === 'history' ? 'History' : pathSegments[1] === 'commit' ? 'Commit Changes' : pathSegments[1];
+        const label = pathSegments[1] === 'history' ? 'History' : pathSegments[1] === 'commit' ? 'Commit Changes' : pathSegments[1].charAt(0).toUpperCase() + pathSegments[1].slice(1);
         items.push({ label, path: `/version/${pathSegments[1]}` });
       }
     } else if (pathSegments[0] === 'diagram') {

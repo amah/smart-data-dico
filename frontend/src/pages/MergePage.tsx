@@ -1,150 +1,82 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import VersionChangePreview, { Refusal, useVersionChange } from '../components/versions/VersionChangePreview';
+import { Button } from '../components/ui';
 import { useCommand } from '../kernel/useCommand';
+import { errorText } from '../utils/errorText';
+import { comparisonLink } from '../utils/versionLinks';
 
+const friendlyName = (branch: string) => branch.replace(/^workspace\//, '');
+
+/** Merges another workspace into the current one, after showing what that changes. */
 export default function MergePage() {
-  const [branches, setBranches] = useState<{ current: string; local: string[] }>({
-    current: 'main', local: [],
-  });
-  const [selectedSource, setSelectedSource] = useState('');
-  const [diff, setDiff] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [merging, setMerging] = useState(false);
-  const [result, setResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const run = useCommand();
+  const [branches, setBranches] = useState<{ current: string; others: string[] } | null>(null);
+  const [source, setSource] = useState('');
+  const [isMerging, setIsMerging] = useState(false);
+  const [error, setError] = useState<string>();
+  const change = useVersionChange(source ? { type: 'merge', source } : null);
 
   useEffect(() => {
     run('data-dictionary.git.listBranches').then((data) => {
-      const current = typeof data.current === 'object' ? (data.current as any)?.name : (data.current || 'main');
-      setBranches({
-        current,
-        local: data.local || data.branches || [],
-      });
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, []);
+      const current = typeof data.current === 'object' ? data.current.name : data.current;
+      setBranches({ current, others: (data.local || data.branches || []).filter((b) => b !== current) });
+    }).catch((e) => setError(errorText(e, 'The workspaces could not be loaded.')));
+  }, [run]);
 
-  const handlePreview = async () => {
-    if (!selectedSource) return;
+  const merge = async () => {
+    if (!change.preview) return;
+    setIsMerging(true);
+    setError(undefined);
     try {
-      const data = await run('data-dictionary.git.diff', {});
-      setDiff(data);
-    } catch {
-      setDiff({ error: 'Failed to get diff preview' });
+      const { commit } = await run('data-dictionary.publish.merge', { source, previewed: change.preview });
+      // A new page load: everything on screen was read from the files before.
+      window.location.assign(`${comparisonLink(change.preview.head, commit)}&done=merge`);
+    } catch (e) {
+      setError(errorText(e, 'The workspace could not be merged. Nothing was changed.'));
+      setIsMerging(false);
     }
   };
-
-  const handleMerge = async () => {
-    if (!selectedSource) return;
-    setMerging(true);
-    setResult(null);
-    try {
-      // Switch to source, pull, switch back — simplified merge via pull
-      await run('data-dictionary.git.pull', {});
-      setResult({ type: 'success', text: `Merged changes from "${selectedSource}" successfully.` });
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Merge failed. There may be conflicts to resolve.';
-      setResult({ type: 'error', text: msg });
-    } finally {
-      setMerging(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="flex items-center justify-center h-64"><span className="loading loading-spinner loading-lg" /></div>;
-  }
-
-  const otherBranches = branches.local.filter(b => b !== branches.current);
 
   return (
-    <div className="p-6 max-w-2xl space-y-6">
+    <div style={{ padding: 16, maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 16, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
       <div>
-        <h1 className="text-2xl font-bold">Merge Workspaces</h1>
-        <p className="text-base-content/70">
-          Merge changes from another workspace into your current workspace ({branches.current}).
+        <h1 style={{ margin: 0, fontSize: 'var(--fs-2xl)', fontWeight: 600 }}>Merge a workspace</h1>
+        <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>
+          Brings the saved changes of another workspace into {branches ? <strong>{friendlyName(branches.current)}</strong> : 'the current one'}.
+          Nothing changes until you confirm.
         </p>
       </div>
 
-      {result && (
-        <div className={`alert ${result.type === 'success' ? 'alert-success' : 'alert-error'}`}>
-          <span>{result.text}</span>
-        </div>
-      )}
-
-      <div className="card bg-base-200">
-        <div className="card-body p-4">
-          <h3 className="font-semibold">Select Source Workspace</h3>
-          <div className="flex gap-2 mt-2">
-            <select
-              className="select select-bordered select-sm flex-1"
-              value={selectedSource}
-              onChange={(e) => setSelectedSource(e.target.value)}
-            >
-              <option value="">Choose a workspace...</option>
-              {otherBranches.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-            <button className="btn btn-sm btn-ghost" onClick={handlePreview} disabled={!selectedSource}>
-              Preview
-            </button>
-          </div>
-
-          {selectedSource && (
-            <div className="mt-3 text-sm">
-              <p>
-                Merging <span className="font-mono font-bold">{selectedSource}</span>
-                {' '}&rarr;{' '}
-                <span className="font-mono font-bold">{branches.current}</span>
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Diff preview */}
-      {diff && !diff.error && (
-        <div className="card bg-base-200">
-          <div className="card-body p-4">
-            <h3 className="font-semibold">Changes Preview</h3>
-            <div className="mt-2 max-h-64 overflow-y-auto">
-              {diff.files?.length > 0 ? (
-                <ul className="space-y-1">
-                  {diff.files.map((f: any, i: number) => (
-                    <li key={i} className="text-sm font-mono flex gap-2">
-                      <span className={`badge badge-xs ${
-                        f.status === 'added' ? 'badge-success' : f.status === 'deleted' ? 'badge-error' : 'badge-warning'
-                      }`}>{f.status || 'M'}</span>
-                      {f.path || f.file || f}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-base-content/50">No differences found or diff data not available.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Merge action */}
-      {selectedSource && (
-        <div className="flex gap-2">
-          <button
-            className="btn btn-primary"
-            onClick={handleMerge}
-            disabled={merging}
+      {branches && branches.others.length === 0 && <p style={{ margin: 0 }}>There is no other workspace to merge.</p>}
+      {branches && branches.others.length > 0 && (
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Workspace to merge</span>
+          <select
+            value={source}
+            onChange={(e) => { setSource(e.target.value); setError(undefined); }}
+            disabled={isMerging}
+            style={{
+              height: 34, padding: '0 8px', maxWidth: '100%', fontSize: 'var(--fs-md)', color: 'var(--text)',
+              background: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
+            }}
           >
-            {merging && <span className="loading loading-spinner loading-sm" />}
-            Merge into {branches.current}
-          </button>
-        </div>
+            <option value="">Choose a workspace…</option>
+            {branches.others.map((b) => <option key={b} value={b}>{friendlyName(b)}</option>)}
+          </select>
+        </label>
       )}
 
-      {/* Help text */}
-      <div className="text-sm text-base-content/50">
-        <p>If the merge encounters conflicts, you will need to resolve them manually in the YAML files,
-        then save again.</p>
-      </div>
+      {source && branches && (
+        <>
+          <VersionChangePreview {...change} />
+          <div>
+            <Button size="lg" variant="primary" onClick={merge} disabled={!change.isReady || isMerging}>
+              {isMerging ? 'Merging…' : `Merge ${friendlyName(source)} into ${friendlyName(branches.current)}`}
+            </Button>
+          </div>
+        </>
+      )}
+      {error && <Refusal>{error}</Refusal>}
     </div>
   );
 }

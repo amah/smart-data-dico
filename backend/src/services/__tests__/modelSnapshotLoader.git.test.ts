@@ -1,4 +1,4 @@
-/** Reading a model at a git ref, from a repository whose root is the project. */
+/** Reading a model at a git ref, from a repository that isn't the one the app runs in. */
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -11,7 +11,7 @@ import { InMemoryStorageBackend } from '../../storage/memory/InMemoryStorageBack
 import { UmlStorageBackend } from '../../storage/uml/UmlStorageBackend.js';
 import { dictionaryToUml } from '../../uml/convert.js';
 import { diffModels } from '../logicalDiff.js';
-import { loadModelSnapshot } from '../modelSnapshotLoader.js';
+import { EMPTY_TREE, loadModelSnapshot } from '../modelSnapshotLoader.js';
 
 jest.mock('../../utils/logger');
 jest.setTimeout(30_000); // starts git many times
@@ -40,7 +40,6 @@ describe.each([
     git('add', '-A');
     git('commit', '-m', 'first');
     config.dataDir = dir;
-    jest.spyOn(process, 'cwd').mockReturnValue(dir);
   });
   afterAll(() => {
     config.dataDir = before;
@@ -54,7 +53,57 @@ describe.each([
     const found = snapshot.packages.find((p) => p.packageName === 'sales')!;
     expect(found.entities.map((e) => e.name).sort()).toEqual(sales);
     expect(found.relationships.length).toBeGreaterThan(0);
+    expect(Object.values(snapshot.entityNames!)).toEqual(expect.arrayContaining(sales));
     found.relationships.forEach((r) => expect([r.source.entity, r.target.entity]).toEqual([expect.any(String), expect.any(String)]));
+  });
+
+  it('refuses a version that does not exist, by name', async () => {
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: 'release-9' })).rejects.toThrow('"release-9" can\'t be read');
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: '--help' })).rejects.toThrow('"--help" can\'t be read');
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: 'HEAD"; exit 1; "' })).rejects.toThrow("can't be read");
+  });
+
+  it('gives an empty model only for what was there before the first version', async () => {
+    expect((await loadModelSnapshot({ type: 'git-ref', ref: EMPTY_TREE })).packages).toEqual([]);
+  });
+
+  it('gives nothing for a package that is not in the version', async () => {
+    expect((await loadModelSnapshot({ type: 'git-ref', ref: 'HEAD', service: 'nowhere' })).packages).toEqual([]);
+  });
+});
+
+describe('a version without a readable project', () => {
+  const before = config.dataDir;
+  let dir: string;
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, stdio: 'ignore' });
+  beforeEach(() => {
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dico-ref-')));
+    config.dataDir = dir;
+  });
+  afterEach(() => {
+    config.dataDir = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('is an error when the folder is in no repository', async () => {
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: 'HEAD' })).rejects.toThrow('not in a Git repository');
+  });
+
+  it('is an error when the project was not there yet', async () => {
+    git('init');
+    git('commit', '--allow-empty', '-m', 'nothing');
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: 'HEAD' })).rejects.toThrow('was not there yet');
+  });
+
+  it('is an error when one of its files is broken', async () => {
+    fs.mkdirSync(path.join(dir, 'sales'));
+    fs.writeFileSync(path.join(dir, 'dico.config.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'sales/package.yaml'), 'name: sales\n');
+    fs.writeFileSync(path.join(dir, 'sales/A.model.yaml'), 'entities: [ { name: A');
+    git('init');
+    git('add', '-A');
+    git('commit', '-m', 'broken');
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: 'HEAD' })).rejects.toThrow('"HEAD" can\'t be read');
   });
 });
 
@@ -74,7 +123,6 @@ it('finds no differences between a project and its converted version', async () 
     for (const [file, text] of dictionaryToUml(texts, 'eshop').files) await files.write(wsId('dictionaries'), pathOf(file), text, { createParents: true });
     storageRegistry.setBackend(new UmlStorageBackend(files));
     config.dataDir = dir;
-    jest.spyOn(process, 'cwd').mockReturnValue(dir);
 
     const diff = diffModels(await loadModelSnapshot({ type: 'git-ref', ref: 'HEAD' }), await loadModelSnapshot({ type: 'all-services' }));
     expect(diff.packages).toHaveLength(3);

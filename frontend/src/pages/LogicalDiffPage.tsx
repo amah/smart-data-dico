@@ -2,7 +2,8 @@
  * Logical model diff — Phase 4.6 redesign.
  *
  * Grammar (Model Diff):
- *   - Default compare: Working copy vs Last published (HEAD).
+ *   - Default compare: last saved version (HEAD) vs the current files.
+ *   - Runs by itself; the address says what is compared, so it can be linked to.
  *   - Ref swap happens in the toolbar.
  *   - Changes are grouped by entity inside severity bands, ordered
  *     breaking → major → minor → info (collapsible).
@@ -19,7 +20,7 @@
  * servicesApi.getAllServices) are preserved verbatim.
  */
 
-import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { servicesApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
@@ -32,79 +33,19 @@ import {
   Toolbar,
 } from '../components/ui';
 import type { StatusValue } from '../components/ui';
-import { stereotypesOf } from '../utils/uml';
+import { errorText } from '../utils/errorText';
+import { EMPTY_TREE } from '../utils/versionLinks';
+import {
+  buildChangeRows,
+  KIND_LABEL,
+  SEVERITY_LABEL,
+  SEVERITY_ORDER,
+  type ChangeKind,
+  type ChangeRow,
+  type LogicalDiff,
+  type Severity,
+} from '../utils/modelChanges';
 import type { LogicalDiffOperand } from '../plugins/data-dictionary/services/DiffService';
-
-// ──────────────── Backend shapes ────────────────
-
-type DiffStatus = 'added' | 'changed' | 'removed' | 'unchanged' | 'moved';
-
-interface LogicalDiff {
-  packages: PackageDiff[];
-  summary: LogicalDiffSummary;
-}
-
-interface PackageDiff {
-  status: DiffStatus;
-  packageName: string;
-  entities: EntityDiff[];
-  relationships: RelDiff[];
-  rules: RuleDiff[];
-  counts: any;
-}
-
-interface EntityDiff {
-  status: DiffStatus;
-  entityUuid: string;
-  entityName: string;
-  movedFrom?: string;
-  left?: any;
-  right?: any;
-  attributes: AttrDiff[];
-  constraints: ConstraintDiff[];
-  changedFields?: string[];
-}
-
-interface ConstraintDiff {
-  status: 'added' | 'changed' | 'removed' | 'unchanged';
-  key: string;
-  left?: { kind?: string; name?: string; columns?: string[] };
-  right?: { kind?: string; name?: string; columns?: string[] };
-}
-
-interface AttrDiff {
-  status: DiffStatus;
-  attributeUuid: string;
-  attributeName: string;
-  left?: any;
-  right?: any;
-  changedFields?: string[];
-}
-
-interface RelDiff {
-  status: DiffStatus;
-  relationshipUuid: string;
-  left?: any;
-  right?: any;
-  changedFields?: string[];
-}
-
-interface RuleDiff {
-  status: DiffStatus;
-  ruleUuid: string;
-  ruleName: string;
-  left?: any;
-  right?: any;
-  changedFields?: string[];
-}
-
-interface LogicalDiffSummary {
-  packages: Record<string, number>;
-  entities: Record<string, number>;
-  attributes: Record<string, number>;
-  relationships: Record<string, number>;
-  rules: Record<string, number>;
-}
 
 interface BranchRefs {
   current: string;
@@ -120,17 +61,6 @@ interface RefSelectOption {
 
 // ──────────────── Derived shapes (for rendering) ────────────────
 
-type Severity = 'breaking' | 'major' | 'minor' | 'info';
-type ChangeKind = 'add' | 'remove' | 'modify' | 'rename' | 'retype' | 'meta';
-
-const SEVERITY_ORDER: Severity[] = ['breaking', 'major', 'minor', 'info'];
-const SEVERITY_LABEL: Record<Severity, string> = {
-  breaking: 'Breaking',
-  major:    'Major',
-  minor:    'Minor',
-  info:     'Info',
-};
-
 const KIND_GLYPH: Record<ChangeKind, string> = {
   add:    '+',
   remove: '−',
@@ -140,15 +70,6 @@ const KIND_GLYPH: Record<ChangeKind, string> = {
   meta:   '◎',
 };
 
-const KIND_LABEL: Record<ChangeKind, string> = {
-  add: 'ADDED',
-  remove: 'REMOVED',
-  modify: 'MODIFIED',
-  rename: 'RENAMED',
-  retype: 'RETYPED',
-  meta: 'METADATA MODIFIED',
-};
-
 const KIND_TONE: Record<ChangeKind, StatusValue> = {
   add:    'info',   // additive, not breaking
   remove: 'breaking',
@@ -156,95 +77,6 @@ const KIND_TONE: Record<ChangeKind, StatusValue> = {
   rename: 'major',
   retype: 'breaking',
   meta:   'info',
-};
-
-interface ChangeRow {
-  key: string;
-  kind: ChangeKind;
-  severity: Severity;
-  subject: string;    // attribute/entity/rule/rel display name
-  scope: 'entity' | 'attribute' | 'constraint' | 'relationship' | 'rule' | 'package';
-  entityName: string;
-  packageName: string;
-  before?: string;
-  after?: string;
-  fields?: string[];
-}
-
-const severityFromAttr = (attr: AttrDiff): { severity: Severity; kind: ChangeKind } => {
-  if (attr.status === 'added')   return { severity: 'info',     kind: 'add' };
-  if (attr.status === 'removed') return { severity: 'breaking', kind: 'remove' };
-  const changed = new Set(attr.changedFields || []);
-  if (changed.has('type'))       return { severity: 'breaking', kind: 'retype' };
-  if (changed.has('name'))       return { severity: 'major',    kind: 'rename' };
-  if (changed.has('required'))   return { severity: 'major',    kind: 'modify' };
-  if (changed.has('metadata'))   return { severity: 'info',     kind: 'meta' };
-  return { severity: 'minor', kind: 'modify' };
-};
-
-const severityFromEntity = (entity: EntityDiff): { severity: Severity; kind: ChangeKind } => {
-  if (entity.status === 'added')   return { severity: 'major',    kind: 'add' };
-  if (entity.status === 'removed') return { severity: 'breaking', kind: 'remove' };
-  if (entity.status === 'moved')   return { severity: 'minor',    kind: 'modify' };
-  const changed = new Set(entity.changedFields || []);
-  if (changed.has('name'))         return { severity: 'major',    kind: 'rename' };
-  return { severity: 'minor', kind: 'modify' };
-};
-
-const fmtFieldValue = (value: unknown): string => {
-  if (value === undefined || value === null || value === '') return 'Not set';
-  if (typeof value === 'string') return value.replace(/\s+/g, ' ').trim();
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
-};
-
-const fmtChangedFields = (side: any, fields?: string[]): string => {
-  if (!side || !fields?.length) return '';
-  return fields.map(field => `${field}: ${fmtFieldValue(side[field])}`).join(' · ');
-};
-
-const fmtAttrValue = (side: any, fields?: string[]): string => {
-  if (!side) return '';
-  const changed = fmtChangedFields(side, fields);
-  if (changed) return changed;
-  const parts: string[] = [];
-  if (side.name) parts.push(side.name);
-  if (side.type) parts.push(`: ${side.type}`);
-  if (side.required === true) parts.push(' required');
-  if (side.defaultValue !== undefined && side.defaultValue !== null) {
-    parts.push(` = ${JSON.stringify(side.defaultValue)}`);
-  }
-  return parts.join('');
-};
-
-const fmtConstraintValue = (side: ConstraintDiff['left']): string => {
-  if (!side) return '';
-  const label = side.name || side.kind || 'constraint';
-  return `${label}${side.columns?.length ? ` (${side.columns.join(', ')})` : ''}`;
-};
-
-const fmtEntityValue = (side: any, fields?: string[]): string => {
-  if (!side) return '';
-  const changed = fmtChangedFields(side, fields);
-  if (changed) return changed;
-  return [side.name, stereotypesOf(side).length > 0 && `«${stereotypesOf(side).join(', ')}»`, side.status].filter(Boolean).join(' · ');
-};
-
-const fmtRelationshipValue = (side: any, fields?: string[]): string => {
-  if (!side) return '';
-  const changed = fmtChangedFields(side, fields);
-  if (changed) return changed;
-  const endpoints = side.sourceEntityUuid && side.targetEntityUuid
-    ? `${String(side.sourceEntityUuid).slice(0, 8)} → ${String(side.targetEntityUuid).slice(0, 8)}`
-    : '';
-  return [side.name, endpoints, side.type || side.cardinality].filter(Boolean).join(' · ') || side.uuid || '';
-};
-
-const fmtRuleValue = (side: any, fields?: string[]): string => {
-  if (!side) return '';
-  const changed = fmtChangedFields(side, fields);
-  if (changed) return changed;
-  return [side.name, side.status, side.expression || side.condition].filter(Boolean).join(' · ');
 };
 
 export function buildLogicalOperand(service: string, ref: string): LogicalDiffOperand {
@@ -272,115 +104,25 @@ export function buildRefOptions(branches: BranchRefs, commits: any[]): RefSelect
   }));
 
   return [
-    { value: 'HEAD', label: 'HEAD (last published)' },
-    { value: '', label: 'Working copy' },
+    { value: 'HEAD', label: 'Last saved version (HEAD)' },
+    { value: '', label: 'Current files, also unsaved' },
     ...local,
     ...remote,
     ...commitOptions,
   ];
 }
 
-export function buildChangeRows(diff: LogicalDiff): ChangeRow[] {
-  const rows: ChangeRow[] = [];
-  for (const pkg of diff.packages) {
-    if (pkg.status === 'added' || pkg.status === 'removed') {
-      rows.push({
-        key: `p-${pkg.packageName}`,
-        kind: pkg.status === 'added' ? 'add' : 'remove',
-        severity: pkg.status === 'added' ? 'major' : 'breaking',
-        subject: pkg.packageName,
-        scope: 'package',
-        entityName: '(package)',
-        packageName: pkg.packageName,
-        before: pkg.status === 'removed' ? pkg.packageName : undefined,
-        after: pkg.status === 'added' ? pkg.packageName : undefined,
-      });
-    }
-    for (const entity of pkg.entities) {
-      if (entity.status !== 'unchanged') {
-        const { severity, kind } = severityFromEntity(entity);
-        rows.push({
-          key: `e-${pkg.packageName}-${entity.entityUuid}`,
-          kind,
-          severity,
-          subject: entity.entityName,
-          scope: 'entity',
-          entityName: entity.entityName,
-          packageName: pkg.packageName,
-          before: entity.status === 'moved'
-            ? `${entity.movedFrom} / ${fmtEntityValue(entity.left, entity.changedFields)}`
-            : fmtEntityValue(entity.left, entity.changedFields) || undefined,
-          after: entity.status === 'moved'
-            ? `${pkg.packageName} / ${fmtEntityValue(entity.right, entity.changedFields)}`
-            : fmtEntityValue(entity.right, entity.changedFields) || undefined,
-          fields: entity.changedFields,
-        });
-      }
-      for (const attr of entity.attributes) {
-        if (attr.status === 'unchanged') continue;
-        const { severity, kind } = severityFromAttr(attr);
-        rows.push({
-          key: `a-${pkg.packageName}-${entity.entityUuid}-${attr.attributeUuid}`,
-          kind,
-          severity,
-          subject: attr.attributeName,
-          scope: 'attribute',
-          entityName: entity.entityName,
-          packageName: pkg.packageName,
-          before: fmtAttrValue(attr.left, attr.changedFields),
-          after: fmtAttrValue(attr.right, attr.changedFields),
-          fields: attr.changedFields,
-        });
-      }
-      for (const constraint of entity.constraints || []) {
-        if (constraint.status === 'unchanged') continue;
-        rows.push({
-          key: `c-${pkg.packageName}-${entity.entityUuid}-${constraint.key}`,
-          kind: constraint.status === 'added' ? 'add' : constraint.status === 'removed' ? 'remove' : 'modify',
-          severity: constraint.status === 'removed' ? 'breaking' : constraint.status === 'changed' ? 'major' : 'info',
-          subject: constraint.right?.name || constraint.left?.name || constraint.key,
-          scope: 'constraint',
-          entityName: entity.entityName,
-          packageName: pkg.packageName,
-          before: fmtConstraintValue(constraint.left),
-          after: fmtConstraintValue(constraint.right),
-          fields: ['constraint'],
-        });
-      }
-    }
-    for (const rel of pkg.relationships) {
-      if (rel.status === 'unchanged') continue;
-      rows.push({
-        key: `r-${pkg.packageName}-${rel.relationshipUuid}`,
-        kind: rel.status === 'added' ? 'add' : rel.status === 'removed' ? 'remove' : 'modify',
-        severity: rel.status === 'removed' ? 'breaking' : rel.status === 'added' ? 'info' : 'minor',
-        subject: rel.relationshipUuid.slice(0, 8),
-        scope: 'relationship',
-        entityName: '(package)',
-        packageName: pkg.packageName,
-        before: fmtRelationshipValue(rel.left, rel.changedFields) || undefined,
-        after: fmtRelationshipValue(rel.right, rel.changedFields) || undefined,
-        fields: rel.changedFields,
-      });
-    }
-    for (const rule of pkg.rules) {
-      if (rule.status === 'unchanged') continue;
-      rows.push({
-        key: `ru-${pkg.packageName}-${rule.ruleUuid}`,
-        kind: rule.status === 'added' ? 'add' : rule.status === 'removed' ? 'remove' : 'modify',
-        severity: rule.status === 'removed' ? 'major' : 'info',
-        subject: rule.ruleName,
-        scope: 'rule',
-        entityName: '(package)',
-        packageName: pkg.packageName,
-        before: fmtRuleValue(rule.left, rule.changedFields) || undefined,
-        after: fmtRuleValue(rule.right, rule.changedFields) || undefined,
-        fields: rule.changedFields,
-      });
-    }
-  }
-  return rows;
+/** An option for a version that a link asks for and the lists don't have. */
+export function withRef(options: RefSelectOption[], ref: string): RefSelectOption[] {
+  if (options.some((o) => o.value === ref)) return options;
+  const short = (id: string) => (/^[0-9a-f]{40}$/.test(id) ? id.slice(0, 7) : id);
+  const label = ref === EMPTY_TREE ? 'Before the first version'
+    : ref.endsWith('^') ? `Before ${short(ref.slice(0, -1))}`
+      : short(ref);
+  return [{ value: ref, label }, ...options];
 }
+
+const NOT_COMPARED = 'State machines, actions, cases and events are not compared yet.';
 
 // ──────────────── Component ────────────────
 
@@ -390,7 +132,7 @@ export default function LogicalDiffPage() {
   const [services, setServices] = useState<string[]>([]);
   const [commits, setCommits] = useState<any[]>([]);
   const [branches, setBranches] = useState<BranchRefs>({ current: '', local: [], remote: [] });
-  const [service, setService] = useState(searchParams.get('service') || '');
+  const [service, setService] = useState(searchParams.get('service') || '__all__');
   const [leftRef, setLeftRef] = useState(searchParams.get('left') ?? 'HEAD');
   const [rightRef, setRightRef] = useState(searchParams.get('right') ?? '');
   const [diff, setDiff] = useState<LogicalDiff | null>(null);
@@ -414,24 +156,32 @@ export default function LogicalDiffPage() {
 
   const refOptions = useMemo(() => buildRefOptions(branches, commits), [branches, commits]);
 
+  // Set by the page that merged or undid something, about the versions it opened.
+  const [arrival] = useState({ done: searchParams.get('done'), left: leftRef, right: rightRef });
+  const done = arrival.left === leftRef && arrival.right === rightRef ? arrival.done : null;
+  const latest = useRef(0);
   const runDiff = useCallback(async () => {
-    if (!service) return;
+    const mine = ++latest.current;
+    // Never leave the previous answer standing under other versions.
+    setDiff(null);
     setLoading(true);
     setError(null);
+    setSearchParams({ service, left: leftRef, right: rightRef }, { replace: true });
     try {
       const left = buildLogicalOperand(service, leftRef);
       const right = buildLogicalOperand(service, rightRef);
-
       const result = await run('data-dictionary.diff.getLogical', { left, right });
       // Service contract is intentionally opaque (`unknown`) — page narrows.
-      setDiff(result as LogicalDiff);
-      setSearchParams({ service, left: leftRef, right: rightRef });
-    } catch (e: any) {
-      setError(e.message || 'Failed to compute diff');
+      if (mine === latest.current) setDiff(result as LogicalDiff);
+    } catch (e) {
+      if (mine === latest.current) setError(errorText(e, 'The versions could not be compared.'));
     } finally {
-      setLoading(false);
+      if (mine === latest.current) setLoading(false);
     }
-  }, [service, leftRef, rightRef, setSearchParams, run]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setSearchParams changes with every address
+  }, [service, leftRef, rightRef, run]);
+
+  useEffect(() => { void runDiff(); }, [runDiff]);
 
   const allRows = useMemo<ChangeRow[]>(() => diff ? buildChangeRows(diff) : [], [diff]);
 
@@ -484,16 +234,14 @@ export default function LogicalDiffPage() {
           Model diff
         </h1>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', marginTop: 4 }}>
-          Compare two versions of the logical model. Default compare is HEAD
-          (before) vs working copy (after) — pick any git ref, branch, or SHA.
+          Compares entities, attributes, associations, constraints and rules. {NOT_COMPARED}
         </p>
       </div>
 
       {/* Ref selector toolbar */}
       <Toolbar>
-        <FieldSelect label="Service" value={service} onChange={setService} options={[
-          { value: '', label: 'Select…' },
-          { value: '__all__', label: 'All services (whole model)' },
+        <FieldSelect label="Package" value={service} onChange={setService} options={[
+          { value: '__all__', label: 'All packages' },
           ...services.map(s => ({ value: s, label: s })),
         ]} width={200} />
 
@@ -501,7 +249,7 @@ export default function LogicalDiffPage() {
           label="Left (before)"
           value={leftRef}
           onChange={setLeftRef}
-          options={refOptions}
+          options={withRef(refOptions, leftRef)}
           width={260}
           mono
         />
@@ -512,13 +260,13 @@ export default function LogicalDiffPage() {
           onClick={swapRefs}
           title="Swap left / right"
           iconOnly
-          aria-label="swap"
+          aria-label="Swap before and after"
         />
         <FieldSelect
           label="Right (after)"
           value={rightRef}
           onChange={setRightRef}
-          options={refOptions}
+          options={withRef(refOptions, rightRef)}
           width={260}
           mono
         />
@@ -528,14 +276,25 @@ export default function LogicalDiffPage() {
           variant="primary"
           icon="branch"
           onClick={runDiff}
-          disabled={!service || loading}
+          disabled={loading}
         >
-          {loading ? 'Comparing…' : 'Compare'}
+          {loading ? 'Comparing…' : 'Compare again'}
         </Button>
       </Toolbar>
 
+      <div role="status" className="sr-only">
+        {loading ? 'Comparing' : diff ? `${allRows.length} changes` : ''}
+      </div>
+
+      {done && (
+        <p role="status" style={{ margin: 0, padding: '8px 12px', fontSize: 'var(--fs-sm)', color: 'var(--text)', background: 'var(--success-soft)', border: '1px solid var(--success)', borderRadius: 'var(--radius-sm)' }}>
+          {done === 'merge' ? 'The workspace was merged.' : 'The version was undone.'} This is what changed in your model.
+        </p>
+      )}
+
       {error && (
         <div
+          role="alert"
           style={{
             padding: '10px 14px',
             background: 'var(--danger-soft)',
@@ -585,7 +344,7 @@ export default function LogicalDiffPage() {
 
           {/* Severity bands */}
           {totals.total === 0 ? (
-            <EmptyState />
+            <EmptyState filtered={allRows.length > 0} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {SEVERITY_ORDER.map((sev) => {
@@ -699,7 +458,7 @@ const SummaryTile = ({ severity, count }: { severity: Severity; count: number })
   );
 };
 
-const EmptyState = () => (
+const EmptyState = ({ filtered }: { filtered: boolean }) => (
   <div
     style={{
       padding: 24,
@@ -708,11 +467,11 @@ const EmptyState = () => (
       border: '1px solid var(--border)',
       borderTop: 0,
       borderRadius: '0 0 var(--radius-md) var(--radius-md)',
-      color: 'var(--text-subtle)',
+      color: 'var(--text-muted)',
       fontSize: 'var(--fs-sm)',
     }}
   >
-    No changes between these refs.
+    {filtered ? 'No change matches the filter.' : `No differences between these versions. ${NOT_COMPARED}`}
   </div>
 );
 
@@ -744,9 +503,13 @@ const SeverityBand = ({ severity, rows, collapsed, onToggle }: SeverityBandProps
         overflow: 'hidden',
       }}
     >
-      <header
+      <h2 style={{ margin: 0, fontSize: 'inherit', fontWeight: 'inherit' }}>
+      <button
+        type="button"
         onClick={onToggle}
+        aria-expanded={!collapsed}
         style={{
+          width: '100%',
           display: 'flex',
           alignItems: 'center',
           gap: 8,
@@ -769,14 +532,8 @@ const SeverityBand = ({ severity, rows, collapsed, onToggle }: SeverityBandProps
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
           {rows.length} {SEVERITY_LABEL[severity].toLowerCase()} change{rows.length === 1 ? '' : 's'}
         </span>
-        <div style={{ flex: 1 }} />
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}
-        >
-          {groups.length} entit{groups.length === 1 ? 'y' : 'ies'}
-        </span>
-      </header>
+      </button>
+      </h2>
 
       {!collapsed && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -926,7 +683,3 @@ const DiffSide = ({ label, value, tone }: { label: string; value?: string; tone:
     </div>
   );
 };
-
-// Keep ReactNode/Button referenced to satisfy no-unused-vars if future edits
-// remove their only usages.
-void (null as unknown as ReactNode);

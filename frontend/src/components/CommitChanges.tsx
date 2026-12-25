@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCommand } from '../kernel/useCommand';
+import { errorText } from '../utils/errorText';
 
 const CommitChanges = () => {
   const [commitMessage, setCommitMessage] = useState('');
@@ -34,7 +35,7 @@ const CommitChanges = () => {
       }, 2000);
     } catch (err) {
       console.error('Error committing changes:', err);
-      setError('Failed to commit changes. Please try again.');
+      setError(errorText(err, 'Failed to commit changes. Please try again.'));
     } finally {
       setLoading(false);
     }

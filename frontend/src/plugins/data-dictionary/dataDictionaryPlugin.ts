@@ -27,7 +27,7 @@ import { DiffService } from './services/DiffService';
 import type { DdlOperation, LogicalDiffOperand, MigrationFormat, PhysicalDiffSource } from './services/DiffService';
 import { ImportExportService } from './services/ImportExportService';
 import type { SchemaImportOptions, DbDialect } from './services/ImportExportService';
-import { PublishService } from './services/PublishService';
+import { PublishService, type PreviewedResult } from './services/PublishService';
 import type { GitService } from '../git/services/GitService';
 import { CaseService } from './services/CaseService';
 import { RuleService } from './services/RuleService';
@@ -275,7 +275,10 @@ export function createDataDictionaryPlugin(options: DataDictionaryPluginOptions 
         ctx.commands.register('data-dictionary.publish.save',    ({ message }: { message: string }) => publish.save(message));
         ctx.commands.register('data-dictionary.publish.publish', ({ remote }: { remote?: string }) => publish.publish(remote));
         ctx.commands.register('data-dictionary.publish.sync',    ({ remote }: { remote?: string }) => publish.sync(remote));
-        ctx.commands.register('data-dictionary.publish.revert',  ({ commitHash }: { commitHash: string }) => publish.revert(commitHash));
+        ctx.commands.register('data-dictionary.publish.previewRevert', ({ commitHash }: { commitHash: string }) => publish.previewRevert(commitHash));
+        ctx.commands.register('data-dictionary.publish.revert',  ({ commitHash, previewed }: { commitHash: string; previewed?: PreviewedResult }) => publish.revert(commitHash, previewed));
+        ctx.commands.register('data-dictionary.publish.previewMerge', ({ source }: { source: string }) => publish.previewMerge(source));
+        ctx.commands.register('data-dictionary.publish.merge',   ({ source, previewed }: { source: string; previewed: PreviewedResult }) => publish.merge(source, previewed));
       }
 
       // ── #161 Case commands ────────────────────────────────────────────────

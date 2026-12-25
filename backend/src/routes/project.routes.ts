@@ -9,8 +9,7 @@ import { ACTIVE_PROJECT_FILE } from '../utils/appDir.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import { wsId } from '../storage/contract/types.js';
 import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
-import { getProjection } from '../storage/projection/ProjectionRegistry.js';
-import { getUuidIndex } from '../storage/projection/UuidIndex.js';
+import { reloadProject } from '../services/projectReload.js';
 import { ConversionError, convertInPlace, newProject, planConversion, projectName } from '../uml/projectFolder.js';
 import { logger } from '../utils/logger.js';
 
@@ -152,15 +151,7 @@ router.post('/api/project/conversion', authorizeJwt([UserRole.ADMIN]), async (_r
   await answerConversion(res, async () => {
     const result = convertInPlace(config.dataDir);
     logger.info(`Project converted to the UML format. Backup: ${result.backup}`);
-    try {
-      const ws = wsId('dictionaries');
-      const backend = storageRegistry.getBackend();
-      if (backend instanceof UmlStorageBackend) await backend.reload(ws);
-      await getUuidIndex(ws).rebuild();
-      getProjection(ws).fireExternalInvalidation({ kind: 'raw-changed', physicalPath: 'model.uml.yaml', changeKind: 'change' });
-    } catch (e) {
-      logger.error(`Reloading after the conversion failed: ${e}`); // the project itself is fine
-    }
+    await reloadProject();
     return result;
   });
 });

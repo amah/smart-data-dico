@@ -5,7 +5,7 @@
  *   - bootstrapApplication() in beforeAll.
  *   - MSW handlers for GET /api/services and GET /api/history.
  *   - Renders inside <Provider store={getStore()}> + <MemoryRouter>.
- *   - Selecting a service enables comparison.
+ *   - The comparison runs by itself, and errors replace the result.
  *   - HEAD/working-copy operand construction and rendered change-row coverage.
  *
  * Criterion #14: does NOT use vi.mock('../../services/api', ...).
@@ -14,13 +14,15 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import React from 'react';
 
 import { bootstrapApplication, getStore } from '../../kernel/bootstrap';
-import LogicalDiffPage, { buildChangeRows, buildLogicalOperand, buildRefOptions } from '../LogicalDiffPage';
+import LogicalDiffPage, { buildLogicalOperand, buildRefOptions, withRef } from '../LogicalDiffPage';
+import { buildChangeRows } from '../../utils/modelChanges';
+import { EMPTY_TREE } from '../../utils/versionLinks';
 import { server } from '../../test/setup';
 
 // ──────────────── Fixtures ────────────────
@@ -113,25 +115,27 @@ describe('LogicalDiffPage — rendered behavior', () => {
     expect(screen.getByRole('heading', { name: /Model diff/i })).toBeInTheDocument();
   });
 
-  it('renders the Compare button in a disabled state before a service is selected', () => {
+  it('compares the last saved version of the whole model with the current files at once', async () => {
+    const bodies: unknown[] = [];
+    server.use(http.post('/api/diff/logical', async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ data: DIFF_RESULT_FIXTURE });
+    }));
     renderPage();
-    const compareBtn = screen.getByRole('button', { name: /Compare/i });
-    expect(compareBtn).toBeDisabled();
+    expect(await screen.findByText('legacyField')).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ left: { type: 'git-ref', ref: 'HEAD' }, right: { type: 'all-services' } });
+    // The entity itself didn't change, only its attribute.
+    expect(screen.getByRole('status')).toHaveTextContent('1 changes');
+    const band = screen.getByRole('button', { name: /1 breaking change/i });
+    expect(band).toHaveAttribute('aria-expanded', 'true');
   });
-  it('selecting a service enables the Compare button', async () => {
+
+  it('shows why a version cannot be read, and no result', async () => {
+    server.use(http.post('/api/diff/logical', () =>
+      HttpResponse.json({ message: 'Version "HEAD" can\'t be read: no such version.' }, { status: 422 })));
     renderPage();
-
-    // Wait for the services dropdown to be populated from the MSW handler.
-    await waitFor(() => {
-      const select = screen.getAllByRole('combobox')[0];
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
-    });
-
-    const serviceSelect = screen.getAllByRole('combobox')[0];
-    fireEvent.change(serviceSelect, { target: { value: 'user-service' } });
-
-    const compareBtn = screen.getByRole('button', { name: /Compare/i });
-    expect(compareBtn).not.toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Version "HEAD" can\'t be read: no such version.');
+    expect(screen.queryByText(/No differences/)).not.toBeInTheDocument();
   });
 
 });
@@ -153,6 +157,36 @@ describe('LogicalDiffPage — diff projection', () => {
       { value: 'remotes/origin/main', label: 'origin/main', group: 'Remote branches' },
       { value: 'abc123456', label: 'abc1234 — feat: add orders', group: 'Commits' },
     ]));
+  });
+
+  it('names a version that a link asks for and the lists do not have', () => {
+    const id = 'a'.repeat(40);
+    expect(withRef([], id)[0].label).toBe('aaaaaaa');
+    expect(withRef([], `${id}^`)[0].label).toBe('Before aaaaaaa');
+    expect(withRef([], EMPTY_TREE)[0].label).toBe('Before the first version');
+    expect(withRef([{ value: 'HEAD', label: 'x' }], 'HEAD')).toHaveLength(1);
+  });
+
+  it('says what changed on an association, by the names of its classes', () => {
+    const side = (name: string, multiplicity: string) => ({
+      source: { entity: 'o', cardinality: 'many', name }, target: { entity: 'u', cardinality: 'one', multiplicity },
+    });
+    const names = { source: 'Order', target: 'User' };
+    const [row] = buildChangeRows({
+      packages: [{
+        status: 'changed', packageName: 'orders', entities: [], rules: [], counts: {},
+        relationships: [{
+          status: 'changed', relationshipUuid: '638ccf12-0000', leftNames: names, rightNames: names,
+          left: side('user', '1'), right: side('customer', '0..1'), changedFields: ['source.name', 'target.multiplicity'],
+        }],
+      }],
+      summary: DIFF_RESULT_FIXTURE.summary,
+    } as any);
+    expect(row).toMatchObject({
+      subject: 'Order → User',
+      before: 'name at Order: user · multiplicity at User: 1',
+      after: 'name at Order: customer · multiplicity at User: 0..1',
+    });
   });
 
   it('maps the default comparison to a real HEAD snapshot before the working copy', () => {

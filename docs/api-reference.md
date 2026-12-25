@@ -337,108 +337,82 @@ GET /search?q={query}
 
 ### Version Control
 
-#### Get Commit History
-
-Retrieves the commit history.
+#### Get the history
 
 ```http
-GET /history
+GET /git/dictionaries/log/.?maxCount=20
 ```
-
-**Optional Parameters**:
-- `limit`: Maximum number of commits to return (default: 10)
-- `offset`: Number of commits to skip (default: 0)
-
-**Response**:
 
 ```json
-[
-  {
-    "hash": "abc123",
-    "message": "Updated User entity",
-    "author": "John Doe",
-    "date": "2023-01-01T12:00:00Z",
-    "changes": {
-      "added": [],
-      "modified": ["user-service/User.yaml"],
-      "deleted": []
-    }
-  },
-  {
-    "hash": "def456",
-    "message": "Added Product entity",
-    "author": "Jane Smith",
-    "date": "2022-12-31T10:30:00Z",
-    "changes": {
-      "added": ["product-service/Product.yaml"],
-      "modified": [],
-      "deleted": []
-    }
-  }
-]
-```
-
-#### Create Commit
-
-Creates a new commit with the current changes.
-
-```http
-POST /commit
-Content-Type: application/json
-Authorization: Bearer your-token
-
 {
-  "message": "Commit message",
-  "author": "Author Name"
+  "commits": [
+    { "hash": "abc123…", "hashAbbrev": "abc123", "author": "John Doe", "date": "2026-01-01T12:00:00Z", "message": "Add suppliers" }
+  ],
+  "total": 1
 }
 ```
 
-**Response**:
+#### Save
+
+Saves all changed, new and deleted files of the project as a new version. Answers 409 when there is
+nothing to save. Editor or administrator.
+
+```http
+POST /save
+
+{ "message": "Add suppliers" }
+```
+
+```json
+{ "data": { "commit": "ghi789…", "files": ["product-service/Supplier.uml.yaml"] } }
+```
+
+#### Compare two versions
+
+```http
+POST /diff/logical
+
+{
+  "left": { "type": "git-ref", "ref": "HEAD" },
+  "right": { "type": "all-services" }
+}
+```
+
+A side is `{ "type": "git-ref", "ref" }` (a branch, tag, commit or tree, optionally with `service` for
+one package), `{ "type": "all-services" }` or `{ "type": "service", "name" }` for the current files.
+A version that can't be read answers 422 with the reason, never an empty result. State machines,
+actions, cases and events are not compared yet.
+
+#### Merge a workspace, or undo a version
+
+Both have a preview that changes nothing:
+
+```http
+POST /merge/preview    { "source": "workspace/draft" }
+POST /revert/preview   { "commitHash": "abc123" }
+```
 
 ```json
 {
-  "message": "Changes committed successfully",
-  "commit": {
-    "hash": "ghi789",
-    "message": "Commit message",
-    "author": "Author Name",
-    "date": "2023-01-02T09:15:00Z",
-    "changes": {
-      "added": ["new-service/NewEntity.yaml"],
-      "modified": ["user-service/User.yaml"],
-      "deleted": []
-    }
+  "data": {
+    "head": "…", "result": "…",
+    "files": ["product-service/Supplier.uml.yaml"], "filesOutside": [],
+    "conflicts": [], "unsaved": [], "empty": false
   }
 }
 ```
 
-#### Revert to Commit
-
-Reverts to a previous commit.
+`head` and `result` can be compared as git refs. `problem` is there when the resulting model couldn't
+be used. Send both back to apply exactly what was previewed:
 
 ```http
-POST /revert
-Content-Type: application/json
-Authorization: Bearer your-token
-
-{
-  "commitId": "abc123"
-}
+POST /merge    { "source": "workspace/draft", "head": "…", "result": "…" }
+POST /revert   { "commitHash": "abc123", "head": "…", "result": "…" }
 ```
 
-**Response**:
-
-```json
-{
-  "message": "Reverted to commit abc123",
-  "commit": {
-    "hash": "jkl012",
-    "message": "Revert to: Updated User entity",
-    "author": "System",
-    "date": "2023-01-03T14:20:00Z"
-  }
-}
-```
+They answer 409, with the project unchanged, for unsaved changes, conflicts, a model that would be
+broken, or a project that changed since the preview. Merging needs an editor or administrator, undoing
+an administrator. `/revert` undoes that one version with a new one; later versions stay.
 
 ### State Machines
 

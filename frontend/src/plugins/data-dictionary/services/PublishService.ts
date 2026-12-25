@@ -5,19 +5,29 @@ export interface SaveResult {
   commitHash?: string;
 }
 
+/** What was previewed: nothing else must be applied in its place. */
+export interface PreviewedResult {
+  head: string;
+  result: string;
+}
+
+/** What a merge or an undo would do. `head` and `result` can be compared as git refs. */
+export interface VersionChangePreview extends PreviewedResult {
+  files: string[];
+  filesOutside: string[];
+  conflicts: string[];
+  unsaved: string[];
+  problem?: string;
+  empty: boolean;
+}
+
 /**
- * Domain-level composite service for "save & publish" operations owned by
- * the data-dictionary plugin.
+ * Saving, publishing, merging and undoing, owned by the data-dictionary plugin.
  *
  * Pattern B per cookbook §3b: wraps GitService (transport) with domain
  * semantics. Constructed inside `dataDictionaryPlugin.initialize` and
- * provided under `PUBLISH_SERVICE_TOKEN`.
- *
- * The `revert` method is a domain add-on — the framework's IGitClient has
- * no `revert` op (verified at dist/spi/providers/i-git-client.d.ts:10-87).
- * We call the legacy `/api/revert` endpoint kept on the backend's
- * versionService for one release. Delete once the upstream framework adds
- * revert.
+ * provided under `PUBLISH_SERVICE_TOKEN`. The framework's git client can't
+ * merge or revert, so those use the backend's own endpoints.
  */
 export class PublishService {
   private readonly http: AxiosInstance;
@@ -29,17 +39,10 @@ export class PublishService {
     this.http = http ?? PublishService.createDefaultHttp();
   }
 
-  /**
-   * Compose: commit current changes with the given message.
-   * Mirror of the deleted legacy commitChanges contract — same
-   * return shape so call-sites stay mechanical.
-   */
+  /** Saves all changes of the project as a new version. */
   async save(message: string): Promise<SaveResult> {
-    const result = await this.git.commit(message);
-    // The framework git commit response shape is { data: { commitHash } }
-    // (matches GitCommitDTO). Return the inner hash if present.
-    const hash = (result as any)?.data?.commitHash ?? (result as any)?.hash;
-    return { commitHash: hash };
+    const response = await this.http.post<{ data: { commit: string } }>('/save', { message });
+    return { commitHash: response.data.data.commit };
   }
 
   /** Compose: push to origin. */
@@ -52,19 +55,29 @@ export class PublishService {
     await this.git.pull(remote);
   }
 
-  /**
-   * Domain add-on. Framework IGitClient has no `revert` op; we call the
-   * legacy `/api/revert` endpoint kept on the backend's versionService
-   * for one release. Delete once the upstream framework lands revert.
-   *
-   * TODO: remove once @hamak/ui-remote-git-fs-backend exposes revert.
-   */
-  async revert(commitHash: string): Promise<{ newCommitHash?: string }> {
+  /** What undoing one saved version would change. Changes nothing. */
+  async previewRevert(commitHash: string): Promise<VersionChangePreview> {
+    return (await this.http.post<{ data: VersionChangePreview }>('/revert/preview', { commitHash })).data.data;
+  }
+
+  /** Undoes one saved version with a new one; later versions stay. */
+  async revert(commitHash: string, previewed?: PreviewedResult): Promise<{ newCommitHash?: string }> {
     const response = await this.http.post<{ data: { newCommitHash?: string } }>(
       '/revert',
-      { commitHash },
+      { commitHash, ...(previewed && { head: previewed.head, result: previewed.result }) },
     );
     return { newCommitHash: response.data?.data?.newCommitHash };
+  }
+
+  /** What merging a workspace into the current one would change. Changes nothing. */
+  async previewMerge(source: string): Promise<VersionChangePreview> {
+    return (await this.http.post<{ data: VersionChangePreview }>('/merge/preview', { source })).data.data;
+  }
+
+  /** Merges a workspace into the current one, completely or not at all. */
+  async merge(source: string, previewed: PreviewedResult): Promise<{ commit: string }> {
+    const { head, result } = previewed;
+    return (await this.http.post<{ data: { commit: string } }>('/merge', { source, head, result })).data.data;
   }
 
   private static createDefaultHttp(): AxiosInstance {

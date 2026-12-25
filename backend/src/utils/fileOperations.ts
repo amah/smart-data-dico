@@ -243,6 +243,8 @@ export interface PackageModel {
   stateMachines: StateMachine[];
   /** Events authored in this package (#201 Phase 2). */
   events: Event[];
+  /** Files left out because they can't be parsed, and why. */
+  unreadable?: string[];
   /** Ownership maps (absolute file path) so writes can find the owning file. */
   ownership: {
     entityByName: Map<string, string>;
@@ -277,6 +279,8 @@ export interface SectionsFile {
   stateMachines: StateMachine[];
   /** Events (#201 Phase 2) */
   events: Event[];
+  /** Why the file couldn't be parsed. It then counts as empty. */
+  unreadable?: string;
 }
 
 /**
@@ -300,7 +304,7 @@ export function parseSectionsFromString(raw: string, label: string, filename?: s
     return sectionsOf(parseYamlOrJson(raw), label, filename);
   } catch (e) {
     logger.warn(`Failed to parse YAML: ${label}: ${e}`);
-    return sectionsOf(null, label);
+    return { ...sectionsOf(null, label), unreadable: `${filename ?? label}: ${e instanceof Error ? e.message : e}` };
   }
 }
 
@@ -426,6 +430,9 @@ export function mergePackageSections(
       stateMachineByOwnerAndName: new Map(),
     },
   };
+
+  const unreadable = parsed.flatMap((p) => p.sections.unreadable ?? []);
+  if (unreadable.length > 0) model.unreadable = unreadable;
 
   for (const { label, sections } of parsed) {
     for (const raw of sections.entities) {

@@ -204,32 +204,31 @@ authoring files by hand.
 
 The system includes version control to track changes to your data dictionaries.
 
-### Viewing Commit History
+### Saving
 
-1. Click on "Version Control" in the main navigation
-2. The history page displays all commits
-3. Each commit shows:
-   - Commit ID
-   - Commit message
-   - Author
-   - Date and time
-   - Changes made (entities added, modified, or deleted)
+Open the workspace menu at the top right and choose **Save & Publish**. **Save** keeps all changes of
+the project as a new version; **Publish** sends the saved versions to the team.
 
-### Creating a Commit
+### Comparing versions
 
-1. Make changes to one or more entities
-2. Click on "Version Control" in the main navigation
-3. Click "Commit Changes"
-4. Enter a commit message describing the changes
-5. Click "Commit" to save the changes
+**Model Diff** compares your last saved version with the current files as soon as it opens. Choose
+other versions, workspaces or one package at the top; the address can be shared. If a version can't be
+read, the page says why. State machines, actions, cases and events are not compared yet.
 
-### Reverting to a Previous Version
+**History**, in the workspace menu, lists the saved versions. **What changed** compares a version with
+the one before it, **With now** with the current files.
 
-1. Click on "Version Control" in the main navigation
-2. Find the commit you want to revert to
-3. Click "Revert to this Version"
-4. Confirm the reversion
-5. Note: This will create a new commit that reverts to the selected version
+### Undoing a version
+
+In **History**, click **Undo…** next to a version. You first see what would change. **Undo version**
+then takes back that one version and saves the result as a new one. Later versions stay.
+
+### Merging a workspace
+
+Choose **Merge** in the workspace menu, then the workspace to bring into the current one. You see its
+changes before you confirm. A merge is done completely or not at all: with unsaved changes, with the
+same lines changed on both sides, or when the resulting model would be broken, it is refused with the
+reason and your files stay as they are.
 
 ## Visualization
 
@@ -391,9 +390,10 @@ Authorization: Bearer your-token
 
 #### Version Control
 
-- `GET /api/history`: Get commit history
-- `POST /api/commit`: Create a new commit
-- `POST /api/revert`: Revert to a previous commit
+- `POST /api/save`: Save all changes as a new version
+- `POST /api/diff/logical`: Compare two versions
+- `POST /api/merge/preview`, `POST /api/merge`: Merge a workspace into the current one
+- `POST /api/revert/preview`, `POST /api/revert`: Undo one saved version
 
 #### Search
 

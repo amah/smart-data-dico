@@ -69,9 +69,17 @@ export interface AttributeLogicalDiff {
 export interface RelationshipLogicalDiff {
   status: DiffStatus;
   relationshipUuid: string;
+  /** Names of the entities at the source and target, on each side that has it. */
+  leftNames?: EndNames;
+  rightNames?: EndNames;
   left?: Relationship;
   right?: Relationship;
   changedFields?: string[];
+}
+
+export interface EndNames {
+  source: string;
+  target: string;
 }
 
 export interface ConstraintLogicalDiff {
@@ -121,6 +129,8 @@ export interface PackageSnapshot {
 /** A complete model snapshot — one or more packages. */
 export interface ModelSnapshot {
   packages: PackageSnapshot[];
+  /** Names by uuid of all entities of the project, also those outside `packages`. */
+  entityNames?: Record<string, string>;
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -161,6 +171,9 @@ export function diffModels(left: ModelSnapshot, right: ModelSnapshot): LogicalDi
     }
   }
 
+  const leftNames = nameResolver(left);
+  const rightNames = nameResolver(right);
+
   const allPackageNames = new Set([...leftByName.keys(), ...rightByName.keys()]);
   const packageDiffs: PackageDiff[] = [];
 
@@ -171,7 +184,7 @@ export function diffModels(left: ModelSnapshot, right: ModelSnapshot): LogicalDi
     if (!leftPkg && rightPkg) {
       // Added package
       const entities = rightPkg.entities.map(e => diffEntityAdded(e));
-      const relationships = rightPkg.relationships.map(r => diffRelAdded(r));
+      const relationships = rightPkg.relationships.map(r => diffRelAdded(r, rightNames));
       const rules = rightPkg.rules.map(r => diffRuleAdded(r));
       packageDiffs.push({
         status: 'added',
@@ -189,7 +202,7 @@ export function diffModels(left: ModelSnapshot, right: ModelSnapshot): LogicalDi
       const entities = leftPkg.entities
         .filter(e => !movedEntities.has(e.uuid))
         .map(e => diffEntityRemoved(e));
-      const relationships = leftPkg.relationships.map(r => diffRelRemoved(r));
+      const relationships = leftPkg.relationships.map(r => diffRelRemoved(r, leftNames));
       const rules = leftPkg.rules.map(r => diffRuleRemoved(r));
       packageDiffs.push({
         status: 'removed',
@@ -206,7 +219,7 @@ export function diffModels(left: ModelSnapshot, right: ModelSnapshot): LogicalDi
     const entities = diffEntityLists(
       leftPkg!.entities, rightPkg!.entities, movedEntities, pkgName,
     );
-    const relationships = diffRelationshipLists(leftPkg!.relationships, rightPkg!.relationships);
+    const relationships = diffRelationshipLists(leftPkg!.relationships, rightPkg!.relationships, leftNames, rightNames);
     const rules = diffRuleLists(leftPkg!.rules, rightPkg!.rules);
     const counts = buildPackageCounts(entities, relationships, rules);
 
@@ -409,7 +422,9 @@ function diffAttrFields(left: Attribute, right: Attribute): string[] {
   if ((left.description || '') !== (right.description || '')) changed.push('description');
   if (!!left.primaryKey !== !!right.primaryKey) changed.push('primaryKey');
   if (!!left.unique !== !!right.unique) changed.push('unique');
-  if (JSON.stringify(left.validation || {}) !== JSON.stringify(right.validation || {})) changed.push('validation');
+  for (const key of ['defaultValue', 'examples', 'validation', 'items', 'properties'] as const) {
+    if (stable(left[key]) !== stable(right[key])) changed.push(key);
+  }
   if (!metadataEqual(left.metadata, right.metadata)) changed.push('metadata');
   return changed;
 }
@@ -418,7 +433,26 @@ function diffAttrFields(left: Attribute, right: Attribute): string[] {
 // Relationship diff
 // ────────────────────────────────────────────────────────────────────────
 
-function diffRelationshipLists(left: Relationship[], right: Relationship[]): RelationshipLogicalDiff[] {
+type NameOf = (entity: string) => string;
+
+/** An entity's name from its uuid; what is stored when there is no such entity. */
+function nameResolver(model: ModelSnapshot): NameOf {
+  const names = new Map(Object.entries(model.entityNames ?? {}));
+  for (const pkg of model.packages) for (const e of pkg.entities) names.set(e.uuid, e.name);
+  return entity => names.get(entity) ?? entity;
+}
+
+const endNames = (rel: Relationship, nameOf: NameOf): EndNames => ({
+  source: nameOf(rel.source.entity),
+  target: nameOf(rel.target.entity),
+});
+
+function diffRelationshipLists(
+  left: Relationship[],
+  right: Relationship[],
+  leftName: NameOf,
+  rightName: NameOf,
+): RelationshipLogicalDiff[] {
   const diffs: RelationshipLogicalDiff[] = [];
   const leftByUuid = new Map(left.map(r => [r.uuid, r]));
   const rightByUuid = new Map(right.map(r => [r.uuid, r]));
@@ -427,14 +461,16 @@ function diffRelationshipLists(left: Relationship[], right: Relationship[]): Rel
   for (const [uuid, r] of rightByUuid) {
     const l = leftByUuid.get(uuid);
     if (!l) {
-      diffs.push(diffRelAdded(r));
+      diffs.push(diffRelAdded(r, rightName));
       continue;
     }
     matched.add(uuid);
-    const changedFields = diffRelFields(l, r);
+    const changedFields = diffRelFields(l, r, leftName, rightName);
     diffs.push({
       status: changedFields.length > 0 ? 'changed' : 'unchanged',
       relationshipUuid: uuid,
+      leftNames: endNames(l, leftName),
+      rightNames: endNames(r, rightName),
       left: l,
       right: r,
       changedFields: changedFields.length > 0 ? changedFields : undefined,
@@ -443,36 +479,36 @@ function diffRelationshipLists(left: Relationship[], right: Relationship[]): Rel
 
   for (const [uuid, l] of leftByUuid) {
     if (matched.has(uuid)) continue;
-    diffs.push(diffRelRemoved(l));
+    diffs.push(diffRelRemoved(l, leftName));
   }
 
   return diffs;
 }
 
-function diffRelAdded(rel: Relationship): RelationshipLogicalDiff {
-  return { status: 'added', relationshipUuid: rel.uuid, right: rel };
+function diffRelAdded(rel: Relationship, nameOf: NameOf): RelationshipLogicalDiff {
+  return { status: 'added', relationshipUuid: rel.uuid, right: rel, rightNames: endNames(rel, nameOf) };
 }
 
-function diffRelRemoved(rel: Relationship): RelationshipLogicalDiff {
-  return { status: 'removed', relationshipUuid: rel.uuid, left: rel };
+function diffRelRemoved(rel: Relationship, nameOf: NameOf): RelationshipLogicalDiff {
+  return { status: 'removed', relationshipUuid: rel.uuid, left: rel, leftNames: endNames(rel, nameOf) };
 }
 
-function diffRelFields(left: Relationship, right: Relationship): string[] {
+function diffRelFields(left: Relationship, right: Relationship, leftName: NameOf, rightName: NameOf): string[] {
   const changed: string[] = [];
   if ((left.description || '') !== (right.description || '')) changed.push('description');
   if ((left.type || '') !== (right.type || '')) changed.push('type');
-  if (left.source.entity !== right.source.entity) changed.push('source.entity');
-  if (left.source.cardinality !== right.source.cardinality) changed.push('source.cardinality');
-  if (left.target.entity !== right.target.entity) changed.push('target.entity');
-  if (left.target.cardinality !== right.target.cardinality) changed.push('target.cardinality');
+  if (stereotypesOf(left).join() !== stereotypesOf(right).join()) changed.push('stereotype');
   for (const side of ['source', 'target'] as const) {
+    // When the class is deleted, its uuid turns into its name: still the same end.
+    if (left[side].entity !== right[side].entity && leftName(left[side].entity) !== rightName(right[side].entity)) changed.push(`${side}.entity`);
+    if ((left[side].name || '') !== (right[side].name || '')) changed.push(`${side}.name`);
+    if (left[side].cardinality !== right[side].cardinality) changed.push(`${side}.cardinality`);
+    if (stereotypesOf(left[side]).join() !== stereotypesOf(right[side]).join()) changed.push(`${side}.stereotype`);
+    if ((left[side].referenceAttributes || []).join() !== (right[side].referenceAttributes || []).join()) changed.push(`${side}.referenceAttributes`);
     // Exact multiplicities only: a changed one/many is already listed above.
     if (multiplicityOf(left[side]) !== multiplicityOf(right[side]) && left[side].cardinality === right[side].cardinality) changed.push(`${side}.multiplicity`);
     if (aggregationOf(left[side]) !== aggregationOf(right[side])) changed.push(`${side}.aggregation`);
   }
-  const lRef = (left.source.referenceAttributes || []).join(',');
-  const rRef = (right.source.referenceAttributes || []).join(',');
-  if (lRef !== rRef) changed.push('source.referenceAttributes');
   if (!metadataEqual(left.metadata, right.metadata)) changed.push('metadata');
   return changed;
 }
@@ -591,6 +627,15 @@ function diffRuleFields(left: Rule, right: Rule): string[] {
 // ────────────────────────────────────────────────────────────────────────
 // Helpers
 // ────────────────────────────────────────────────────────────────────────
+
+/** A text to compare values by: the order of keys doesn't count, nor whether something empty is written down. */
+function stable(value: unknown): string {
+  const sorted = (_key: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : v);
+  const text = JSON.stringify(value, sorted);
+  return text === '{}' || text === '[]' || text === 'null' || text === undefined ? '' : text;
+}
 
 /** Shallow metadata equality (order-insensitive). */
 function metadataEqual(a: MetadataEntry[] | undefined, b: MetadataEntry[] | undefined): boolean {
