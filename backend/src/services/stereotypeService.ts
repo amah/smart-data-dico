@@ -129,7 +129,8 @@ export class StereotypeService {
     // definition wins over one with the same id from a profile.
     const own = new Set(merged.map(s => s.id));
     const all = [
-      ...merged.map(s => ({ ...s, metaclass: metaclassOf(s) })),
+      // A definition written without fields has no list of them.
+      ...merged.map(s => ({ ...s, metadataDefinitions: s.metadataDefinitions ?? [], metaclass: metaclassOf(s) })),
       ...(await listProfileStereotypes()).filter(s => !own.has(s.id)),
     ];
 

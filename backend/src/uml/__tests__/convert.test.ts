@@ -102,8 +102,8 @@ describe('dictionary to UML', () => {
     expect(silent).toEqual([]);
   }, 60_000);
 
-  it('converts the bundled sample without loss', () => {
-    const root = path.resolve(__dirname, '../../../../samples/eshop');
+  it('converts the earlier version of the bundled sample without loss', () => {
+    const root = path.resolve(__dirname, 'fixtures/eshop');
     const files: ProjectFiles = new Map();
     const walk = (dir: string) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).forEach((e) => {
       const rel = dir ? `${dir}/${e.name}` : e.name;

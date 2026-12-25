@@ -1,10 +1,11 @@
 /**
- * Converts a dictionary project to the UML format, into a new folder. The
- * original is only read.
+ * Converts a dictionary project to the UML format, into a new folder or, with
+ * `--in-place`, where it is. Only the latter changes the original.
  *
  * Usage:
  *   npm run convert:uml -- <projectDir> <newDir>          to UML
  *   npm run convert:uml -- <projectDir> --check           only report
+ *   npm run convert:uml -- <projectDir> --in-place        to UML, keeping a backup in .dico/backups
  *   npm run convert:uml -- --back <umlProjectDir> <newDir>  to the earlier format
  *
  * Exit code: 0 when done, 1 when something would be lost (nothing is written).
@@ -12,26 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { dictionaryToUml, umlToDictionary, type Conversion } from '../uml/convert.js';
-
-const TEXT = /\.(ya?ml|json|md)$/i;
-
-export function readProject(root: string): { text: Map<string, string>; all: string[] } {
-  const text = new Map<string, string>();
-  const all: string[] = [];
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const rel = dir ? `${dir}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules' && entry.name !== '.git') walk(rel);
-      } else if (entry.isFile()) {
-        all.push(rel);
-        if (TEXT.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'));
-      }
-    }
-  };
-  walk('');
-  return { text, all };
-}
+import { convertInPlace, projectName, readProject } from '../uml/projectFolder.js';
 
 /** Writes to a folder that must be new or empty, and outside the original. */
 export function writeProject(source: string, target: string, conversion: Conversion, all: string[], text: Map<string, string>): void {
@@ -54,13 +36,19 @@ function main(argv: string[]): number {
   const flags = argv.filter((a) => a.startsWith('-'));
   const [from, to] = argv.filter((a) => !a.startsWith('-'));
   const check = flags.includes('--check');
-  if (!from || (!to && !check) || flags.some((f) => f !== '--check' && f !== '--back')) {
-    console.log('Usage: convert:uml -- <projectDir> <newDir> | <projectDir> --check | --back <umlProjectDir> <newDir>');
+  const inPlace = flags.includes('--in-place');
+  if (!from || (!to && !check && !inPlace) || (inPlace && (to || flags.length > 1)) || flags.some((f) => !['--check', '--back', '--in-place'].includes(f))) {
+    console.log('Usage: convert:uml -- <projectDir> <newDir> | <projectDir> --check | <projectDir> --in-place | --back <umlProjectDir> <newDir>');
     return 2;
   }
   const source = path.resolve(from);
+  if (inPlace) {
+    const { name, packages, classes, associations, backup } = convertInPlace(source);
+    console.log(`${name}: ${packages} packages, ${classes} classes, ${associations} associations converted. The earlier files are in ${path.join(source, backup)}`);
+    return 0;
+  }
   const { text, all } = readProject(source);
-  const conversion = flags.includes('--back') ? umlToDictionary(text) : dictionaryToUml(text, path.basename(source));
+  const conversion = flags.includes('--back') ? umlToDictionary(text) : dictionaryToUml(text, projectName(source));
   const list = (title: string, lines: string[]) => { if (lines.length > 0) console.log(`\n${title}\n${lines.map((l) => `  - ${l}`).join('\n')}`); };
   const { model, notes, losses, problems } = conversion;
   const count = (metaclass: string) => model.packages.flatMap((p) => p.packagedElements).filter((e) => e.metaclass === metaclass).length;

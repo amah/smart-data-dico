@@ -39,23 +39,17 @@ export function writeActiveProject(dir: string): void {
 }
 
 /**
- * Initialise an empty dico project at `dir` (no-op for an existing one). Ports
- * cli.js's first-run bootstrap: project marker + .dico/ with default
- * stereotypes copied from the bundled sample.
+ * Initialise an empty dico project at `dir` (no-op for an existing one), in the
+ * UML format. Same files as `newProject` in backend/src/uml/projectFolder.ts.
  */
-export function scaffoldProject(dir: string, sampleRoot: string): void {
-  fs.mkdirSync(path.join(dir, '.dico'), { recursive: true });
-  const configPath = path.join(dir, 'dico.config.json');
-  if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(configPath, JSON.stringify({ version: 1 }, null, 2) + '\n', 'utf-8');
-  }
-  const srcStereo = path.join(sampleRoot, '.dico', 'stereotypes.yaml');
-  const dstStereo = path.join(dir, '.dico', 'stereotypes.yaml');
-  if (fs.existsSync(srcStereo) && !fs.existsSync(dstStereo)) {
-    fs.copyFileSync(srcStereo, dstStereo);
-  } else if (!fs.existsSync(dstStereo)) {
-    fs.writeFileSync(dstStereo, '[]', 'utf-8');
-  }
+export function scaffoldProject(dir: string): void {
+  if (isDicoProject(dir)) return;
+  const folder = path.basename(dir);
+  const name = (folder === 'data-dictionaries' ? path.basename(path.dirname(dir)) : folder) || 'model';
+  fs.mkdirSync(dir, { recursive: true });
+  const model = path.join(dir, 'model.uml.yaml');
+  if (!fs.existsSync(model)) fs.writeFileSync(model, `model: ${JSON.stringify(name)}\numl: 2.5.1\n`, 'utf-8');
+  fs.writeFileSync(path.join(dir, 'dico.config.json'), JSON.stringify({ version: 1, format: 'uml' }, null, 2) + '\n', 'utf-8');
 }
 
 /**

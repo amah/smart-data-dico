@@ -1,0 +1,40 @@
+package: order-service
+packagedElements:
+  - metaclass: Class
+    id: e833bfe9-c84c-4369-b5b3-3553f438e962
+    name: Address
+    description: Postal address value object, embedded in orders (shipping & billing)
+    appliedStereotypes:
+      persistence::MappedClass: { package: com.eshop.order, embeddable: true }
+    ownedAttributes:
+      - id: 12b79feb-225a-408d-9f55-6cf5ddbfcfa4
+        name: fullName
+        description: Recipient's full name
+        type: String
+        multiplicity: 1
+      - id: 8f5d2de4-57e8-4eaa-aa45-15e20203507b
+        name: street
+        description: Street address
+        type: String
+        multiplicity: 1
+      - { id: de95d1a8-98a0-4d5d-baf9-e429a7f529f2, name: city, description: City, type: String, multiplicity: 1 }
+      - id: cdbbca7c-2570-4842-b57c-0684d4c72abd
+        name: state
+        description: State or province
+        type: String
+        multiplicity: 1
+      - id: 92300ed5-2c4e-4ae7-927f-0ee8f7335db1
+        name: postalCode
+        description: Postal or ZIP code
+        type: String
+        multiplicity: 1
+      - id: 9221205d-2a6c-4e79-b098-ddd1305c6427
+        name: country
+        description: Country
+        type: country-ref
+        multiplicity: 1
+      - id: 032f19e4-79e4-40a5-b0a3-02032251d052
+        name: phoneNumber
+        description: Contact phone number (shipping only)
+        type: String
+        multiplicity: 0..1

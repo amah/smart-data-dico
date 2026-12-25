@@ -1,0 +1,38 @@
+package: product-service
+packagedElements:
+  - metaclass: Association
+    id: bd1f1de4-071c-4c30-a405-9121a94e3e84
+    description: Product belongs to a category
+    memberEnds:
+      - { name: category, type: Category, multiplicity: 1 }
+      - { name: products, type: Product, multiplicity: "*" }
+  - metaclass: Association
+    id: 1995b378-9a5f-46cb-89ac-fc1d416d245d
+    description: Category can have a parent category
+    memberEnds:
+      - { name: parent, type: Category, multiplicity: 1 }
+      - { name: children, type: Category, multiplicity: "*" }
+  - metaclass: Association
+    id: 6cb68d7d-bb29-4b28-a916-e8874e15abbc
+    description: Review is about a product
+    memberEnds:
+      - { name: product, type: Product, multiplicity: 1 }
+      - { name: reviews, type: Review, multiplicity: "*" }
+  - metaclass: Association
+    id: c8a71534-64b3-4eb3-94b1-1aab4e43ab8c
+    description: Review written by a user
+    memberEnds:
+      - { name: author, type: user-service::User, multiplicity: 1 }
+      - { name: reviews, type: Review, multiplicity: "*" }
+  - metaclass: Association
+    id: 8b731120-5c05-4f5e-90ba-de0afb391855
+    description: Reply to a review
+    memberEnds:
+      - { name: review, type: Review, multiplicity: 1 }
+      - { name: replies, type: ReviewReply, multiplicity: "*" }
+  - metaclass: Association
+    id: bd02229a-bcfd-4b5c-8052-c81053750070
+    description: Review reply written by a user
+    memberEnds:
+      - { name: author, type: user-service::User, multiplicity: 1 }
+      - { name: replies, type: ReviewReply, multiplicity: "*" }

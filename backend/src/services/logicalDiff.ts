@@ -579,7 +579,8 @@ function diffRuleFields(left: Rule, right: Rule): string[] {
   if (left.name !== right.name) changed.push('name');
   if (left.description !== right.description) changed.push('description');
   if (left.severity !== right.severity) changed.push('severity');
-  if (left.enforcement !== right.enforcement) changed.push('enforcement');
+  // The rule service fills in the default; files can leave it out.
+  if ((left.enforcement ?? 'advisory') !== (right.enforcement ?? 'advisory')) changed.push('enforcement');
   if (left.scope !== right.scope) changed.push('scope');
   if (JSON.stringify(left.targets) !== JSON.stringify(right.targets)) changed.push('targets');
   if (JSON.stringify(left.expression || null) !== JSON.stringify(right.expression || null)) changed.push('expression');

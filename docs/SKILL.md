@@ -11,11 +11,15 @@ These dictionary projects are usually separate from the application source: they
 the data files, not the app's TypeScript. This skill works in any such project.
 
 This skill folder bundles the project's docs. The authoritative format spec is
-**`format-reference.md`** (read it first); `user-guide.md`, `api-reference.md`,
+**`uml-format.md`** for projects in the UML format and **`format-reference.md`** for the earlier one; `user-guide.md`, `api-reference.md`,
 `deployment.md`, and `adr/` provide supporting context.
 
 ## Step 0 — orient
 
+0. Open `dico.config.json`. If it has `"format": "uml"`, the model is in `*.uml.yaml` files: follow
+   **`uml-format.md`** instead, and ignore the file layout, key names and UUID rules below. Never
+   add `*.model.yaml` or `package.yaml` files to such a project. The three governance concepts
+   still apply. Everything else on this page is about the earlier format.
 1. Read **`format-reference.md`** (in this skill's directory) for the section you're touching.
 2. If an example already exists in the project (another package's `*.model.yaml`,
    `relationships.model.yaml`, etc.), mirror its style and conventions.

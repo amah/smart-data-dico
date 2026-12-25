@@ -53,6 +53,14 @@ export class UmlStorageBackend implements IStorageBackend {
     return { isUml: !!project, problems: project?.problems ?? [] };
   }
 
+  /** Every file may be different now, and even the format. */
+  async reload(ws: WorkspaceId): Promise<void> {
+    await this.checking?.catch(() => undefined);
+    this.open = undefined;
+    await this.current(ws);
+    storageRegistry.notifyChange();
+  }
+
   /** Look at the files again on the next read. */
   private recheck(): void {
     if (this.open) this.open.checkedAt = 0;
@@ -142,7 +150,7 @@ export class UmlStorageBackend implements IStorageBackend {
     }
     const real = await this.files.stat(ws, path).catch(ignoreMissing);
     if (real) return real;
-    if ([...open.project.view.keys()].some((p) => p.startsWith(`${file}/`))) return { ...at, isDirectory: true, size: 0, etag: '0' };
+    if ([...open.project.view.keys()].some((p) => file === '' || p.startsWith(`${file}/`))) return { ...at, isDirectory: true, size: 0, etag: '0' };
     throw new NotFoundError(ws, path);
   }
 

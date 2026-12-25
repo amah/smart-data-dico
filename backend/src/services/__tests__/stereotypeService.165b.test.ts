@@ -193,7 +193,7 @@ describe('AC#6: schemaEntityService.list() returns 7 schema-entities on migrated
 
   it('migrated eshop fixture has exactly 7 schema-entities', async () => {
     // Use the actual eshop sample directory
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -210,7 +210,7 @@ describe('AC#6: schemaEntityService.list() returns 7 schema-entities on migrated
   });
 
   it('each entity has stereotype === "metadata-schema" and valid uuid', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -231,7 +231,7 @@ describe('AC#6: schemaEntityService.list() returns 7 schema-entities on migrated
 
 describe('AC#7: findByName("pii") returns the pii schema-entity', () => {
   it('finds pii by name', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -291,7 +291,7 @@ describe('AC#4: getAllStereotypes() byte-identical to pre-#165b', () => {
   };
 
   it('all 7 stereotypes present with correct ids', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -312,7 +312,7 @@ describe('AC#4: getAllStereotypes() byte-identical to pre-#165b', () => {
   });
 
   it('pii stereotype has correct metadataDefinitions (AC#5)', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -336,7 +336,7 @@ describe('AC#4: getAllStereotypes() byte-identical to pre-#165b', () => {
   });
 
   it('aggregate-root stereotype — slug preserved (AI prompt dependency)', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -354,7 +354,7 @@ describe('AC#4: getAllStereotypes() byte-identical to pre-#165b', () => {
   });
 
   it('event stereotype — "event" slug preserved (AI prompt dependency)', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 
@@ -512,7 +512,7 @@ describe('AC#1: all 7 schema-entity files exist', () => {
   ];
 
   it('all expected files present in samples/eshop/.dico/schemas/', () => {
-    const schemasDir = path.join(__dirname, '../../../../samples/eshop/.dico/schemas');
+    const schemasDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop/.dico/schemas');
 
     for (const filename of EXPECTED_FILES) {
       const filePath = path.join(schemasDir, filename);
@@ -529,7 +529,7 @@ describe('AC#3: stereotypes.yaml is empty []', () => {
   it('samples/eshop/.dico/stereotypes.yaml contains []', () => {
     const stereotypesFile = path.join(
       __dirname,
-      '../../../../samples/eshop/.dico/stereotypes.yaml',
+      '../../uml/__tests__/fixtures/eshop/.dico/stereotypes.yaml',
     );
     const content = fs.readFileSync(stereotypesFile, 'utf8');
     const parsed = YAML.parse(content);
@@ -544,7 +544,7 @@ describe('AC#3: stereotypes.yaml is empty []', () => {
 
 describe('AC#14: multi-kind YAML semantics (#106)', () => {
   it('loadSchemaPackage() returns 8 entities (7 schema-entities + 1 marker)', async () => {
-    const eshopDir = path.join(__dirname, '../../../../samples/eshop');
+    const eshopDir = path.join(__dirname, '../../uml/__tests__/fixtures/eshop');
     testDataDir = eshopDir;
     await useBackendAt(eshopDir);
 

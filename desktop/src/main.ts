@@ -16,7 +16,6 @@ import { ServerHost } from './serverHost';
 import { buildMenu } from './menu';
 import {
   resolveInitialDataDir,
-  sampleRoot,
   scaffoldProject,
   isDicoProject,
   writeActiveProject,
@@ -86,7 +85,7 @@ async function openFolder(): Promise<void> {
 
   const dir = result.filePaths[0];
   // A fresh / empty folder becomes a new project; an existing one is left as-is.
-  if (!isDicoProject(dir)) scaffoldProject(dir, sampleRoot(RES));
+  if (!isDicoProject(dir)) scaffoldProject(dir);
   writeActiveProject(dir);
   await safeLoad(LOADING_HTML);
   await host.switchTo(dir);

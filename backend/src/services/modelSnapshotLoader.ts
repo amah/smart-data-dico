@@ -19,7 +19,12 @@ import {
   ParsedSections,
 } from '../utils/fileOperations.js';
 import { config } from '../kernel/config.js';
+import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
+import { wsId } from '../storage/contract/types.js';
+import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
+import { dictionaryToUml } from '../uml/convert.js';
 import { UmlProject } from '../uml/project.js';
+import { projectName } from '../uml/projectFolder.js';
 import { isUmlFile } from '../uml/umlFiles.js';
 import { logger } from '../utils/logger.js';
 import { exec } from 'child_process';
@@ -269,15 +274,31 @@ function toSnapshot(packageName: string, parsed: ParsedSections[]): PackageSnaps
   };
 }
 
-/** The project at the ref when it was in the UML format then, whatever it is now. */
+async function isUmlNow(): Promise<boolean> {
+  try {
+    const backend = storageRegistry.getBackend();
+    return backend instanceof UmlStorageBackend && (await backend.status(wsId('dictionaries'))).isUml;
+  } catch {
+    return false; // no project is open
+  }
+}
+
+/**
+ * The project at the ref as a UML project: when it was one then, or when it
+ * has been converted since. Without the same conversion, a comparison with the
+ * present would list every older spelling as a change.
+ */
 async function openUmlAtRef(ref: string, prefix: string): Promise<UmlProject | null> {
   const settings = await readFileAtRef(ref, `${prefix}dico.config.json`);
-  if (!settings || !/"format"\s*:\s*"uml"/.test(settings)) return null;
+  if (!settings) return null;
+  const wasUml = /"format"\s*:\s*"uml"/.test(settings);
+  if (!wasUml && !(await isUmlNow())) return null;
+  const holdsModel = wasUml ? isUmlFile : (p: string) => /\.(ya?ml|json)$/.test(p) && !/(^|\/)node_modules\//.test(p);
   const { stdout } = await execAsync(
     `git ls-tree -r -z --name-only --full-tree "${ref}" "${prefix || '.'}"`,
     { cwd: process.cwd(), maxBuffer: 50 * 1024 * 1024 },
   );
-  const files = stdout.split('\0').filter(Boolean).map(p => p.slice(prefix.length)).filter(isUmlFile);
+  const files = stdout.split('\0').filter(Boolean).map(p => p.slice(prefix.length)).filter(holdsModel);
   const texts = new Map([['dico.config.json', settings]]);
   const next = async (): Promise<void> => {
     for (let file = files.shift(); file !== undefined; file = files.shift()) {
@@ -286,7 +307,14 @@ async function openUmlAtRef(ref: string, prefix: string): Promise<UmlProject | n
     }
   };
   await Promise.all(Array.from({ length: 8 }, next));
-  const project = UmlProject.open(texts);
+  let project: UmlProject;
+  try {
+    project = UmlProject.open(wasUml ? texts : dictionaryToUml(texts, projectName(config.dataDir)).files);
+  } catch (e) {
+    if (wasUml) throw e;
+    logger.warn(`The project at '${ref}' can't be converted to UML, so it is read as it is: ${e}`);
+    return null;
+  }
   project.problems.forEach(p => logger.warn(`UML project at '${ref}': ${p}`));
   return project;
 }

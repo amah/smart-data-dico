@@ -240,7 +240,7 @@ describe('round-trip AC#8 — slug identity preserved', () => {
 describe('AC#2 — migrated schema-entity YAML files parse correctly', () => {
   const schemasDir = path.join(
     __dirname,
-    '../../../../samples/eshop/.dico/schemas',
+    '../../uml/__tests__/fixtures/eshop/.dico/schemas',
   );
 
   const expectedSlugs = [
@@ -287,7 +287,7 @@ describe('AC#2 — migrated schema-entity YAML files parse correctly', () => {
   it('AC#3 — stereotypes.yaml is emptied to []', () => {
     const stereotypesFile = path.join(
       __dirname,
-      '../../../../samples/eshop/.dico/stereotypes.yaml',
+      '../../uml/__tests__/fixtures/eshop/.dico/stereotypes.yaml',
     );
     const content = fs.readFileSync(stereotypesFile, 'utf8');
     // Should parse as an empty array

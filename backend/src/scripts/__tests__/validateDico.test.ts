@@ -17,15 +17,16 @@ import { handWritten } from '../../uml/__tests__/handWritten.js';
 import { validateProject, Report, printReport } from '../validateDico.js';
 
 const SAMPLE_DIR = path.resolve(__dirname, '../../../../samples/eshop');
+const EARLIER_DIR = path.resolve(__dirname, '../../uml/__tests__/fixtures/eshop');
 
 afterEach(() => {
   storageRegistry.reset();
 });
 
 describe('validateDico', () => {
-  it('passes (0 errors) on the shipped eshop sample', async () => {
+  it.each([['the shipped eshop sample', SAMPLE_DIR], ['its earlier-format version', EARLIER_DIR]])('passes (0 errors) on %s', async (_, dir) => {
     const report = new Report();
-    await validateProject(SAMPLE_DIR, report);
+    await validateProject(dir, report);
     const errors = report.findings.filter(f => f.severity === 'error');
     expect(errors).toEqual([]);
     expect(report.errorCount).toBe(0);

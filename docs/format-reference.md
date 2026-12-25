@@ -1,6 +1,8 @@
-# Data Dictionary Format Reference
+# Data Dictionary Format Reference (earlier format)
 
-This is the authoritative, human-readable reference for the on-disk format of a Smart Data Dictionary project. It consolidates what was previously spread across `CLAUDE.md`, `docs/deployment.md`, the TypeScript models, and the `samples/eshop/` fixture.
+> New projects use the UML format, described in `uml-format.md` and marked by `"format": "uml"` in `dico.config.json`. The app still opens and saves projects in the format below, and can convert them (**Convert to UML…** in the project menu).
+
+This is the authoritative, human-readable reference for the earlier on-disk format of a Smart Data Dictionary project. It consolidates what was previously spread across `CLAUDE.md`, `docs/deployment.md`, the TypeScript models, and the sample project.
 
 A project is **file-based**: a folder tree of YAML and JSON, version-controlled with git. There is no database. The format is defined by the TypeScript models under `backend/src/models/` — this document explains them; those files (and their JSON Schema validators) are the source of truth if the two ever disagree.
 
@@ -799,5 +801,5 @@ when any error is found (warnings alone exit 0). Script:
 - `CLAUDE.md` — architecture overview and the concept-level rationale (#85, #106, #107).
 - `docs/deployment.md` — desktop vs. server file layout and configuration.
 - `docs/api-reference.md` + Swagger UI at `/api-docs` — the REST surface.
-- `samples/eshop/` — a complete worked project exercising every section above.
+- `backend/src/uml/__tests__/fixtures/eshop/` — a complete worked project exercising every section above. `samples/eshop/` is the same project in the UML format.
 - `backend/src/models/` — the TypeScript types and JSON Schema validators that define this format.

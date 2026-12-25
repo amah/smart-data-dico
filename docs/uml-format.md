@@ -2,17 +2,20 @@
 
 The model as UML 2.5.1, in YAML. The names of the keys and element kinds are UML's. The YAML is ours: UML's own file format is XMI.
 
-> **Status:** the app opens and saves projects in this format as well as the earlier one (`format-reference.md`). New projects are created in the earlier format; use the converter to get a UML one.
+> **Status:** this is the main format. New projects are created in it. The app still opens and saves projects in the earlier one (`format-reference.md`), and offers to convert them.
 
 ```bash
 cd backend
 npm run convert:uml -- <projectDir> --check      # report only
 npm run convert:uml -- <projectDir> <newDir>     # write the UML project to a new folder
+npm run convert:uml -- <projectDir> --in-place   # convert the project where it is
 npm run convert:uml -- --back <umlDir> <newDir>  # to the earlier format
 npm run validate:dico -- <projectDir>            # check a project in either format
 ```
 
-The converter reads the original and never changes it. Before writing, it converts the result back and compares: if anything would be lost it says what, and writes nothing.
+Before writing, the converter converts the result back and compares: if anything would be lost it says what, and writes nothing.
+
+In the app, use **Convert to UML…** in the project menu. Like `--in-place`, it changes the project itself. It first copies the files it replaces to `.dico/backups/<time>/`, which git ignores, and puts everything back if a step fails. To undo it later, delete the UML files and copy the backup back. Everyone working on the project needs a version of the app that reads UML projects.
 
 ## Files
 
@@ -137,6 +140,10 @@ You can do both. The app notices changes to the files within seconds.
 - Renaming a class in the app updates the names that refer to it, in all files.
 - A save that the UML files can't hold exactly is refused with the reason, and nothing is written.
 - A file that can't be read is named at the top of the app. The rest is shown, and nothing can be saved until it is fixed.
+
+## Comparing with older versions
+
+The model diff reads commits from before the conversion through the same converter, so only real changes are listed.
 
 ## What the converter does
 

@@ -1,0 +1,15 @@
+package: order-service
+packagedElements:
+  - metaclass: Package
+    id: 5a5b54d5-ce57-4af6-a47f-f369351d05f4
+    name: Ordering
+    description: Order lifecycle business process
+    appliedStereotypes:
+      dico::Case:
+        maxDepth: 5
+        nodes:
+          - path: Order/totalAmount
+            metadata:
+              - { name: consistency-rule, value: Must equal sum of line items, severity: error }
+      governance::Lifecycle: { createdAt: 2026-03-29T18:15:51.146Z, updatedAt: 2026-03-29T18:15:51.146Z }
+    elementImports: [ Order ]

@@ -1,0 +1,18 @@
+profile: custom
+label: Custom data
+origin: metadata
+description: Custom metadata found in the model. Move properties to stereotypes of your own as you give them a meaning.
+stereotypes:
+  - name: ClassifierData
+    extends: Classifier
+    ownedAttributes:
+      - { name: package, type: String, multiplicity: 0..1 }
+  - name: PropertyData
+    extends: Property
+    ownedAttributes:
+      - { name: sensitive, type: Boolean, multiplicity: 0..1 }
+  - name: ConstraintData
+    extends: Constraint
+    ownedAttributes:
+      - { name: process-stage-field, type: String, multiplicity: 0..1 }
+      - { name: process-stage-value, type: String, multiplicity: 0..1 }

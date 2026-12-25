@@ -368,7 +368,25 @@ export const filesystemApi = {
   },
 };
 
+/** What converting the open project to the UML format does. */
+export interface ConversionPlan {
+  name: string;
+  packages: number;
+  classes: number;
+  associations: number;
+  added: string[];
+  replaced: string[];
+  /** What the converter had to decide or set aside. */
+  notes: string[];
+  /** What was already wrong in the model. */
+  modelErrors: string[];
+  /** Why the project can't be converted. */
+  blockers: string[];
+}
+
 export const projectApi = {
+  planConversion: async (): Promise<ConversionPlan> => (await api.get('/project/conversion')).data.data,
+  convert: async (): Promise<ConversionPlan & { backup: string }> => (await api.post('/project/conversion')).data.data,
   get: async () => {
     const response = await api.get('/project');
     return response.data.data;
