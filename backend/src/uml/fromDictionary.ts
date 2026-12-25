@@ -1,5 +1,5 @@
 /** Converts a project in the earlier dictionary format to the UML core model. */
-import { METACLASS_OF_KIND, type EntityKind } from '../models/umlStructure.js';
+import { METACLASS_OF_KIND, stereotypesOf, type EntityKind } from '../models/umlStructure.js';
 import type { FlowStep } from '../models/Action.js';
 import type { MetadataEntry } from '../models/EntitySchema.js';
 import type { Profile } from '../metamodel/types.js';
@@ -37,7 +37,6 @@ class Converter {
   private readonly preserved = new Map<string, number>();
   /** Stereotype id → UML name and property names. The project's own win over a profile's. */
   private readonly stereotypes = new Map<string, { key: string; tags: Set<string> }>();
-  private tagsByKey?: Map<string, Set<string>>;
   private readonly customValues = new Map<MetadataScope, Map<string, unknown[]>>();
   private readonly ownProfile: string;
   private readonly customProfile: string;
@@ -107,18 +106,20 @@ class Converter {
         const { uuid, name, description, stereotype, metadata = [], attributes, ...rest } = s;
         const value = (key: string) => metadata.find((m: MetadataEntry) => m.name === key)?.value;
         const target = value('appliesTo') ?? 'entity';
-        const extra = metadata.filter((m: MetadataEntry) => !['appliesTo', 'domain', 'displayName'].includes(m.name));
+        const extra = metadata.filter((m: MetadataEntry) => !['appliesTo', 'domain', 'displayName'].includes(m.name) && !(m.name === 'showInDiagrams' && typeof m.value === 'boolean'));
+        const shown = value('showInDiagrams');
         add(name, attributes.map((a: Raw) => a.name), {
           id: uuid, label: value('displayName'), description, domain: value('domain'),
           extends: METACLASS_OF_TARGET[target as keyof typeof METACLASS_OF_TARGET] ?? target,
+          showInDiagrams: typeof shown === 'boolean' ? shown : undefined,
           ...this.keep(`Stereotype definition`, compact({ ...rest, metadata: extra, stereotype: stereotype === 'metadata-schema' ? undefined : stereotype ?? 'none' })),
         }, attributes);
       }
       for (const s of stereotypes) {
-        const { id, name, description, domain, appliesTo, metadataDefinitions = [], ...rest } = s;
+        const { id, name, description, domain, appliesTo, showInDiagrams, metadataDefinitions = [], ...rest } = s;
         add(id, metadataDefinitions.map((d: Raw) => d.name), {
           label: name, description, domain,
-          extends: METACLASS_OF_TARGET[appliesTo as keyof typeof METACLASS_OF_TARGET] ?? appliesTo,
+          extends: METACLASS_OF_TARGET[appliesTo as keyof typeof METACLASS_OF_TARGET] ?? appliesTo, showInDiagrams,
           ...this.keep('Stereotype definition', rest),
         }, metadataDefinitions.map(definitionToAttribute));
       }
@@ -137,7 +138,7 @@ class Converter {
       const parent = s.specializes && (names.get(s.specializes) ?? keyOf.get(s.specializes) ?? s.specializes);
       return compact({
         name: umlName, ...aliasFor(s.name, umlName), label: s.label, description: s.description, isAbstract: s.isAbstract || undefined,
-        extends: s.appliesTo, generalizations: parent ? [parent] : [],
+        extends: s.appliesTo, generalizations: parent ? [parent] : [], showInDiagrams: s.showInDiagrams,
         ownedAttributes: (s.properties ?? []).map((d) => this.property(definitionToAttribute(d as unknown as Raw), { types: ownedTypes, scope: '', prefix: umlName, index, path: `${name}::${umlName}` })),
         notation: s.notation,
       });
@@ -172,18 +173,18 @@ class Converter {
 
   /** Turns `stereotype`, `metadata`, status and dates into applied stereotypes, and keeps whatever is left. */
   private applied(raw: Raw, scope: MetadataScope, what: string, key: string | undefined, before: AppliedStereotypes = {}): { appliedStereotypes?: AppliedStereotypes } {
-    const { stereotype, metadata = [], status, createdAt, updatedAt, ...rest } = raw;
+    const { stereotype, additionalStereotypes, metadata = [], status, createdAt, updatedAt, ...rest } = raw;
     const result: AppliedStereotypes = {};
     const set = (to: string, tag: string, value: unknown) => { (result[to] ??= {})[tag] = value; };
     const known = this.known?.appliedTo(key);
 
-    const own = stereotype === undefined ? undefined : this.stereotypes.get(stereotype);
-    if (own) result[own.key] = {};
-    else if (stereotype !== undefined) {
-      rest.stereotype = stereotype;
-      this.notes.push(`${what} uses stereotype '${stereotype}', which is not defined anywhere`);
-    }
-    known?.others.forEach((other) => { result[other] ??= {}; });
+    const ids = stereotypesOf({ stereotype, additionalStereotypes });
+    const own = ids.flatMap((id) => this.stereotypes.get(id) ?? (id.includes('::') ? { key: id, tags: new Set<string>() } : []));
+    own.forEach((s) => { result[s.key] = {}; });
+    const missing = ids.filter((id) => !this.stereotypes.has(id));
+    missing.forEach((id) => this.notes.push(`${what} uses stereotype '${id}', which is not defined anywhere`));
+    // All of them, to keep their order.
+    if (missing.some((id) => !id.includes('::'))) Object.assign(rest, compact({ stereotype: ids[0], additionalStereotypes: ids.slice(1) }));
     Object.entries(before).forEach(([name, tags]) => { result[name] = { ...tags }; });
 
     const seen = new Set<string>();
@@ -194,11 +195,10 @@ class Converter {
       seen.add(name);
       const reserved = tagOfMetadata(scope, name);
       const place = known?.places.get(name);
-      const other = known?.others.find((o) => this.tagsOf(o)?.has(name));
+      const definedBy = own.find((s) => s.tags.has(name));
       if (place && (result[place.stereotype] || place.stereotype.startsWith(`${this.customProfile}::`)) && !reserved) set(place.stereotype, place.tag, value);
       else if (reserved && result[reserved.stereotype]?.[reserved.tag] === undefined) set(reserved.stereotype, reserved.tag, value);
-      else if (own?.tags.has(name)) set(own.key, name, value);
-      else if (other) set(other, name, value);
+      else if (definedBy) set(definedBy.key, name, value);
       else {
         set(`${this.customProfile}::${DATA_OF_SCOPE[scope][0]}`, name, value);
         const values = this.customValues.get(scope) ?? new Map<string, unknown[]>();
@@ -215,11 +215,6 @@ class Converter {
     if (Object.keys(lifecycle).length > 0) result['governance::Lifecycle'] = lifecycle;
     Object.assign(result, this.keep(what.split(' ')[0], rest).appliedStereotypes);
     return Object.keys(result).length > 0 ? { appliedStereotypes: result } : {};
-  }
-
-  private tagsOf(key: string): Set<string> | undefined {
-    if (!this.tagsByKey) this.tagsByKey = new Map([...this.stereotypes.values()].map((s) => [s.key, s.tags]));
-    return this.tagsByKey.get(key);
   }
 
   // ── Types and properties ──────────────────────────────────────────────

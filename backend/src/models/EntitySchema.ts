@@ -144,6 +144,8 @@ export interface Stereotype {
   domain?: string;
   appliesTo: StereotypeTarget;
   metadataDefinitions: MetadataDefinition[];
+  /** False for one that only adds data, such as a security level: diagrams leave it out. */
+  showInDiagrams?: boolean;
   /** UML metaclass it extends (derived, never stored here). */
   metaclass?: string;
   /** UML profile that defines it; absent for the project's own stereotypes. */
@@ -329,6 +331,8 @@ export interface RelationshipEnd {
    * only in the owner→part direction; the inverse is a manual frontier.
    */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -365,6 +369,8 @@ export interface RelationshipEndNamed {
    * only in the owner→part direction; the inverse is a manual frontier.
    */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -388,6 +394,8 @@ export interface Relationship {
   type?: RelationshipType;
   /** Stereotype id (#94); stereotype must have appliesTo === 'relationship'. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
   /**
    * New symmetric shape (#99) — preferred by new resolvers. On read, this
    * is populated from source/target if the file only has the legacy shape
@@ -441,10 +449,11 @@ function sideOf(end: RelationshipEndNamed): RelationshipEnd {
 }
 
 /** Only the ones that are set, so relationships without them are written back unchanged. */
-function umlFields(end: Pick<RelationshipEnd, 'multiplicity' | 'aggregation'>): Pick<RelationshipEnd, 'multiplicity' | 'aggregation'> {
+function umlFields(end: Pick<RelationshipEnd, 'multiplicity' | 'aggregation' | 'additionalStereotypes'>): Pick<RelationshipEnd, 'multiplicity' | 'aggregation' | 'additionalStereotypes'> {
   return {
     ...(end.multiplicity !== undefined && { multiplicity: end.multiplicity }),
     ...(end.aggregation !== undefined && { aggregation: end.aggregation }),
+    ...(end.additionalStereotypes !== undefined && { additionalStereotypes: end.additionalStereotypes }),
   };
 }
 
@@ -562,6 +571,8 @@ export interface Entity {
    * declared in `.dico/stereotypes.yaml` or in `.dico/schemas/`.
    */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
   /** UML classifier kind; a class when absent. */
   kind?: EntityKind;
   /** UML `isAbstract`: has no direct instances. */
@@ -652,6 +663,8 @@ export const entitySchema: Schema = {
         }
       }
     },
+    stereotype: { type: 'string' },
+    additionalStereotypes: { type: 'array', items: { type: 'string' } },
     metadata: { type: 'array' },
     constraints: {
       type: 'array',

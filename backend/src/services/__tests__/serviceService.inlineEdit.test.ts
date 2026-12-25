@@ -32,7 +32,7 @@ jest.mock('../../utils/logger', () => ({
 
 jest.mock('../stereotypeService', () => ({
   stereotypeService: {
-    getStereotype: jest.fn().mockResolvedValue(null),
+    definitionsOf: jest.fn().mockResolvedValue([]),
     validateMetadata: jest.fn().mockReturnValue([]),
   },
 }));

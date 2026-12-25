@@ -23,6 +23,7 @@ import { Link } from 'react-router-dom';
 import { entityApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
 import { getRecentPackages } from '../hooks/useRecentPackages';
+import { stereotypesOf } from '../utils/uml';
 import {
   Button,
   Chip,
@@ -37,7 +38,7 @@ type SortKey = 'name' | 'entities' | 'rels' | 'quality';
 
 interface PackageCardEntity {
   name: string;
-  stereotype?: string;
+  stereotypes: string[];
   description?: string;
 }
 
@@ -122,7 +123,7 @@ const HomePage = () => {
             relationshipCount: rels.length,
             entities: entities.map(e => ({
               name: e.name,
-              stereotype: e.stereotype,
+              stereotypes: stereotypesOf(e),
               description: e.description,
             })),
             cases: (cases as Array<{ uuid: string; name: string; description?: string }>).map(c => ({
@@ -564,7 +565,7 @@ const buildChipEntries = (pkg: PackageCard): ChipEntry[] => {
     a.name.localeCompare(b.name);
 
   const aggregates = pkg.entities
-    .filter(e => e.stereotype === 'aggregate-root')
+    .filter(e => e.stereotypes.includes('aggregate-root'))
     .slice()
     .sort(byName)
     .map<ChipEntry>(e => ({
@@ -589,7 +590,7 @@ const buildChipEntries = (pkg: PackageCard): ChipEntry[] => {
     }));
 
   const others = pkg.entities
-    .filter(e => e.stereotype !== 'aggregate-root')
+    .filter(e => !e.stereotypes.includes('aggregate-root'))
     .slice()
     .sort(byName)
     .map<ChipEntry>(e => ({

@@ -21,6 +21,7 @@
  */
 import * as YAML from 'yaml';
 import { Stereotype, StereotypeTarget, MetadataEntry } from '../models/EntitySchema.js';
+import { stereotypesOf } from '../models/umlStructure.js';
 import { logger } from '../utils/logger.js';
 import type { MetadataValidationError } from './metadata/MetadataTypeRegistry.js';
 import { metadataTypeRegistry } from './metadata/index.js';
@@ -150,6 +151,14 @@ export class StereotypeService {
     return found ? `Stereotype '${id}' belongs to profile '${found.profile}' and is changed there` : 'Stereotype not found';
   }
 
+  /** The definitions of an element's stereotypes; one that isn't defined is left out. */
+  async definitionsOf(element: Parameters<typeof stereotypesOf>[0]): Promise<Stereotype[]> {
+    const ids = stereotypesOf(element);
+    if (ids.length === 0) return [];
+    const all = await this.getAllStereotypes();
+    return ids.flatMap((id) => all.find((s) => s.id === id) ?? []);
+  }
+
   // ── Write-path routing (#165b) ──────────────────────────────────────
 
   /**
@@ -193,6 +202,8 @@ export class StereotypeService {
       return { success: false, errors: ['appliesTo must be one of: package, entity, attribute, model, relationship'] };
     }
 
+    if (flagError(data).length > 0) return { success: false, errors: flagError(data) };
+
     const fromProfile = await this.findInProfile(data.id);
     if (fromProfile) {
       return { success: false, errors: [`Stereotype '${data.id}' already exists in profile '${fromProfile.profile}'`] };
@@ -215,6 +226,7 @@ export class StereotypeService {
         domain: data.domain,
         appliesTo: data.appliesTo,
         metadataDefinitions: data.metadataDefinitions || [],
+        ...hiddenInDiagrams(data.showInDiagrams),
       };
 
       const entity = fromLegacyStereotypeView(stereotype);
@@ -249,6 +261,7 @@ export class StereotypeService {
       domain: data.domain,
       appliesTo: data.appliesTo,
       metadataDefinitions: data.metadataDefinitions || [],
+      ...hiddenInDiagrams(data.showInDiagrams),
     };
 
     all.push(stereotype);
@@ -257,6 +270,7 @@ export class StereotypeService {
   }
 
   async updateStereotype(id: string, data: Partial<Stereotype>): Promise<{ success: boolean; stereotype?: Stereotype; errors?: string[] }> {
+    if (flagError(data).length > 0) return { success: false, errors: flagError(data) };
     const existingSchemaEntity = await schemaEntityService.findByName(id);
 
     if (existingSchemaEntity) {
@@ -270,6 +284,7 @@ export class StereotypeService {
         domain: data.domain ?? currentStereotype.domain,
         appliesTo: data.appliesTo ?? currentStereotype.appliesTo,
         metadataDefinitions: data.metadataDefinitions ?? currentStereotype.metadataDefinitions,
+        ...hiddenInDiagrams(data.showInDiagrams ?? currentStereotype.showInDiagrams),
       };
       const entity = fromLegacyStereotypeView(updated);
       // Preserve the original uuid (not regenerated) for stable file references
@@ -283,13 +298,15 @@ export class StereotypeService {
     const index = all.findIndex(s => s.id === id);
     if (index === -1) return { success: false, errors: [await this.missingMessage(id)] };
 
+    const { showInDiagrams, ...existing } = all[index];
     all[index] = {
-      ...all[index],
+      ...existing,
       name: data.name ?? all[index].name,
       description: data.description ?? all[index].description,
       domain: data.domain ?? all[index].domain,
       appliesTo: data.appliesTo ?? all[index].appliesTo,
       metadataDefinitions: data.metadataDefinitions ?? all[index].metadataDefinitions,
+      ...hiddenInDiagrams(data.showInDiagrams ?? showInDiagrams),
     };
 
     await this.writeStereotypes(all);
@@ -335,5 +352,11 @@ export class StereotypeService {
     );
   }
 }
+
+/** Shown is the default, so only the opposite is stored. */
+const hiddenInDiagrams = (shown: boolean | undefined): Pick<Stereotype, 'showInDiagrams'> => (shown === false ? { showInDiagrams: false } : {});
+
+const flagError = (data: Partial<Stereotype>): string[] =>
+  data.showInDiagrams !== undefined && typeof data.showInDiagrams !== 'boolean' ? ['showInDiagrams must be true or false'] : [];
 
 export const stereotypeService = new StereotypeService();

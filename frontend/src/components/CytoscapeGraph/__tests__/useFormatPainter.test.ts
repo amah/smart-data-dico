@@ -32,7 +32,7 @@ function fakeNode(initial: Record<string, unknown> = {}) {
 beforeEach(() => setEntityStyle.mockClear());
 
 describe('nodeLabel', () => {
-  const root = { label: 'Order', stereotype: 'aggregate-root', keywords: ['Aggregate Root'] };
+  const root = { label: 'Order', stereotypes: ['aggregate-root'], keywords: ['Aggregate Root'] };
   it('is the bare name when there is nothing to say', () => expect(nodeLabel({ label: 'Order' })).toBe('Order'));
   it('puts a style badge above the name', () => expect(nodeLabel({ label: 'Order' }, { name: 'core', badge: 'C' })).toBe('«C»\nOrder'));
   it('drops the badge of the stereotype already spelled out', () => expect(nodeLabel(root, { name: 'aggregate-root', badge: 'AR' })).toBe('«Aggregate Root»\nOrder'));

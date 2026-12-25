@@ -1,3 +1,4 @@
+import { stereotypesOf } from '../models/umlStructure.js';
 import { listMicroservices, loadPackage, readRelationshipsFile, getPackagePath } from '../utils/fileOperations.js';
 import { stereotypeService } from './stereotypeService.js';
 
@@ -60,14 +61,10 @@ class QualityService {
         const hasRels = relEntityUuids.has(entity.uuid);
 
         // Check stereotype compliance
-        let stereotypeCompliant = true;
-        if (entity.stereotype) {
-          const stereotype = stereotypes.get(entity.stereotype);
-          if (stereotype) {
-            const errors = stereotypeService.validateMetadata(stereotype, entity.metadata);
-            stereotypeCompliant = errors.length === 0;
-          }
-        }
+        const stereotypeCompliant = stereotypesOf(entity).every((id) => {
+          const stereotype = stereotypes.get(id);
+          return !stereotype || stereotypeService.validateMetadata(stereotype, entity.metadata).length === 0;
+        });
 
         // Score: description 30%, attribute descriptions 30%, relationships 20%, stereotype 20%
         const score = (

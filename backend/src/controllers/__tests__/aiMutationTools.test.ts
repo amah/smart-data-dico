@@ -383,6 +383,31 @@ describe('executeCreateEntity — validation failures do NOT call serviceService
     expect(persisted.stereotype).toBe('aggregate-root');
   });
 
+  it('gives an entity several stereotypes, and leaves out one that is not defined', async () => {
+    const stereotypes = [{ id: 'aggregate-root', name: 'Aggregate Root', appliesTo: 'entity' }, { id: 'secured', name: 'Secured', appliesTo: 'entity' }];
+    const services = makeMockServices({ stereotypes });
+    const result = await executeCreateEntity({
+      packageName: 'product-service', name: 'Order', stereotype: 'aggregate-root', additionalStereotypes: ['Secured', 'nope'], attributes: [],
+    }, services);
+    const persisted = (services.serviceService.createEntity as jest.Mock).mock.calls[0][1];
+    expect([persisted.stereotype, persisted.additionalStereotypes]).toEqual(['aggregate-root', ['secured']]);
+    expect(result.success && result.summary).toMatch(/stereotypes aggregate-root, secured.*"nope" was ignored/);
+  });
+
+  it('keeps or clears the additional stereotypes of an entity it updates', async () => {
+    const stereotypes = [{ id: 'aggregate-root', name: 'Aggregate Root', appliesTo: 'entity' }, { id: 'secured', name: 'Secured', appliesTo: 'entity' }];
+    const existingEntity = { uuid: '11111111-1111-4111-8111-111111111111', name: 'Order', stereotype: 'aggregate-root', additionalStereotypes: ['secured'], attributes: [] };
+    const updated = async (input: object) => {
+      const services = makeMockServices({ stereotypes, existingEntity });
+      await executeUpdateEntity({ packageName: 'product-service', name: 'Order', ...input }, services);
+      const { stereotype, additionalStereotypes } = (services.serviceService.updateEntity as jest.Mock).mock.calls[0][1];
+      return [stereotype, additionalStereotypes];
+    };
+    expect(await updated({ description: 'x' })).toEqual(['aggregate-root', ['secured']]);
+    expect(await updated({ stereotype: '' })).toEqual(['secured', undefined]);
+    expect(await updated({ additionalStereotypes: [] })).toEqual(['aggregate-root', undefined]);
+  });
+
   it('persists attribute-level validation (pattern/maxLength/minimum/enumValues) through the tool', async () => {
     // Regression for the silent-drop bug: the tool used to accept only
     // enumValues, discarding maxLength/pattern/minimum while reporting success.

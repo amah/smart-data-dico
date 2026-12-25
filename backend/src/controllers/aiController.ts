@@ -389,6 +389,7 @@ export function buildEntityDetails(entity: any, packageName?: string): Record<st
     ...(packageName ? { packageName } : {}),
     description: entity.description,
     stereotype: entity.stereotype,
+    ...(entity.additionalStereotypes?.length ? { additionalStereotypes: entity.additionalStereotypes } : {}),
     ...((tableName || schema)
       ? { physical: { ...(tableName ? { tableName } : {}), ...(schema ? { schema } : {}) } }
       : {}),
@@ -911,7 +912,7 @@ When creating data models:
 - Create relationships with exact multiplicities where the domain states them, and role names on the ends that navigate
 
 Mutation tools take STRUCTURED parameters (not JSON strings):
-- createEntity / updateEntity: { packageName, name, description?, stereotype?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }], kind?, isAbstract?, extends?, implements?, literals?, metadata? }. updateEntity keeps every field you leave out. When you do send attributes to it, send ALL of them: the ones missing from the list are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
+- createEntity / updateEntity: { packageName, name, description?, stereotype?, additionalStereotypes?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }], kind?, isAbstract?, extends?, implements?, literals?, metadata? }. updateEntity keeps every field you leave out. When you do send attributes to it, send ALL of them: the ones missing from the list are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
 - deleteEntity: { packageName, name }. Fails if the entity is still referenced by relationships — delete those relationships first (no auto-cascade).
 - createRelationship / updateRelationship: { sourceEntityName, targetEntityName, sourcePackage?, targetPackage?, sourceCardinality or sourceMultiplicity, targetCardinality or targetMultiplicity, sourceRole?, targetRole?, aggregation?, whole?, description? }. Cardinality is "one" or "many"; prefer an exact multiplicity (0..1, 1..*, 2..5) when it is known. updateRelationship keeps what you leave out.
 - deleteRelationship: { packageName, sourceEntityName, targetEntityName } where packageName is the source entity's package.
@@ -2316,6 +2317,7 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'name', type: 'string', required: true, description: 'Entity name (PascalCase)' },
         { name: 'description', type: 'string', required: false, description: 'Entity description' },
         { name: 'stereotype', type: 'string', required: false, description: 'Stereotype: aggregate-root, reference-data, event, value-object' },
+        { name: 'additionalStereotypes', type: 'string[]', required: false, description: 'Its other stereotypes, when it has several' },
         { name: 'attributes', type: 'array', required: true, description: 'Array of {name, type, description, required, primaryKey?, enumValues?}' },
         { name: 'kind', type: 'class|interface|dataType|enumeration', required: false, description: 'UML kind (default class)' },
         { name: 'isAbstract', type: 'boolean', required: false, description: 'Has no direct instances' },
@@ -2334,6 +2336,7 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'name', type: 'string', required: true, description: 'Entity name (PascalCase)' },
         { name: 'description', type: 'string', required: false, description: 'Entity description' },
         { name: 'stereotype', type: 'string', required: false, description: 'Stereotype id' },
+        { name: 'additionalStereotypes', type: 'string[]', required: false, description: 'Its other stereotypes, when it has several' },
         { name: 'attributes', type: 'array', required: false, description: 'The complete new attribute list (omit to keep it): {name, type, description, required, primaryKey?, enumValues?}' },
         { name: 'kind', type: 'class|interface|dataType|enumeration', required: false, description: 'UML kind (default class)' },
         { name: 'isAbstract', type: 'boolean', required: false, description: 'Has no direct instances' },
@@ -2465,6 +2468,7 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'appliesTo', type: 'entity|attribute|package|model|relationship', required: false, description: 'Default: entity' },
         { name: 'description', type: 'string', required: false, description: 'What the stereotype means' },
         { name: 'domain', type: 'string', required: false, description: 'Grouping, e.g. DDD, CQRS, Privacy' },
+        { name: 'showInDiagrams', type: 'boolean', required: false, description: 'False for one that only records data, such as a security level' },
       ],
     },
     {

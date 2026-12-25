@@ -359,6 +359,8 @@ export interface Stereotype {
   profile?: string;
   /** Parent stereotype in the profile. Its fields are already included. */
   specializes?: string;
+  /** False for one that only adds data, such as a security level: diagrams leave it out. */
+  showInDiagrams?: boolean;
 }
 
 /**
@@ -425,6 +427,8 @@ export interface RelationshipEnd {
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -442,6 +446,8 @@ export interface RelationshipEndNamed {
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -458,6 +464,8 @@ export interface Relationship {
   type?: RelationshipType;
   /** Stereotype id (#94); stereotype must have appliesTo === 'relationship'. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
   /** Preferred symmetric shape (#99) — must contain exactly two ends. */
   ends?: RelationshipEndNamed[];
   source: RelationshipEnd;
@@ -545,6 +553,8 @@ export interface Entity {
   name: string;
   description?: string;
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
   /** UML classifier kind; a class when absent. */
   kind?: EntityKind;
   isAbstract?: boolean;

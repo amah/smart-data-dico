@@ -21,6 +21,7 @@ stereotypes:
     description: When to use it.
     appliesTo: Class    # a UML metaclass: Class, Property, Association, Package, Model
     # specializes: aggregate-root   # to inherit from another stereotype
+    # showInDiagrams: false         # when it only records data, such as a security level
     properties:
       - { name: owner, type: string, required: true }
     notation:           # how it looks in diagrams
@@ -223,7 +224,7 @@ const Stereotypes = ({ profile }: { profile: MetamodelProfile }) => (
             {s.properties.map((p) => <Chip key={p.name} tone={p.required ? 'accent' : 'neutral'} title={p.description}>{p.name}: {p.type}{p.required ? ' (required)' : ''}</Chip>)}
           </div>
         </td>
-        <td style={cell}>{s.notation?.badge ? `«${s.notation.badge}»` : s.notation ? 'styled' : ''}</td>
+        <td style={cell}>{s.showInDiagrams === false ? 'not shown' : s.notation?.badge ? `«${s.notation.badge}»` : s.notation ? 'styled' : ''}</td>
       </tr>
     ))}
   </Table>

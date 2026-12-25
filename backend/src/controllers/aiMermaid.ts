@@ -14,8 +14,8 @@
  *           (action --emits--> event --triggers--> action, action --invokes--> action).
  */
 import { z } from 'zod';
-import type { Entity, Relationship } from '../models/EntitySchema.js';
-import { aggregationOf, generalizationsOf, multiplicityOf } from '../models/umlStructure.js';
+import type { Entity, Relationship, Stereotype } from '../models/EntitySchema.js';
+import { aggregationOf, generalizationsOf, multiplicityOf, stereotypesOf } from '../models/umlStructure.js';
 import type { Action } from '../models/Action.js';
 import type { Event } from '../models/Event.js';
 import type { StateMachine } from '../models/StateMachine.js';
@@ -28,6 +28,7 @@ export interface MermaidServices {
   stateMachineService: { list(filters: { ownerRef?: string }): Promise<StateMachine[]> };
   actionService: { list(filters: { packageName?: string }): Promise<Action[]> };
   eventService: { list(filters: { packageName?: string }): Promise<Event[]> };
+  stereotypeService?: { getAllStereotypes(): Promise<Stereotype[]> };
 }
 
 export type MermaidResult = { summary: string; mermaid: string; diagram: string; scope: string } | { error: string };
@@ -95,12 +96,12 @@ function erDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<str
   return lines.join('\n');
 }
 
-function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<string, string>): string {
+function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<string, string>, notShown: Set<string>): string {
   const lines = ['classDiagram'];
   for (const e of entities) {
     lines.push(`  class ${sid(e.name)} {`);
     // Mermaid shows one annotation, and the stereotype says more than the kind.
-    const annotation = e.stereotype ?? (e.kind && e.kind !== 'class' ? e.kind : e.isAbstract ? 'abstract' : undefined);
+    const annotation = stereotypesOf(e).find((s) => !notShown.has(s)) ?? (e.kind && e.kind !== 'class' ? e.kind : e.isAbstract ? 'abstract' : undefined);
     if (annotation) lines.push(`    <<${sid(annotation)}>>`);
     for (const l of e.literals ?? []) lines.push(`    ${sid(l.name)}`);
     for (const a of e.attributes ?? []) {
@@ -186,6 +187,12 @@ async function listPackages(packageName: string | undefined): Promise<string[]> 
 }
 
 /** All entities across packages — used to resolve relationship endpoint UUIDs → names. */
+/** Stereotypes that only add data. */
+async function stereotypesNotShown(services: MermaidServices): Promise<Set<string>> {
+  const all = await services.stereotypeService?.getAllStereotypes() ?? [];
+  return new Set(all.filter((s) => s.showInDiagrams === false).map((s) => s.id));
+}
+
 async function allEntities(services: MermaidServices): Promise<Entity[]> {
   const pkgs = await listPackages(undefined);
   const out: Entity[] = [];
@@ -231,7 +238,7 @@ export async function generateMermaidDiagram(input: GenerateMermaidInput, servic
     }
     if (!entities.length) return { error: `No entities to diagram in ${scope}.` };
     const mermaid = input.diagram === 'class'
-      ? classDiagram(entities, rels, nameByUuid)
+      ? classDiagram(entities, rels, nameByUuid, await stereotypesNotShown(services))
       : erDiagram(entities, rels, nameByUuid);
     return { summary: `${input.diagram} diagram of ${scope}`, mermaid, diagram: input.diagram, scope };
   } catch (err) {

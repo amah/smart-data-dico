@@ -19,15 +19,16 @@ export function dense(): Record<string, any> {
     '.dico/schemas/package.yaml': { name: '.dico/schemas' },
     '.dico/schemas/pii.entity.yaml': {
       entities: [{
-        uuid: id(90), name: 'pii', stereotype: 'metadata-schema', metadata: [{ name: 'appliesTo', value: 'attribute' }, { name: 'displayName', value: 'PII' }],
+        uuid: id(90), name: 'pii', stereotype: 'metadata-schema', metadata: [{ name: 'appliesTo', value: 'attribute' }, { name: 'displayName', value: 'PII' }, { name: 'showInDiagrams', value: false }],
         attributes: [{ uuid: id(91), name: 'category', type: 'enum', required: true, validation: { enumValues: ['direct', 'indirect'] } }],
       }],
     },
-    '.dico/stereotypes.yaml': [{ id: 'old-one', name: 'Old one', appliesTo: 'entity', metadataDefinitions: [{ name: 'level', type: 'enum', enum: [1, { value: 2, label: 'Two' }] }] }],
+    '.dico/stereotypes.yaml': [{ id: 'old-one', name: 'Old one', appliesTo: 'entity', showInDiagrams: false, metadataDefinitions: [{ name: 'level', type: 'enum', enum: [1, { value: 2, label: 'Two' }] }] }],
     '.dico/profiles/retail.yaml': {
       name: 'retail', extends: 'ddd',
       stereotypes: [
         { name: 'priced-aggregate', specializes: 'aggregate-root', properties: [{ name: 'currency', type: 'string', required: true }], notation: { badge: 'PA' } },
+        { name: 'secured', appliesTo: 'Classifier', showInDiagrams: false, properties: [{ name: 'security-level', type: 'string' }] },
         { name: 'lot-2', appliesTo: 'Property', properties: [{ name: 'parts', type: 'object', fields: [{ name: 'size', type: 'number' }] }] },
       ],
     },
@@ -35,9 +36,9 @@ export function dense(): Record<string, any> {
     'shop/model.model.yaml': {
       entities: [
         {
-          uuid: id(1), name: 'Order', stereotype: 'priced-aggregate', status: 'approved', extends: ['Document'], implements: [id(4)],
+          uuid: id(1), name: 'Order', stereotype: 'priced-aggregate', additionalStereotypes: ['secured', 'old-one'], status: 'approved', extends: ['Document'], implements: [id(4)],
           metadata: [
-            { name: 'currency', value: 'EUR' }, { name: 'bounded-context', value: 'sales' }, { name: 'physical.tableName', value: 'orders' },
+            { name: 'currency', value: 'EUR' }, { name: 'bounded-context', value: 'sales' }, { name: 'security-level', value: 'high' }, { name: 'level', value: 2 }, { name: 'physical.tableName', value: 'orders' },
             { name: 'orm.cascadeAll', value: true }, { name: 'legacy', value: { a: [1, 2] }, severity: 'warning' }, { name: 'legacy', value: 'again' },
           ],
           attributes: [
@@ -63,10 +64,10 @@ export function dense(): Record<string, any> {
         { uuid: id(3), name: 'Address', metadata: [{ name: 'orm.embeddable', value: true }], attributes: [{ uuid: id(30), name: 'street', type: 'string' }] },
         { uuid: id(4), name: 'Payable', kind: 'interface', attributes: [] },
         { uuid: id(5), name: 'Currency', kind: 'enumeration', literals: [{ name: 'EUR', description: 'Euro' }, { name: 'USD' }], attributes: [] },
-        { uuid: id(6), name: 'Invoice', stereotype: 'missing', metadata: [{ name: 'orm.extends', value: 'Document' }], attributes: [] },
+        { uuid: id(6), name: 'Invoice', stereotype: 'secured', additionalStereotypes: ['missing', 'aggregate-root'], metadata: [{ name: 'orm.extends', value: 'Document' }], attributes: [] },
       ],
       relationships: [
-        { uuid: 'rel-1', ends: [{ entity: id(1), cardinality: 'one', role: 'invoices', stereotype: 'composition' }, { entity: id(6), multiplicity: '1..*', role: 'order' }], metadata: [{ name: 'orm.fetch', value: 'LAZY' }] },
+        { uuid: 'rel-1', ends: [{ entity: id(1), cardinality: 'one', role: 'invoices', stereotype: 'composition' }, { entity: id(6), multiplicity: '1..*', role: 'order', stereotype: 'lot-2', additionalStereotypes: ['pii'] }], metadata: [{ name: 'orm.fetch', value: 'LAZY' }] },
         { uuid: 'rel-2', type: 'lineage', source: { entity: id(6), cardinality: 'many', name: 'person', referenceAttributes: ['a'] }, target: { entity: id(40), cardinality: 'one' } },
         { uuid: 'rel-3', ends: [{ entity: 'gone', cardinality: 'one' }, { entity: id(1), cardinality: 'many' }] },
       ],

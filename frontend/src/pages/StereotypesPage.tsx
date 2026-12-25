@@ -295,6 +295,7 @@ const StereotypeCard = ({ stereotype: s, onEdit, onDelete }: StereotypeCardProps
           {s.name}
         </div>
         <Chip tone="neutral">{s.id}</Chip>
+        {s.showInDiagrams === false && <> <Chip tone="meta">Not in diagrams</Chip></>}
         {s.specializes && <span style={{ marginLeft: 6, fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>extends {s.specializes}</span>}
       </div>
       {s.profile ? (

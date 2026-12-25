@@ -6,6 +6,8 @@
  * stylesheet keys off, so styling scales to 1000+ nodes. See docs/element-style.md.
  */
 
+import { stereotypesInDiagrams, stereotypesOf, type StereotypesById } from './uml';
+
 export interface ElementStyle {
   name: string;
   label?: string;
@@ -50,7 +52,7 @@ export interface RoleSignals {
 }
 
 interface MetaEntry { name: string; value: unknown }
-export interface StyleableElement { name?: string; stereotype?: string; metadata?: MetaEntry[] }
+export interface StyleableElement { name?: string; stereotype?: string; additionalStereotypes?: string[]; metadata?: MetaEntry[] }
 
 function metaValue(metadata: MetaEntry[] | undefined, key: string): string | undefined {
   const hit = metadata?.find((m) => m.name === key);
@@ -92,12 +94,14 @@ export interface ResolvedElementStyle {
 /**
  * Resolve the effective style for an element. `styles`/`rules` come from the
  * project config (compile `rules` once with {@link compileStyleRules} for a batch).
+ * `stereotypes` says which ones diagrams leave out; a rule can still match those.
  */
 export function resolveElementStyle(
   element: StyleableElement,
   signals: RoleSignals | undefined,
   styles: ElementStyle[],
   compiledRules: CompiledStyleRule[],
+  stereotypes?: StereotypesById,
 ): ResolvedElementStyle {
   const byName = new Map(styles.map((s) => [s.name, s] as const));
   const role = detectRole(signals);
@@ -109,20 +113,21 @@ export function resolveElementStyle(
   if (override) return override;
 
   // 2. style rules
-  const targets: Record<StyleRule['match'], string | undefined> = {
-    stereotype: element.stereotype,
-    role,
-    entityName: element.name,
-    physicalTableName: metaValue(element.metadata, 'physical.tableName'),
+  const targets: Record<StyleRule['match'], Array<string | undefined>> = {
+    stereotype: stereotypesOf(element),
+    role: [role],
+    entityName: [element.name],
+    physicalTableName: [metaValue(element.metadata, 'physical.tableName')],
   };
   for (const r of compiledRules) {
-    const t = targets[r.match];
-    if (t && r.re.test(t)) { const hit = pick(r.style); if (hit) return hit; }
+    if (targets[r.match].some((t) => t && r.re.test(t))) { const hit = pick(r.style); if (hit) return hit; }
   }
 
-  // 3. detected role → same-named style; 4. stereotype → same-named style
-  const roleOrStereotype = pick(role) ?? pick(element.stereotype);
-  if (roleOrStereotype) return roleOrStereotype;
+  // 3. detected role → same-named style; 4. the first stereotype for diagrams that has one
+  for (const name of [role, ...stereotypesInDiagrams(element, stereotypes)]) {
+    const hit = pick(name);
+    if (hit) return hit;
+  }
   // 5. the designated default style — applied to anything nothing else styled.
   const def = styles.find((s) => s.default);
   return def ? { styleName: def.name, style: def, role } : { role };

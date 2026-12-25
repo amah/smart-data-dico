@@ -1,3 +1,4 @@
+import { stereotypesOf } from '../models/umlStructure.js';
 import { Entity, AttributeType, Attribute, Relationship, AttributeValidation, MetadataEntry, MetadataDefinition } from '../models/EntitySchema.js';
 import { listMicroserviceEntities, readEntityFile, readRelationshipsFile, getPackagePath } from '../utils/fileOperations.js';
 import { listDerivedTypes, resolveAttributeType, resolveDomain, DerivedType } from './dicoConfigService.js';
@@ -243,8 +244,9 @@ class ExportService {
         lines.push(entity.description);
         lines.push('');
       }
-      if (entity.stereotype) {
-        lines.push(`**Stereotype**: ${entity.stereotype}`);
+      const stereotypes = stereotypesOf(entity);
+      if (stereotypes.length > 0) {
+        lines.push(`**Stereotype${stereotypes.length > 1 ? 's' : ''}**: ${stereotypes.join(', ')}`);
         lines.push('');
       }
 

@@ -4,6 +4,7 @@
  * written as it is: only what the edit changed (`from` → `to`) goes into `into`.
  */
 import { isObject, type Raw } from './dictionaryFormat.js';
+import { LIBRARY_NAMES } from './library.js';
 import type { UmlModel, UmlProfile } from './types.js';
 
 export function same(a: unknown, b: unknown): boolean {
@@ -11,7 +12,15 @@ export function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
   if (!isObject(a) || !isObject(b)) return false;
   const keys = Object.keys(a).filter((k) => a[k] !== undefined);
-  return keys.length === Object.keys(b).filter((k) => b[k] !== undefined).length && keys.every((k) => same(a[k], b[k]));
+  return keys.length === Object.keys(b).filter((k) => b[k] !== undefined).length && keys.every((k) => same(a[k], b[k]) && !(k === 'appliedStereotypes' && reordered(a[k], b[k])));
+}
+
+/** Stereotypes are listed in the order they are written, and the first one with a look gives it. */
+function reordered(a: Raw, b: Raw): boolean {
+  const own = (x: Raw) => Object.keys(x).filter((k) => !LIBRARY_NAMES.has(k.split('::')[0]));
+  const other = new Set(own(b));
+  const mine = new Set(own(a));
+  return own(a).filter((k) => other.has(k)).join() !== own(b).filter((k) => mine.has(k)).join();
 }
 
 const nameOf = (x: unknown): unknown =>
@@ -52,8 +61,9 @@ export function matching(items: unknown[], among: unknown[]): number[] {
 }
 
 function merge(from: unknown, to: unknown, into: unknown, key = ''): unknown {
-  if (same(from, to)) return into;
-  if (isObject(from) && isObject(to) && isObject(into)) return key === 'appliedStereotypes' ? mergeKeys(from, to, into) : mergeKeys(...asOne(from, to, into));
+  const isApplied = key === 'appliedStereotypes' && isObject(from) && isObject(to);
+  if (same(from, to) && !(isApplied && reordered(from, to))) return into;
+  if (isObject(from) && isObject(to) && isObject(into)) return isApplied ? mergeKeys(from, to, into, reordered(from, to)) : mergeKeys(...asOne(from, to, into));
   if (Array.isArray(from) && Array.isArray(to) && Array.isArray(into)) {
     const all = [...from, ...to, ...into];
     if (key === 'memberEnds') return into.map((x, i) => merge(from[i], to[i], x));
@@ -62,11 +72,11 @@ function merge(from: unknown, to: unknown, into: unknown, key = ''): unknown {
   return to;
 }
 
-function mergeKeys(from: Raw, to: Raw, into: Raw): Raw {
+function mergeKeys(from: Raw, to: Raw, into: Raw, orderChanged = false): Raw {
   const added = Object.keys(to).filter((k) => to[k] !== undefined && from[k] === undefined && into[k] === undefined);
   const removed = (k: string) => from[k] !== undefined && to[k] === undefined;
-  // The first stereotype is the one the view shows, so a new one goes where the edit put it.
-  const order = added.length === 0 ? Object.keys(into) : [...new Set([...Object.keys(to), ...Object.keys(into)])];
+  // A new stereotype goes where the edit put it.
+  const order = added.length === 0 && !orderChanged ? Object.keys(into) : [...new Set([...Object.keys(to), ...Object.keys(into)])];
   const result: Raw = {};
   for (const k of order) {
     if (removed(k)) {
@@ -166,6 +176,7 @@ export function shortfalls(wanted: unknown, got: unknown, path = '', key = ''): 
     ];
   }
   if (isObject(wanted) && isObject(got)) {
+    if (key === 'appliedStereotypes' && reordered(wanted, got)) return [`${path} would be in another order`];
     return [...new Set([...Object.keys(wanted), ...Object.keys(got)])]
       .filter((k) => !(k === 'id' && wanted.id === undefined))
       .flatMap((k) => shortfalls(wanted[k], got[k], path ? `${path}.${k}` : k, k));

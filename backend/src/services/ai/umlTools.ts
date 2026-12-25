@@ -281,6 +281,7 @@ export function describeStereotype(s: Stereotype): Record<string, unknown> {
     ...(s.specializes && { specializes: s.specializes }),
     ...(s.description && { description: s.description }),
     ...(s.domain && { domain: s.domain }),
+    ...(s.showInDiagrams === false && { showInDiagrams: false }),
     fields: s.metadataDefinitions?.map((d) => d.name) ?? [],
     ...(s.metadataDefinitions?.some((d) => d.required) && { requiredFields: s.metadataDefinitions.filter((d) => d.required).map((d) => d.name) }),
   };

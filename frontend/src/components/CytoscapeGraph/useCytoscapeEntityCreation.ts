@@ -4,7 +4,8 @@ import { servicesApi } from '../../services/api';
 import type { Entity, EntityKind, GraphNode } from '../../types';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { moveToFreeSpot } from './freeSpot';
-import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
+import { nodeLabel, umlNodeData } from './umlLabel';
+import type { StereotypesById } from '../../utils/uml';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
 export interface PendingCreate {
@@ -42,7 +43,7 @@ export function useCytoscapeEntityCreation(
   options: {
     packageOptions: string[];
     defaultPackage: string;
-    stereotypeNames?: StereotypeNames;
+    stereotypes?: StereotypesById;
     onEntityCreated?: (node: GraphNode) => void;
   },
 ): EntityCreationState {
@@ -139,7 +140,7 @@ export function useCytoscapeEntityCreation(
             x: (cy.width() / 2 - cy.pan().x) / cy.zoom(),
             y: (cy.height() / 2 - cy.pan().y) / cy.zoom(),
           };
-          const uml = umlNodeData(entity, optionsRef.current.stereotypeNames);
+          const uml = umlNodeData(entity, optionsRef.current.stereotypes);
           cy.add({
             group: 'nodes',
             data: {

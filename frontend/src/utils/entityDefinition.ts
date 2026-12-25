@@ -3,12 +3,13 @@
  * lists choices by kind, so what no longer fits a new kind is dropped on save.
  */
 import type { Entity, MetadataEntry } from '../types';
-import { generalizationsOf, type EntityKind } from './uml';
+import { generalizationsOf, stereotypesOf, type EntityKind } from './uml';
 
 export interface EntityDefinition {
   kind: EntityKind;
   isAbstract: boolean;
-  stereotype: string;
+  /** Ids. The first one is stored as the main one. */
+  stereotypes: string[];
   /** Uuids or names, as stored. */
   extends: string[];
   implements: string[];
@@ -23,7 +24,7 @@ export function definitionOf(entity: Entity): EntityDefinition {
   return {
     kind: kindOf(entity),
     isAbstract: !!entity.isAbstract,
-    stereotype: entity.stereotype ?? '',
+    stereotypes: stereotypesOf(entity),
     extends: generalizationsOf(entity),
     implements: entity.implements ?? [],
     literals: entity.literals ?? [],
@@ -67,6 +68,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function applyDefinition(entity: Entity, next: EntityDefinition, resolve: ResolveEntity): Entity {
   const { kind } = next;
+  const [stereotype, ...additionalStereotypes] = next.stereotypes;
   const parents = refsOfKind(next.extends, kind, resolve);
   const interfaces = kind === 'class' ? refsOfKind(next.implements, 'interface', resolve) : [];
   const literals = next.literals
@@ -84,7 +86,8 @@ export function applyDefinition(entity: Entity, next: EntityDefinition, resolve:
     // A plain class needs no kind; one that is written out stays.
     kind: kind === 'class' && !(entity.kind === 'class') ? undefined : kind,
     isAbstract: canBeAbstract(kind) && next.isAbstract ? true : entity.isAbstract === false ? false : undefined,
-    stereotype: next.stereotype || undefined,
+    stereotype,
+    additionalStereotypes: additionalStereotypes.length > 0 ? additionalStereotypes : undefined,
     extends: parentsChanged ? (parents.length > 0 ? parents : undefined) : entity.extends,
     implements: interfaces.length > 0 ? interfaces : undefined,
     literals: kind === 'enumeration' && literals.length > 0 ? literals : undefined,

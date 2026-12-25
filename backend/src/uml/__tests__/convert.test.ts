@@ -44,7 +44,7 @@ describe('dictionary to UML', () => {
     const ends = (converted.model.packages.find((p) => p.path === 'shop')!.packagedElements.find((e) => e.id === 'rel-1') as UmlAssociation).memberEnds;
     expect(ends).toEqual([
       { name: 'invoices', type: 'Invoice', multiplicity: '1..*', aggregation: 'composite' },
-      { name: 'order', type: 'Order', multiplicity: '1' },
+      { name: 'order', type: 'Order', multiplicity: '1', appliedStereotypes: { 'retail::Lot2': {}, 'project::Pii': {} } },
     ]);
   });
 

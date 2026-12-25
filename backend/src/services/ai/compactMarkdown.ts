@@ -58,7 +58,8 @@ export function entityDetailsToMarkdown(details: Record<string, any>): string {
     '',
     text(details.description) || '_No description._',
   ];
-  if (details.stereotype) lines.push('', `Stereotype: ${code(details.stereotype)}`);
+  const stereotypes = stereotypesOf(details);
+  if (stereotypes.length > 0) lines.push('', `Stereotype${stereotypes.length > 1 ? 's' : ''}: ${stereotypes.map(code).join(', ')}`);
   lines.push(...umlLines(details));
   if (physical) {
     const qualified = [physical.schema, physical.tableName].filter(Boolean).join('.');
@@ -127,4 +128,5 @@ export function sqlSchemaToMarkdown(schema: Record<string, any>): string {
   }
   if (schema.note) lines.push('', `> ${text(schema.note)}`);
   return lines.join('\n');
-}
+}import { stereotypesOf } from '../../models/umlStructure.js';
+

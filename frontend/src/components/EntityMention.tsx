@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, ReactNode, useRef, useState, useSyncExternalStore, MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { stereotypesOf } from '../utils/uml';
 
 // Matches the same @-token shape the composer / mentions/search backend use.
 // One char letter prefix, then up to 29 word/hyphen chars.
@@ -9,7 +10,7 @@ interface EntityPreview {
   name: string;
   packageName: string;
   attributeCount: number;
-  stereotype?: string;
+  stereotypes: string[];
   status?: string;
 }
 
@@ -72,7 +73,7 @@ async function resolveEntity(name: string): Promise<void> {
         name: ent.name,
         packageName: ent.packageName,
         attributeCount: Array.isArray(data?.attributes) ? data.attributes.length : 0,
-        stereotype: data?.stereotype,
+        stereotypes: stereotypesOf(data),
         status: data?.status,
       },
     });
@@ -163,9 +164,9 @@ export default function EntityMention({ name }: EntityMentionProps) {
           <span className="block mt-1.5">
             {resolved.attributeCount} {resolved.attributeCount === 1 ? 'attribute' : 'attributes'}
           </span>
-          {resolved.stereotype && (
+          {resolved.stereotypes.length > 0 && (
             <span className="block mt-0.5">
-              <span className="badge badge-xs badge-ghost">{resolved.stereotype}</span>
+              {resolved.stereotypes.map((id) => <span key={id} className="badge badge-xs badge-ghost mr-1">{id}</span>)}
             </span>
           )}
           {resolved.status && (

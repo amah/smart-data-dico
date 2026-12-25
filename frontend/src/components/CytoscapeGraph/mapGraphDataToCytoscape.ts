@@ -5,7 +5,8 @@ import { mergeRelationshipEdges, type MergedGraphEdge } from './mergeEdges';
 import { structuralArrows } from './arrowShapes';
 import { buildEmbeddedEdges } from './embeddedEdges';
 import { buildInheritanceEdges } from './inheritanceEdges';
-import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
+import { nodeLabel, umlNodeData } from './umlLabel';
+import type { StereotypesById } from '../../utils/uml';
 
 /**
  * Format the label shown at one end of a relationship edge.
@@ -37,7 +38,7 @@ export function mapGraphDataToCytoscape(
   nodes: GraphNode[],
   edges: GraphEdge[],
   parentMapping?: Record<string, string>,
-  stereotypeNames?: StereotypeNames,
+  stereotypes?: StereotypesById,
 ): ElementDefinition[] {
   const elements: ElementDefinition[] = [];
 
@@ -45,7 +46,7 @@ export function mapGraphDataToCytoscape(
     const entity = node.data;
     const pkCount = entity?.attributes?.filter((a) => a.primaryKey).length ?? 0;
     const attrCount = entity?.attributes?.length ?? 0;
-    const uml = umlNodeData(entity, stereotypeNames);
+    const uml = umlNodeData(entity, stereotypes);
 
     elements.push({
       group: 'nodes',

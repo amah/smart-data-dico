@@ -63,10 +63,10 @@ describe('a UML model written by hand', () => {
   - metaclass: Class
     name: A
     id: a
-    appliedStereotypes: { "ddd::ValueObject": {}, "ddd::DomainEntity": {} }
+    appliedStereotypes: { "governance::Unit": { kind: x } }
   - { metaclass: Association, id: x, name: knows, memberEnds: [{ type: A }, { type: A }] }
 `));
-    expect(notes.join('\n')).toMatch(/only one stereotype[\s\S]*lose their name/);
+    expect(notes.join('\n')).toMatch(/governance::Unit.kind has no place[\s\S]*lose their name/);
   });
 });
 

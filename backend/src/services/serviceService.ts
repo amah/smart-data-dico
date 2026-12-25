@@ -1,5 +1,5 @@
 import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults, normalizeRelationship, validateEntity } from '../models/EntitySchema.js';
-import { multiplicityOf, relationshipStructureErrors } from '../models/umlStructure.js';
+import { multiplicityOf, relationshipStructureErrors, stereotypesOf } from '../models/umlStructure.js';
 import { stereotypeService } from './stereotypeService.js';
 import { logger } from '../utils/logger.js';
 import { metadataValueToSearchString } from './metadata/metadataValueToSearchString.js';
@@ -239,15 +239,10 @@ export class ServiceService {
         };
       }
 
-      // Validate metadata against stereotype
-      if (entity.stereotype) {
-        const stereotype = await stereotypeService.getStereotype(entity.stereotype);
-        if (stereotype) {
-          const metadataErrors = stereotypeService.validateMetadata(stereotype, entity.metadata);
-          if (metadataErrors.length > 0) {
-            return { success: false, errors: metadataErrors.map(e => e.message) };
-          }
-        }
+      // Validate metadata against the stereotypes
+      const metadataErrors = (await stereotypeService.definitionsOf(entity)).flatMap(s => stereotypeService.validateMetadata(s, entity.metadata));
+      if (metadataErrors.length > 0) {
+        return { success: false, errors: metadataErrors.map(e => e.message) };
       }
 
       entity.status = entity.status || EntityStatus.DRAFT;
@@ -292,15 +287,10 @@ export class ServiceService {
       const validation = validateEntity(entity);
       if (!validation.valid) return { success: false, errors: validation.errors };
 
-      // Validate metadata against stereotype (warn but don't block updates)
-      if (entity.stereotype) {
-        const stereotype = await stereotypeService.getStereotype(entity.stereotype);
-        if (stereotype) {
-          const metadataErrors = stereotypeService.validateMetadata(stereotype, entity.metadata);
-          if (metadataErrors.length > 0) {
-            logger.warn(`Metadata validation warnings for ${entity.name}: ${metadataErrors.join(', ')}`);
-          }
-        }
+      // Validate metadata against the stereotypes (warn but don't block updates)
+      const metadataErrors = (await stereotypeService.definitionsOf(entity)).flatMap(s => stereotypeService.validateMetadata(s, entity.metadata));
+      if (metadataErrors.length > 0) {
+        logger.warn(`Metadata validation warnings for ${entity.name}: ${metadataErrors.map(e => e.message).join(', ')}`);
       }
 
       entity.createdAt = existingEntity.createdAt;
@@ -583,7 +573,7 @@ export class ServiceService {
         if (!entity) continue;
 
         // Stereotype filter
-        if (filters?.stereotype && entity.stereotype !== filters.stereotype) continue;
+        if (filters?.stereotype && !stereotypesOf(entity).includes(filters.stereotype)) continue;
 
         // hasMetadata filter
         if (filters?.hasMetadata) {
@@ -596,7 +586,8 @@ export class ServiceService {
         if (!filters?.type || filters.type === 'entity') {
           const entityNameMatch = this.calculateMatchScore(entity.name, searchTerms);
           const entityDescMatch = this.calculateMatchScore(entity.description || '', searchTerms);
-          const stereotypeMatch = entity.stereotype ? this.calculateMatchScore(entity.stereotype, searchTerms) : 0;
+          const stereotypes = stereotypesOf(entity).join(' ');
+          const stereotypeMatch = stereotypes ? this.calculateMatchScore(stereotypes, searchTerms) : 0;
 
           if (entityNameMatch > 0 || entityDescMatch > 0 || stereotypeMatch > 0) {
             results.push({
@@ -604,7 +595,7 @@ export class ServiceService {
               name: entity.name, description: entity.description || '',
               path: `${entityInfo.microservice}/${entity.name}`,
               score: Math.max(entityNameMatch * 2, entityDescMatch, stereotypeMatch * 1.5),
-              matchContext: stereotypeMatch > 0 ? `stereotype: ${entity.stereotype}` : undefined,
+              matchContext: stereotypeMatch > 0 ? `stereotype: ${stereotypesOf(entity).join(', ')}` : undefined,
             });
           }
         }

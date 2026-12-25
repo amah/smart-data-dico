@@ -81,6 +81,7 @@ function umlOf(stored: RelationshipEnd | RelationshipEndNamed | undefined, multi
     ...(exact !== undefined && { multiplicity: exact }),
     ...(kind && { aggregation: kind }),
     ...(stereotype && { stereotype }),
+    ...(stored?.additionalStereotypes && { additionalStereotypes: stored.additionalStereotypes }),
   };
 }
 
@@ -117,6 +118,7 @@ function toRelationship(data: RelationshipFormData, uuid: string, stored?: Relat
     ...(endA.role && { name: endA.role }),
     ...(endA.referenceAttributes && { referenceAttributes: endA.referenceAttributes }),
     ...(endA.stereotype && { stereotype: endA.stereotype }),
+    ...(endA.additionalStereotypes && { additionalStereotypes: endA.additionalStereotypes }),
   };
   const target: RelationshipEnd = {
     entity: endB.entity,
@@ -126,6 +128,7 @@ function toRelationship(data: RelationshipFormData, uuid: string, stored?: Relat
     ...(endB.role && { name: endB.role }),
     ...(endB.referenceAttributes && { referenceAttributes: endB.referenceAttributes }),
     ...(endB.stereotype && { stereotype: endB.stereotype }),
+    ...(endB.additionalStereotypes && { additionalStereotypes: endB.additionalStereotypes }),
   };
 
   return {
@@ -133,6 +136,7 @@ function toRelationship(data: RelationshipFormData, uuid: string, stored?: Relat
     // Not on this form, so carried over.
     ...(stored?.type && { type: stored.type }),
     ...(stored?.metadata && { metadata: stored.metadata }),
+    ...(stored?.additionalStereotypes && { additionalStereotypes: stored.additionalStereotypes }),
     ...(data.description.trim() && { description: data.description.trim() }),
     ...(data.stereotype && { stereotype: data.stereotype }),
     ends: [endA, endB],

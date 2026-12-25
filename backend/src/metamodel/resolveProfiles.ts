@@ -6,7 +6,7 @@ import { getMetaclass, isKindOf, UML } from './umlCore.js';
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PROFILE_KEYS = new Set(['name', 'label', 'version', 'description', 'extends', 'stereotypes']);
-const STEREOTYPE_KEYS = new Set(['name', 'label', 'description', 'appliesTo', 'specializes', 'isAbstract', 'properties', 'notation']);
+const STEREOTYPE_KEYS = new Set(['name', 'label', 'description', 'appliesTo', 'specializes', 'isAbstract', 'showInDiagrams', 'properties', 'notation']);
 const NOTATION_KEYS = new Set(['fill', 'border', 'borderWidth', 'borderStyle', 'shape', 'opacity', 'textColor', 'badge', 'emphasis']);
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -53,7 +53,9 @@ export function checkProfileShape(raw: unknown): string[] {
     unknownKeys(where, s, STEREOTYPE_KEYS);
     text(where, s, ['label', 'description', 'appliesTo', 'specializes']);
     if (!s.appliesTo && !s.specializes) errors.push(`${where} needs \`appliesTo\` (a UML metaclass) or \`specializes\``);
-    if (s.isAbstract !== undefined && typeof s.isAbstract !== 'boolean') errors.push(`${where}: \`isAbstract\` must be true or false`);
+    for (const key of ['isAbstract', 'showInDiagrams']) {
+      if (s[key] !== undefined && typeof s[key] !== 'boolean') errors.push(`${where}: \`${key}\` must be true or false`);
+    }
     if (s.properties !== undefined) checkProperties(s.properties, where, errors);
     if (s.notation !== undefined) {
       if (!isObject(s.notation)) errors.push(`${where}: \`notation\` must be an object`);
@@ -191,12 +193,14 @@ function resolveStereotypes(profile: Profile, known: Map<string, ResolvedStereot
     if (!s.isAbstract && !metaclass.stereotypeTarget) {
       warnings.push(`${where} applies to '${appliesTo}', which the dictionary can't stereotype yet, so it isn't offered in the app`);
     }
+    const showInDiagrams = s.showInDiagrams ?? parent?.showInDiagrams;
     const notation = parent?.notation || s.notation ? { ...parent?.notation, ...s.notation } : undefined;
     return {
       ...s,
       profile: profile.name,
       appliesTo,
       properties: mergeProperties(parent?.properties, s.properties),
+      ...(showInDiagrams !== undefined && { showInDiagrams }),
       ...(notation && { notation }),
     };
   };

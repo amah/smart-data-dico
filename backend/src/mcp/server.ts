@@ -138,6 +138,7 @@ export function createMcpServer(): McpServer {
               description: e.description,
               attrCount: e.attributes?.length ?? 0,
               stereotype: e.stereotype,
+              additionalStereotypes: e.additionalStereotypes,
               status: e.status,
             })),
           });
@@ -172,6 +173,7 @@ export function createMcpServer(): McpServer {
           name: entity.name,
           description: entity.description,
           stereotype: entity.stereotype,
+          additionalStereotypes: entity.additionalStereotypes,
           status: entity.status,
           ...await describeEntityUml(entity, packageName, serviceService),
           attributes: entity.attributes?.map((a) => ({

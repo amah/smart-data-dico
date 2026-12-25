@@ -4,12 +4,11 @@
  */
 import type { Entity } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
-import { umlKeywords, type StereotypeNames } from '../../utils/uml';
-
-export type { StereotypeNames };
+import { stereotypesInDiagrams, umlKeywords, type StereotypesById } from '../../utils/uml';
 
 export interface UmlNodeData {
-  stereotype?: string;
+  /** Ids of the stereotypes shown. */
+  stereotypes?: string[];
   isAbstract?: boolean;
   /** What stands between « and » above the name. */
   keywords?: string[];
@@ -17,29 +16,30 @@ export interface UmlNodeData {
 }
 
 /** UML facts carried on a node. Left out when unset, so plain nodes stay as they were. */
-export function umlNodeData(entity: Entity | undefined, names?: StereotypeNames, extra: string[] = []): UmlNodeData {
-  const keywords = [...new Set([...umlKeywords(entity, names), ...extra])];
+export function umlNodeData(entity: Entity | undefined, known?: StereotypesById, extra: string[] = []): UmlNodeData {
+  const stereotypes = stereotypesInDiagrams(entity, known);
+  const keywords = [...new Set([...umlKeywords(entity, stereotypes, known), ...extra])];
   return {
-    ...(entity?.stereotype && { stereotype: entity.stereotype }),
+    ...(stereotypes.length > 0 && { stereotypes }),
     ...(entity?.isAbstract && { isAbstract: true }),
     ...(keywords.length > 0 && { keywords }),
     ...(entity?.literals?.length && { literals: entity.literals }),
   };
 }
 
-interface LabelParts extends Pick<UmlNodeData, 'keywords' | 'stereotype'> {
+interface LabelParts extends Pick<UmlNodeData, 'keywords' | 'stereotypes'> {
   label?: string;
   /** The name as this view shows it, when it isn't the entity's: a class or table name. */
   labelBody?: string;
 }
 
 /**
- * A style's badge is shown too, unless the style is the look of the entity's own
- * stereotype: «Aggregate Root» already says what «AR» would.
+ * A style's badge is shown too, unless the style is the look of one of the
+ * stereotypes shown: «Aggregate Root» already says what «AR» would.
  */
 export function nodeLabel(node: LabelParts, style?: Pick<ElementStyle, 'name' | 'badge'>): string {
   const keywords = node.keywords ?? [];
-  const redundant = keywords.length > 0 && style?.name === node.stereotype;
+  const redundant = !!style && !!node.stereotypes?.includes(style.name);
   const tags = style?.badge && !redundant ? [...keywords, style.badge] : keywords;
   const body = node.labelBody || node.label || '';
   return tags.length > 0 ? `«${tags.join(', ')}»\n${body}` : body;

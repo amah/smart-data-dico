@@ -63,7 +63,7 @@ import { FLOW_STEP_KINDS, type FlowStep } from '../models/Action.js';
 import { validateDerivedTypes, type DerivedType } from '../services/dicoConfigService.js';
 import { listProfileProblems } from '../services/metamodelService.js';
 import { stereotypeService } from '../services/stereotypeService.js';
-import { METACLASS_OF_KIND, generalizationsOf, relationshipStructureErrors } from '../models/umlStructure.js';
+import { METACLASS_OF_KIND, generalizationsOf, relationshipStructureErrors, stereotypesOf } from '../models/umlStructure.js';
 import { isKindOf } from '../metamodel/umlCore.js';
 import { ORM_KEYS, ORM_ENUM_VALUES, ORM_CASCADE_VALUES, ORM_FLAG_KEYS } from '../models/ormVocabulary.js';
 
@@ -905,8 +905,7 @@ async function checkMetamodel(root: string, models: Array<{ pkg: string; model: 
   }
 
   const stereotypes = new Map((await stereotypeService.getAllStereotypes()).map(s => [s.id, s]));
-  const check = (id: string | undefined, target: string, metaclass: string, owner: string, label: string, uuid: string) => {
-    if (!id) return;
+  const check = (id: string, target: string, metaclass: string, owner: string, label: string, uuid: string) => {
     const found = stereotypes.get(id);
     if (!found) report.warn('stereotype.unknown', `${owner} uses stereotype '${id}', which is not defined`, label, uuid);
     else if (found.appliesTo !== target || (found.metaclass && !isKindOf(metaclass, found.metaclass))) {
@@ -915,10 +914,10 @@ async function checkMetamodel(root: string, models: Array<{ pkg: string; model: 
   };
   for (const { pkg, model } of models) {
     for (const e of model.entities) {
-      check(e.stereotype, 'entity', METACLASS_OF_KIND[e.kind ?? 'class'] ?? 'Class', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid);
+      stereotypesOf(e).forEach((id) => check(id, 'entity', METACLASS_OF_KIND[e.kind ?? 'class'] ?? 'Class', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid));
     }
     for (const r of model.relationships) {
-      check(r.stereotype, 'relationship', 'Association', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid);
+      stereotypesOf(r).forEach((id) => check(id, 'relationship', 'Association', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid));
     }
   }
 }

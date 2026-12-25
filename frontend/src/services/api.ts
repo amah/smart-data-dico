@@ -710,6 +710,7 @@ export interface MetamodelProfile {
     appliesTo: string;
     specializes?: string;
     isAbstract?: boolean;
+    showInDiagrams?: boolean;
     properties: Stereotype['metadataDefinitions'];
     notation?: { badge?: string };
   }>;

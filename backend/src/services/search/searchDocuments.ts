@@ -11,6 +11,7 @@
  * Kept free of `node:sqlite` so it can be unit-tested in isolation and reused by
  * any index backend.
  */
+import { stereotypesOf } from '../../models/umlStructure.js';
 import type { Package } from '../../models/Dictionary.js';
 import type { Entity } from '../../models/EntitySchema.js';
 
@@ -218,7 +219,7 @@ export function packageToSearchDocs(pkg: Package, packagePath: string = pkg.name
       description: entity.description ?? '',
       package: service,
       entityName: entity.name,
-      keywords: withSplit(`entity ${entity.stereotype ?? ''} ${entity.status ?? ''}`.trim(), entity.name),
+      keywords: withSplit(`entity ${stereotypesOf(entity).join(' ')} ${entity.status ?? ''}`.trim(), entity.name),
       route,
     });
 
@@ -273,7 +274,7 @@ export function packageToSearchDocs(pkg: Package, packagePath: string = pkg.name
       description: rel.description ?? '',
       package: service,
       entityName: '',
-      keywords: `relationship ${rel.type ?? ''} ${rel.stereotype ?? ''}`.trim(),
+      keywords: `relationship ${rel.type ?? ''} ${stereotypesOf(rel).join(' ')}`.trim(),
       route: `/packages/${service}`,
     });
   }

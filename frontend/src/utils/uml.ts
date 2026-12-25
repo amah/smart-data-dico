@@ -67,15 +67,29 @@ export const KIND_LABELS: Record<EntityKind, string> = {
   enumeration: 'Enumeration',
 };
 
-/** Stereotype id → display name. */
-export type StereotypeNames = ReadonlyMap<string, string>;
+type Stereotyped = Pick<Entity, 'stereotype' | 'additionalStereotypes'>;
+
+/** All stereotypes of an element, by id. */
+export function stereotypesOf(element: Stereotyped | undefined): string[] {
+  return [...new Set([element?.stereotype, ...(element?.additionalStereotypes ?? [])].filter((s): s is string => !!s))];
+}
+
+/** Stereotype definitions by id. */
+export type StereotypesById = ReadonlyMap<string, Pick<Stereotype, 'name' | 'showInDiagrams'>>;
+
+export const stereotypesById = (list: Stereotype[]): StereotypesById => new Map(list.map((s) => [s.id, s]));
+
+/** Those a diagram shows: some only record data, such as a security level. */
+export function stereotypesInDiagrams(element: Stereotyped | undefined, known?: StereotypesById): string[] {
+  return stereotypesOf(element).filter((id) => known?.get(id)?.showInDiagrams !== false);
+}
 
 /** What UML writes between « and » above the name. A plain class has nothing. */
-export function umlKeywords(entity: Pick<Entity, 'kind' | 'stereotype'> | undefined, names?: StereotypeNames): string[] {
-  const keywords: string[] = [];
-  if (entity?.kind && entity.kind !== 'class') keywords.push(entity.kind);
-  if (entity?.stereotype) keywords.push(names?.get(entity.stereotype) ?? entity.stereotype);
-  return keywords;
+export function umlKeywords(entity: Pick<Entity, 'kind'> | undefined, stereotypes: string[], known?: StereotypesById): string[] {
+  return [
+    ...(entity?.kind && entity.kind !== 'class' ? [entity.kind] : []),
+    ...stereotypes.map((id) => known?.get(id)?.name ?? id),
+  ];
 }
 
 /** The metaclasses each kind is an instance of. Mirrors `backend/src/metamodel/umlCore.ts`. */

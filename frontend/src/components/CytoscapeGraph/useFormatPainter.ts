@@ -95,7 +95,7 @@ export function useFormatPainter(
     if (clear) node.removeData('styleName');
     else node.data('styleName', styleName);
     node.data('displayLabel', nodeLabel({
-      label: node.data('label'), labelBody: node.data('labelBody'), keywords: node.data('keywords'), stereotype: node.data('stereotype'),
+      label: node.data('label'), labelBody: node.data('labelBody'), keywords: node.data('keywords'), stereotypes: node.data('stereotypes'),
     }, style));
 
     // 2) Persist the override (non-destructive system.style metadata). On failure,

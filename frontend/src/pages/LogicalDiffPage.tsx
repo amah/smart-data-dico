@@ -32,6 +32,7 @@ import {
   Toolbar,
 } from '../components/ui';
 import type { StatusValue } from '../components/ui';
+import { stereotypesOf } from '../utils/uml';
 import type { LogicalDiffOperand } from '../plugins/data-dictionary/services/DiffService';
 
 // ──────────────── Backend shapes ────────────────
@@ -226,7 +227,7 @@ const fmtEntityValue = (side: any, fields?: string[]): string => {
   if (!side) return '';
   const changed = fmtChangedFields(side, fields);
   if (changed) return changed;
-  return [side.name, side.stereotype && `«${side.stereotype}»`, side.status].filter(Boolean).join(' · ');
+  return [side.name, stereotypesOf(side).length > 0 && `«${stereotypesOf(side).join(', ')}»`, side.status].filter(Boolean).join(' · ');
 };
 
 const fmtRelationshipValue = (side: any, fields?: string[]): string => {

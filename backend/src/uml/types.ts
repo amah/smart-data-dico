@@ -148,6 +148,8 @@ export interface UmlStereotype extends UmlElement {
   /** UML metaclass it extends. Inherited when it specializes another stereotype. */
   extends?: string;
   generalizations?: string[];
+  /** False for one that only adds data, such as a security level: diagrams leave it out. Inherited; true by default. */
+  showInDiagrams?: boolean;
   ownedAttributes?: UmlProperty[];
   notation?: Notation;
 }

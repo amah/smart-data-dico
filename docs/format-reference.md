@@ -171,6 +171,7 @@ entities:
     name: Order                                   # required
     description: A customer purchase
     stereotype: aggregate-root                    # optional; name/id of a stereotype (§8)
+    additionalStereotypes: [secured]              # optional; further ones, also on relationships and their ends
     status: approved                              # draft | submitted | approved | returned
     attributes:                                   # required (may be empty)
       - uuid: d1a14e8a-745d-4997-8b7a-dc4fa49025d9
@@ -362,6 +363,8 @@ entities:
 ```
 
 - The reserved metadata key `displayName` holds the human-readable name when it differs from the slug (`aggregate-root` → `Aggregate Root`).
+- The reserved metadata key `showInDiagrams: false` marks a stereotype that only records data, such as a security level. Diagrams then show neither its name nor its look; forms, lists, search and checks still do. In `.dico/stereotypes.yaml` and in profiles it is a field of the stereotype.
+- An element's stereotypes are `stereotype` followed by `additionalStereotypes`. Their fields all go in the element's one `metadata` list, so a field with the same name in two of them is one value. The first one that diagrams show and that has a look gives the element its look.
 - **UUID stability:** schema-entity UUIDs are generated once at migration time, committed to git, and never regenerated.
 
 ### 8.1 UML and profiles
@@ -396,6 +399,11 @@ stereotypes:
     notation:                    # how diagrams draw it
       badge: PA
       border: warning
+  - name: secured
+    appliesTo: Classifier
+    showInDiagrams: false        # only records data; true by default, and inherited
+    properties:
+      - { name: security-level, type: string, required: true }
   - name: sku
     appliesTo: Property          # needed when there is no `specializes`
 ```

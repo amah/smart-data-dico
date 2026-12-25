@@ -24,19 +24,22 @@ it('names and points at the entity that a one-way association reaches', () => {
 it('writes kind and stereotype above the name, in every view of the model', () => {
   const nodes = [
     { id: 'c', label: 'Currency', type: 'entity', service: 's', data: { uuid: 'c', name: 'Currency', kind: 'enumeration', stereotype: 'value-object', attributes: [], literals: [{ name: 'EUR' }] } },
+    { id: 'a', label: 'Account', type: 'entity', service: 's', data: { uuid: 'a', name: 'Account', stereotype: 'secured', additionalStereotypes: ['value-object'], attributes: [] } },
     { id: 'p', label: 'Party', type: 'entity', service: 's', data: { uuid: 'p', name: 'Party', kind: 'class', isAbstract: true, stereotype: 'gone', attributes: [] } },
   ] as unknown as GraphNode[];
   const options = {
-    stereotypeNames: new Map([['value-object', 'Value Object']]),
-    elementStyles: [{ name: 'value-object', badge: 'VO' }],
+    // One that only records data stays out, and so does its look.
+    stereotypes: new Map([['value-object', { name: 'Value Object' }], ['secured', { name: 'Secured', showInDiagrams: false }]]),
+    elementStyles: [{ name: 'secured', badge: 'S' }, { name: 'value-object', badge: 'VO' }],
     compiledStyleRules: [],
   };
   for (const orm of [false, true]) {
-    const [currency, party] = buildViewElements('structural', nodes, [], undefined, { ...options, orm });
+    const [currency, account, party] = buildViewElements('structural', nodes, [], undefined, { ...options, orm });
     expect(currency.data).toMatchObject({ displayLabel: '«enumeration, Value Object»\nCurrency', styleName: 'value-object', literals: [{ name: 'EUR' }] });
+    expect(account.data).toMatchObject({ displayLabel: '«Value Object»\nAccount', styleName: 'value-object' });
     expect(party.data).toMatchObject({ displayLabel: '«gone»\nParty', isAbstract: true });
   }
-  expect(buildViewElements('physical', nodes, [], undefined, options)[1].data).not.toHaveProperty('isAbstract');
+  expect(buildViewElements('physical', nodes, [], undefined, options)[2].data).not.toHaveProperty('isAbstract');
 });
 
 it('leaves room for the arrowhead next to an end label', () => {

@@ -15,7 +15,7 @@ import EntityRulesList from '../plugins/data-dictionary/components/rules/EntityR
 import { EntityActionsTab } from '../plugins/data-dictionary/components/actions/EntityActionsTab';
 import { EntityEventsTab } from '../plugins/data-dictionary/components/events/EntityEventsTab';
 import { EntityStateMachinesTab } from '../plugins/data-dictionary/components/state-machines/EntityStateMachinesTab';
-import { umlKeywords } from '../utils/uml';
+import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -375,7 +375,6 @@ const EntityDetail = (props: EntityDetailProps) => {
   const actionsCount = entityActions.length;
   const eventsCount = entityEvents.length;
   const smCount = entityStateMachines.length;
-  const stereotypeNames = new Map(stereotypes.map((s) => [s.id, s.name]));
 
   const tabs: TabDef[] = [
     { id: 'attributes',     label: 'Attributes',      count: attrCount },
@@ -420,7 +419,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           meta={
             <>
               <Chip tone="meta" className="mono">{service}</Chip>
-              {[...umlKeywords(entityData ?? undefined, stereotypeNames), ...(entityData?.isAbstract ? ['abstract'] : [])].map((keyword) => (
+              {[...umlKeywords(entityData ?? undefined, stereotypesOf(entityData ?? undefined), stereotypesById(stereotypes)), ...(entityData?.isAbstract ? ['abstract'] : [])].map((keyword) => (
                 <Chip key={keyword}>«{keyword}»</Chip>
               ))}
               <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>

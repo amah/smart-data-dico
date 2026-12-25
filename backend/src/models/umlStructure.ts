@@ -53,6 +53,11 @@ export function aggregationOf(end: Pick<End, 'aggregation' | 'stereotype'>): Agg
   return end.aggregation ?? (end.stereotype === 'composition' ? 'composite' : 'none');
 }
 
+/** All stereotypes of an element, by id. */
+export function stereotypesOf(element: { stereotype?: string; additionalStereotypes?: string[] }): string[] {
+  return [...new Set([element.stereotype, ...(element.additionalStereotypes ?? [])].filter((s): s is string => !!s))];
+}
+
 /** Superclasses, by uuid or name. */
 export function generalizationsOf(entity: Pick<Entity, 'extends' | 'metadata'>): string[] {
   if (Array.isArray(entity.extends) && entity.extends.length > 0) return entity.extends;

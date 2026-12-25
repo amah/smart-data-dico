@@ -47,6 +47,8 @@ export interface ProfileStereotype {
   specializes?: string;
   /** Only a base for others: it can't be applied to an element. */
   isAbstract?: boolean;
+  /** False for one that only adds data, such as a security level: diagrams leave it out. Inherited; true by default. */
+  showInDiagrams?: boolean;
   /** UML tagged values. */
   properties?: MetadataDefinition[];
   notation?: Notation;

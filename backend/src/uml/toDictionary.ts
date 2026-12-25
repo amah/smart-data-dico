@@ -3,7 +3,7 @@
  * the other direction loses nothing, and lets code that still expects that
  * format work on a UML model. What the format can't hold is listed in `limits`.
  */
-import { aggregationOf } from '../models/umlStructure.js';
+import { aggregationOf, stereotypesOf } from '../models/umlStructure.js';
 import type { MetadataEntry } from '../models/EntitySchema.js';
 import type { Profile, ProfileStereotype } from '../metamodel/types.js';
 import { METACLASS_OF_TARGET } from '../metamodel/umlCore.js';
@@ -61,14 +61,13 @@ class Converter {
     const { 'dico::Preserved': kept = {}, 'governance::Lifecycle': lifecycle = {}, 'governance::TagSeverity': severity = {} } = applied;
     const levels = (severity.levels ?? {}) as Raw;
     const metadata: MetadataEntry[] = [];
-    let stereotype: string | undefined;
+    const ids: string[] = [];
     const skip = new Set(['dico::Preserved', 'governance::Lifecycle', 'governance::TagSeverity', ...handled]);
     for (const [key, tags] of Object.entries(applied)) {
       if (skip.has(key)) continue;
       const profile = key.split('::')[0];
       if (!LIBRARY_NAMES.has(profile) && !this.generated.has(profile)) {
-        if (stereotype === undefined) stereotype = this.idOfKey.get(key) ?? key;
-        else this.limits.add(`An element can have only one stereotype, so ${key} is left out where there are several`);
+        ids.push(this.idOfKey.get(key) ?? key);
       }
       for (const [tag, value] of Object.entries(tags ?? {})) {
         const name = LIBRARY_NAMES.has(profile) ? metadataOfTag(scope, key, tag) : tag;
@@ -76,8 +75,12 @@ class Converter {
         else metadata.push({ name, value: value as MetadataEntry['value'], ...(levels[name] && { severity: levels[name] }) });
       }
     }
-    const { metadata: extra = [], ...rest } = kept as Raw;
-    return compact({ stereotype, ...lifecycle, ...rest, metadata: [...metadata, ...(extra as MetadataEntry[])] });
+    const { metadata: extra = [], stereotype: first, additionalStereotypes: others, ...rest } = kept as Raw;
+    // The kept ones say the order, and name those that aren't defined.
+    const defined = new Set(this.idOfKey.values());
+    const named = stereotypesOf({ stereotype: first, additionalStereotypes: others }).filter((id) => ids.includes(id) || !defined.has(id));
+    const [stereotype, ...additionalStereotypes] = new Set([...named, ...ids]);
+    return compact({ stereotype, additionalStereotypes, ...lifecycle, ...rest, metadata: [...metadata, ...(extra as MetadataEntry[])] });
   }
 
   private static validation(applied: AppliedStereotypes = {}): Raw {
@@ -348,7 +351,7 @@ class Converter {
     return compact({
       name: p.name, label: p.label, version: p.version, description: p.description, extends: p.imports,
       stereotypes: p.stereotypes.map((s) => compact({
-        name: stereotypeId(s), label: s.label, description: s.description, appliesTo: s.extends, isAbstract: s.isAbstract,
+        name: stereotypeId(s), label: s.label, description: s.description, appliesTo: s.extends, isAbstract: s.isAbstract, showInDiagrams: s.showInDiagrams,
         specializes: s.generalizations?.[0] && idOf(s.generalizations[0]),
         properties: s.ownedAttributes?.map((a) => attributeToDefinition(this.property(a, '', index))), notation: s.notation,
       })) as unknown as ProfileStereotype[],
@@ -366,13 +369,13 @@ class Converter {
         project.schemas.push({
           ...compact({
             uuid: s.id, name: stereotypeId(s), description: s.description, stereotype: stereotype === 'none' ? undefined : stereotype ?? 'metadata-schema', ...kept,
-            metadata: [...entry('appliesTo', appliesTo), ...entry('domain', s.domain), ...entry('displayName', s.label), ...metadata],
+            metadata: [...entry('appliesTo', appliesTo), ...entry('domain', s.domain), ...entry('displayName', s.label), ...entry('showInDiagrams', s.showInDiagrams), ...metadata],
           }),
           attributes,
         });
       } else {
         project.stereotypes.push(compact({
-          id: stereotypeId(s), name: s.label, description: s.description, domain: s.domain, appliesTo, ...kept,
+          id: stereotypeId(s), name: s.label, description: s.description, domain: s.domain, appliesTo, showInDiagrams: s.showInDiagrams, ...kept,
           metadataDefinitions: attributes.map(attributeToDefinition),
         }));
       }

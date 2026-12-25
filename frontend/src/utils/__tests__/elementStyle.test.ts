@@ -24,6 +24,15 @@ describe('detectRole', () => {
 });
 
 describe('resolveElementStyle precedence', () => {
+  it('lets a rule match any stereotype, also one that diagrams leave out', () => {
+    const element = { name: 'Order', stereotype: 'other', additionalStereotypes: ['secured'] };
+    const known = new Map([['secured', { name: 'Secured', showInDiagrams: false }]]);
+    const styles = [{ name: 'secured' }, { name: 'locked' }];
+    expect(resolveElementStyle(element, undefined, styles, [], known).styleName).toBeUndefined();
+    const rules = compileStyleRules([{ match: 'stereotype', pattern: 'secured', style: 'locked' }]);
+    expect(resolveElementStyle(element, undefined, styles, rules, known).styleName).toBe('locked');
+  });
+
   it('explicit system.style override wins', () => {
     const r = resolve(el('Order', [{ name: 'system.style', value: 'aggregate-root' }]), { isJunction: true });
     expect(r.styleName).toBe('aggregate-root'); // beats the junction signal

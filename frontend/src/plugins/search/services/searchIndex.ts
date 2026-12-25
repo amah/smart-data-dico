@@ -15,6 +15,7 @@
  */
 import Fuse from 'fuse.js';
 import type { Package, Stereotype } from '../../../types';
+import { stereotypesOf } from '../../../utils/uml';
 
 export type RecordKind =
   | 'entity'
@@ -91,7 +92,7 @@ export function buildRecords(packages: Package[], stereotypes: Stereotype[] = []
         name: entity.name,
         description: entity.description ?? '',
         service,
-        keywords: `entity ${entity.stereotype ?? ''} ${entity.status ?? ''}`.trim(),
+        keywords: `entity ${stereotypesOf(entity).join(' ')} ${entity.status ?? ''}`.trim(),
         route,
       });
 

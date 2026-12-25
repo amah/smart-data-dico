@@ -16,7 +16,8 @@
 import type { ElementDefinition } from 'cytoscape';
 import type { GraphNode, GraphEdge } from '../../types';
 import { endLabels } from './mapGraphDataToCytoscape';
-import { nodeLabel, umlNodeData, type StereotypeNames } from './umlLabel';
+import { nodeLabel, umlNodeData } from './umlLabel';
+import type { StereotypesById } from '../../utils/uml';
 import { readMetaString, readMetaFlag, readMetaList } from './elementMeta';
 import { mergeRelationshipEdges } from './mergeEdges';
 import { associationArrows } from './arrowShapes';
@@ -30,7 +31,7 @@ export interface LogicalOptions {
   /** Show the ORM annotation (fetch · cascade · orphanRemoval) on association edges. */
   showAnnotations?: boolean;
   /** Stereotype id → name, for the «…» line. */
-  stereotypeNames?: StereotypeNames;
+  stereotypes?: StereotypesById;
 }
 
 /** The relationship facts the ORM helpers read — satisfied by GraphEdge and MergedGraphEdge. */
@@ -107,7 +108,7 @@ export function buildLogicalElements(
     const pkg = readMetaString(entity?.metadata, 'orm.package');
     const inheritanceStrategy = logicalInheritanceStrategy(node);
     const pkCount = entity?.attributes?.filter((a) => a.primaryKey).length ?? 0;
-    const uml = umlNodeData(entity, options.stereotypeNames, badges);
+    const uml = umlNodeData(entity, options.stereotypes, badges);
     // Class name, and at the root of a hierarchy its strategy (#185). The
     // `orm.package` is too noisy per node, so it is in the info panel.
     const labelBody = inheritanceStrategy ? `${className}\n{${inheritanceStrategy}}` : className;

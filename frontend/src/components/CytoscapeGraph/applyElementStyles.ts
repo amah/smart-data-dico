@@ -8,7 +8,8 @@
  * builders untouched and scales O(nodes + fk-edges).
  */
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode } from '../../types';
+import type { Entity, GraphNode } from '../../types';
+import type { StereotypesById } from '../../utils/uml';
 import { nodeLabel } from './umlLabel';
 import { resolveElementStyle, type ElementStyle, type CompiledStyleRule, type RoleSignals } from '../../utils/elementStyle';
 
@@ -34,6 +35,7 @@ export function applyElementStyles(
   nodes: GraphNode[],
   styles: ElementStyle[],
   compiledRules: CompiledStyleRule[],
+  stereotypes?: StereotypesById,
 ): ElementDefinition[] {
   if (!styles.length) return elements;
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -55,7 +57,7 @@ export function applyElementStyles(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = e.data as any;
     if (d.type !== 'entity' && d.type !== 'jointable') continue;
-    const entity = byId.get(d.id)?.data as { name?: string; stereotype?: string; metadata?: Array<{ name: string; value: unknown }> } | undefined;
+    const entity = byId.get(d.id)?.data as Partial<Entity> | undefined;
     const signals: RoleSignals = {
       isJunction: d.type === 'jointable',
       fkInDegree: fkIn.get(d.id) ?? 0,
@@ -63,10 +65,11 @@ export function applyElementStyles(
       remote: isRemote(entity),
     };
     const resolved = resolveElementStyle(
-      { name: entity?.name ?? d.label, stereotype: entity?.stereotype, metadata: entity?.metadata },
+      { ...entity, name: entity?.name ?? d.label },
       signals,
       styles,
       compiledRules,
+      stereotypes,
     );
     if (resolved.styleName) {
       d.styleName = resolved.styleName;

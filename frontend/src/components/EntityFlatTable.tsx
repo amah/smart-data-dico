@@ -21,6 +21,7 @@ import {
   setMetadataValue,
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
+import { stereotypesById } from '../utils/uml';
 import {
   BatchActionBar,
   Button,
@@ -77,7 +78,8 @@ const EntityFlatTable = () => {
     try { localStorage.setItem(SHOW_HIDDEN_KEY, String(showHidden)); } catch { /* ignore */ }
   }, [showHidden]);
 
-  const { allColumns } = useStereotypeMetadata('entity');
+  const { allColumns, stereotypes } = useStereotypeMetadata('entity');
+  const knownStereotypes = useMemo(() => stereotypesById(stereotypes), [stereotypes]);
   const [metaVisible, setMetaVisible] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem(ENTITY_COL_KEY);
@@ -289,7 +291,7 @@ const EntityFlatTable = () => {
           const hidden = hiddenSet.has(r.entity.uuid);
           // The flat list has no FK adjacency, so no role signals are passed;
           // explicit / rule / stereotype styles still resolve.
-          const resolved = resolveElementStyle(r.entity, undefined, elementStyles, compiledStyleRules);
+          const resolved = resolveElementStyle(r.entity, undefined, elementStyles, compiledStyleRules, knownStereotypes);
           return (
             <span
               className="mono"

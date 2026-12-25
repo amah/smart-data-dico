@@ -13,7 +13,7 @@
  * different packages is reported as 'moved', not 'removed + added'.
  */
 import { Entity, Attribute, Relationship, PhysicalConstraint, MetadataEntry } from '../models/EntitySchema.js';
-import { aggregationOf, multiplicityOf } from '../models/umlStructure.js';
+import { aggregationOf, multiplicityOf, stereotypesOf } from '../models/umlStructure.js';
 import { Rule } from '../models/Rule.js';
 
 // ────────────────────────────────────────────────────────────────────────
@@ -346,7 +346,7 @@ function diffEntityFields(left: Entity, right: Entity): string[] {
   const changed: string[] = [];
   if (left.name !== right.name) changed.push('name');
   if ((left.description || '') !== (right.description || '')) changed.push('description');
-  if ((left.stereotype || '') !== (right.stereotype || '')) changed.push('stereotype');
+  if (stereotypesOf(left).join() !== stereotypesOf(right).join()) changed.push('stereotype');
   if ((left.status || '') !== (right.status || '')) changed.push('status');
   if ((left.kind || 'class') !== (right.kind || 'class')) changed.push('kind');
   if (!!left.isAbstract !== !!right.isAbstract) changed.push('isAbstract');

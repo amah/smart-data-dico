@@ -100,7 +100,9 @@ This skill folder bundles the project's docs. The authoritative format spec is
   the label differs from the slug. Stereotypes can also come from a UML profile: the built-in `ddd`
   (`"profiles": ["ddd"]` in `dico.config.json`) or the project's own in `.dico/profiles/<name>.yaml`
   (§8.1). Use one that fits the element's kind and store its required tagged values in the
-  element's `metadata`. UUIDs are minted once and never regenerated. The legacy
+  element's `metadata`. An element can have several: `stereotype` is the main one and
+  `additionalStereotypes` lists the others. A stereotype that only records data (security level,
+  ownership…) has `showInDiagrams: false`, so diagrams don't show it. UUIDs are minted once and never regenerated. The legacy
   `.dico/stereotypes.yaml` is usually `[]`.
 
 ## Views — hiding & styling (non-destructive, `dico.config.json` + reserved metadata)

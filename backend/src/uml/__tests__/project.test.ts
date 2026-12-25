@@ -95,11 +95,27 @@ describe('the files of a hand-written project', () => {
     expect((text(next, 'sales/sales.uml.yaml').match(/#/g) ?? []).length).toBe((text(project, 'sales/sales.uml.yaml').match(/#/g) ?? []).length);
   });
 
-  it('keep what the screens do not show', () => {
-    const { project: next } = change(project, 'sales/Order.model.yaml', (d) => { d.entities[0].description = 'Changed'; });
-    // Two stereotypes on one class, of which the screens show one.
-    expect(text(next, 'sales/sales.uml.yaml')).toMatch(/house::Audited/);
-    expect(text(next, 'sales/sales.uml.yaml')).toMatch(/ddd::AggregateRoot/);
+  it('hold every stereotype of a class, in the order given', () => {
+    const order = (p: UmlProject) => (p.view.get('sales/Order.model.yaml') as Raw).entities[0];
+    const stereotypes = (p: UmlProject) => [order(p).stereotype, ...(order(p).additionalStereotypes ?? [])];
+    const set = (list: string[]) => change(project, 'sales/Order.model.yaml', (d) => {
+      const [main, ...others] = list;
+      Object.assign(d.entities[0], { stereotype: main, additionalStereotypes: others });
+    }).project;
+    expect(stereotypes(project)).toEqual(['aggregate-root', 'audited']);
+    for (const list of [['audited', 'aggregate-root'], ['audited'], ['aggregate-root'], ['repository', 'audited'], ['aggregate-root', 'repository', 'audited']]) {
+      expect(stereotypes(set(list))).toEqual(list);
+      // From the files too, not only in memory.
+      expect(stereotypes(UmlProject.open(new Map([...set(list).files].map(([path, x]) => [path, x.text]))))).toEqual(list);
+    }
+    expect(text(set(['audited', 'aggregate-root']), 'sales/sales.uml.yaml')).toMatch(/house::Audited: \{ owner: Finance, level: high \}\n\s+ddd::AggregateRoot: \{ bounded-context: sales \}/);
+  });
+
+  it('put a value under the stereotype that defines it', () => {
+    const { project: next } = change(project, 'sales/Address.model.yaml', (d) => {
+      Object.assign(d.entities[0], { stereotype: 'value-object', additionalStereotypes: ['audited'], metadata: [{ name: 'owner', value: 'Legal' }] });
+    });
+    expect(text(next, 'sales/sales.uml.yaml')).toMatch(/ddd::ValueObject: \{\}\s+house::Audited: \{ owner: Legal \}/);
   });
 
   it('put a new class in a file of its own and delete it again', () => {

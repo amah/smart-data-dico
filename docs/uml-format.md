@@ -2,7 +2,7 @@
 
 The model as UML 2.5.1, in YAML. The names of the keys and element kinds are UML's. The YAML is ours: UML's own file format is XMI.
 
-> **Status:** the app opens and saves projects in this format as well as the earlier one (`format-reference.md`). Its screens still show the model the earlier way, so for now they show one stereotype per element. New projects are created in the earlier format; use the converter to get a UML one.
+> **Status:** the app opens and saves projects in this format as well as the earlier one (`format-reference.md`). New projects are created in the earlier format; use the converter to get a UML one.
 
 ```bash
 cd backend
@@ -107,7 +107,14 @@ stereotypes:
     extends: Property                      # the UML metaclass it is for
     ownedAttributes:
       - { name: category, type: String, multiplicity: 1 }
+  - name: Secured
+    extends: Classifier
+    showInDiagrams: false                  # only records data, so diagrams leave it out (ours too)
+    ownedAttributes:
+      - { name: level, type: String, multiplicity: 1 }
 ```
+
+`showInDiagrams` is true by default, and inherited through `generalizations`. Of the stereotypes that diagrams show, the first one with a `notation` gives the element its look, so their order in `appliedStereotypes` matters.
 
 There is no loose metadata: every custom value belongs to a stereotype, which says what type it has and whether it is needed. These profiles are built in and always apply:
 
@@ -124,7 +131,7 @@ There is no loose metadata: every custom value belongs to a stereotype, which sa
 
 You can do both. The app notices changes to the files within seconds.
 
-- Saving from the app changes only the elements you edited. Comments, layout and what the screens don't show, such as a second stereotype, stay.
+- Saving from the app changes only the elements you edited. Comments, layout and what the screens don't show, such as the names of enumerations, stay.
 - `id` is optional. An element without one gets an id worked out from its name. The app writes it to the file when you change that element, so that renaming it later doesn't break references.
 - New elements go to a file of their own, except associations and events, which are kept together.
 - Renaming a class in the app updates the names that refer to it, in all files.
@@ -137,8 +144,9 @@ You can do both. The app notices changes to the files within seconds.
 |---|---|
 | `entities[]`, `kind` | `Class`, `Interface`, `DataType`, `Enumeration` |
 | `stereotype: aggregate-root` | `ddd::AggregateRoot`, or `project::AggregateRoot` when the project defines its own |
+| `additionalStereotypes` | the other `appliedStereotypes`, in the same order |
 | `physical.*`, `orm.*`, `system.*` metadata | `persistence::…`, `dico::View` |
-| other metadata | the property of the element's stereotype with that name; else a generated profile, `custom` |
+| other metadata | the property with that name of one of the element's stereotypes; else a generated profile, `custom` |
 | `required`, `type: array` | `multiplicity` |
 | inline objects and enum values | nested `DataType` and `Enumeration` |
 | `orm.embedded` with `orm.javaType` | an attribute typed by that class, `aggregation: composite` |

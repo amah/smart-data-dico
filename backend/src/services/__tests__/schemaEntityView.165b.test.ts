@@ -23,6 +23,12 @@ import { parseSectionsFromString } from '../../utils/fileOperations.js';
 
 jest.mock('../../utils/logger');
 
+it('keeps whether diagrams show a stereotype', () => {
+  const secured: Stereotype = { id: 'secured', name: 'Secured', appliesTo: 'entity', metadataDefinitions: [], showInDiagrams: false };
+  expect(toLegacyStereotypeView(fromLegacyStereotypeView(secured))).toEqual(secured);
+  expect(toLegacyStereotypeView(fromLegacyStereotypeView({ ...secured, showInDiagrams: true }))).not.toHaveProperty('showInDiagrams');
+});
+
 // ── Fixtures — mirrors actual migrated files ───────────────────────────────
 
 const piiSchemaEntityWithDisplay: Entity = {

@@ -23,12 +23,24 @@ it('saves kind, supertypes and interfaces only on Save', async () => {
   expect(onSave.mock.calls[0][0]).toMatchObject({ isAbstract: true, extends: ['u-Document'], implements: ['u-Payable'], stereotype: 'aggregate-root' });
 });
 
+it('takes several stereotypes, with the fields of each', async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const secured = { id: 'secured', name: 'Secured', appliesTo: 'entity', showInDiagrams: false, metadataDefinitions: [{ name: 'level', type: 'string', required: true }] } as Stereotype;
+  render(<EntityDefinitionEditor entity={invoice} all={all} stereotypes={[root, secured]} onSave={onSave} />);
+  expect(screen.queryByText('level')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Add a stereotype'), { target: { value: 'secured' } });
+  expect(screen.getByText('level')).toBeInTheDocument();
+  expect(screen.getByText("Diagrams don't show Secured.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSave.mock.calls[0]?.[0]).toMatchObject({ stereotype: 'aggregate-root', additionalStereotypes: ['secured'] }));
+});
+
 it('warns about a stereotype of another kind and shows why a save failed', async () => {
   const onSave = vi.fn().mockRejectedValue({ response: { data: { errors: ['Two literals have the same name'] } } });
   render(<EntityDefinitionEditor entity={invoice} all={all} stereotypes={[root]} onSave={onSave} />);
   fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'enumeration' } });
   expect(screen.getByRole('alert')).toHaveTextContent('Aggregate Root is not meant for this kind');
-  fireEvent.change(screen.getByLabelText('Stereotype'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Aggregate Root' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add literal' }));
   fireEvent.change(screen.getByLabelText('Literal 1'), { target: { value: 'PAID' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

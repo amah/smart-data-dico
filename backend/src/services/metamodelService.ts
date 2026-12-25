@@ -136,6 +136,7 @@ export async function listProfileStereotypes(): Promise<Stereotype[]> {
       metaclass: s.appliesTo,
       profile: s.profile,
       specializes: s.specializes,
+      ...(s.showInDiagrams === false && { showInDiagrams: false }),
     }];
   });
 }

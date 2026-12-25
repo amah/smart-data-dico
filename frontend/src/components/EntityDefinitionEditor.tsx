@@ -1,5 +1,5 @@
 /**
- * What an entity is, in UML terms: its kind, stereotype, supertypes, interfaces
+ * What an entity is, in UML terms: its kind, stereotypes, supertypes, interfaces
  * and literals, with its metadata. Nothing is written until Save.
  */
 import { useMemo, useState, type ReactNode } from 'react';
@@ -36,9 +36,9 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
   const set = (change: Partial<EntityDefinition>) => { setDraft((d) => ({ ...d, ...change })); setError(null); };
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
-  const stereotype = stereotypes.find((s) => s.id === draft.stereotype) ?? null;
-  const fitting = stereotypes.filter((s) => s.id === draft.stereotype || stereotypeFitsKind(s, draft.kind));
-  const misfit = !!stereotype && !stereotypeFitsKind(stereotype, draft.kind);
+  const applied = draft.stereotypes.flatMap((id) => stereotypes.find((s) => s.id === id) ?? []);
+  const misfits = applied.filter((s) => !stereotypeFitsKind(s, draft.kind));
+  const hidden = applied.filter((s) => s.showInDiagrams === false);
   const nameOf = (ref: string) => resolve(ref)?.name ?? ref;
 
   const save = async () => {
@@ -61,14 +61,6 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
             {Object.entries(KIND_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
           </select>
         </Field>
-        <Field label="Stereotype">
-          <select style={{ ...fieldStyle, width: 240 }} value={draft.stereotype} onChange={(e) => set({ stereotype: e.target.value })}>
-            <option value="">None</option>
-            {/* One that is no longer defined must still show as the current value. */}
-            {draft.stereotype && !stereotype && <option value={draft.stereotype}>{draft.stereotype}</option>}
-            {fitting.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </Field>
         {canBeAbstract(draft.kind) && (
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, fontSize: 'var(--fs-sm)' }}>
             <input type="checkbox" checked={draft.isAbstract} onChange={(e) => set({ isAbstract: e.target.checked })} />
@@ -76,18 +68,30 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
           </label>
         )}
       </div>
-      {misfit && (
-        <p role="alert" style={{ ...hint, color: 'var(--danger)', margin: 0 }}>
-          {stereotype!.name} is not meant for this kind. Choose another stereotype or None.
-        </p>
-      )}
-      {stereotype?.description && !misfit && <p style={{ ...hint, margin: 0 }}>{stereotype.description}</p>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <RefList
+          label="Stereotypes"
+          addLabel="Add a stereotype"
+          refs={draft.stereotypes}
+          options={stereotypes.filter((s) => stereotypeFitsKind(s, draft.kind))}
+          nameOf={(id) => stereotypes.find((s) => s.id === id)?.name ?? id}
+          titleOf={(id) => stereotypes.find((s) => s.id === id)?.description}
+          none="No stereotype fits this kind yet."
+          onChange={(ids) => set({ stereotypes: ids })}
+        />
+        {misfits.length > 0 && (
+          <p role="alert" style={{ ...hint, color: 'var(--danger)', margin: 0 }}>
+            {misfits.map((s) => s.name).join(', ')} {misfits.length > 1 ? 'are' : 'is'} not meant for this kind. Remove {misfits.length > 1 ? 'them' : 'it'} or choose another kind.
+          </p>
+        )}
+        {hidden.length > 0 && <p style={{ ...hint, margin: 0 }}>Diagrams don't show {hidden.map((s) => s.name).join(', ')}.</p>}
+      </div>
 
       <RefList
         label="Extends"
         addLabel="Add a supertype"
         refs={refsOfKind(draft.extends, draft.kind, resolve)}
-        options={parentOptions}
+        options={parentOptions.map(asOption)}
         nameOf={nameOf}
         onChange={(refs) => set({ extends: refs })}
       />
@@ -96,7 +100,7 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
           label="Implements"
           addLabel="Add an interface"
           refs={refsOfKind(draft.implements, 'interface', resolve)}
-          options={interfaceOptions}
+          options={interfaceOptions.map(asOption)}
           nameOf={nameOf}
           onChange={(refs) => set({ implements: refs })}
         />
@@ -106,7 +110,7 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
       )}
 
       <Group label="Metadata">
-        <MetadataEditor entries={draft.metadata} stereotype={stereotype} onChange={(metadata) => set({ metadata })} />
+        <MetadataEditor entries={draft.metadata} stereotypes={applied} onChange={(metadata) => set({ metadata })} />
       </Group>
 
       {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fs-sm)', margin: 0 }}>Not saved. {error}</p>}
@@ -126,21 +130,26 @@ const Group = ({ label, children }: { label: string; children: ReactNode }) => (
   </fieldset>
 );
 
-function RefList({ label, addLabel, refs, options, nameOf, onChange }: {
+interface Option { id: string; name: string }
+const asOption = (e: Entity): Option => ({ id: e.uuid, name: e.name });
+
+function RefList({ label, addLabel, refs, options, nameOf, titleOf, none = 'No entity of a suitable kind yet.', onChange }: {
   label: string;
   addLabel: string;
   refs: string[];
-  options: Entity[];
+  options: Option[];
   nameOf: (ref: string) => string;
+  titleOf?: (ref: string) => string | undefined;
+  /** Shown when there is nothing to choose. */
+  none?: string;
   onChange: (refs: string[]) => void;
 }) {
-  const chosen = new Set(refs.map(nameOf));
-  const free = options.filter((e) => !chosen.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const free = options.filter((e) => !refs.some((ref) => ref === e.id || ref === e.name)).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Group label={label}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         {refs.map((ref) => (
-          <span key={ref} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, height: 28, paddingLeft: 8, fontSize: 'var(--fs-sm)', background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
+          <span key={ref} title={titleOf?.(ref)} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, height: 28, paddingLeft: 8, fontSize: 'var(--fs-sm)', background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
             <span className="mono">{nameOf(ref)}</span>
             <Remove label={`Remove ${nameOf(ref)}`} onClick={() => onChange(refs.filter((r) => r !== ref))} />
           </span>
@@ -148,9 +157,9 @@ function RefList({ label, addLabel, refs, options, nameOf, onChange }: {
         {free.length > 0 ? (
           <select aria-label={addLabel} style={{ ...fieldStyle, maxWidth: 240 }} value="" onChange={(e) => onChange([...refs, e.target.value])}>
             <option value="">{addLabel}…</option>
-            {free.map((e) => <option key={e.uuid} value={e.uuid}>{e.name}</option>)}
+            {free.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
-        ) : refs.length === 0 && <span style={hint}>No entity of a suitable kind yet.</span>}
+        ) : refs.length === 0 && <span style={hint}>{none}</span>}
       </div>
     </Group>
   );

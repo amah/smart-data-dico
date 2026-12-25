@@ -62,8 +62,10 @@ Stereotype stays the primary *human* tag; rules + detectors cover the rest with 
 
 ## 4. Surfaces
 - **Diagrams** — the UML line above the name («Aggregate Root», «interface») always
-  comes from the entity's kind and stereotype. A style's badge is added to that line,
-  except for the style named after the entity's own stereotype, which would repeat it.
+  comes from the entity's kind and stereotypes, without those that have
+  `showInDiagrams: false`. Those don't give a look either, but a rule can still
+  match them. A style's badge is added to that line,
+  except for the style named after one of the stereotypes shown, which would repeat it.
 - **Diagrams** — full styling (fill/border/shape/badge) + a clickable **legend**
   with live counts (`aggregate-root: 12 · junction: 340 · …`) to isolate/highlight a role.
 - **Lists / search** — a small colored **badge** per row.

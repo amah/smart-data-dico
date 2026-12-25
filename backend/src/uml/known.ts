@@ -10,8 +10,6 @@ import { stereotypeId } from './stereotypes.js';
 import type { AppliedStereotypes, UmlClassifier, UmlLiteral, UmlModel, UmlProperty, UmlStateMachine, UmlTransition } from './types.js';
 
 export interface KnownTags {
-  /** Stereotypes after the first one, which is all the view shows. */
-  others: string[];
   /** Metadata name → where its value is kept. */
   places: Map<string, { stereotype: string; tag: string }>;
 }
@@ -21,11 +19,9 @@ export class Known {
   private readonly types = new Map<string, Named>();
   private readonly machines = new Map<string, UmlStateMachine>();
   private readonly names = new Map<string, Map<string, string>>();
-  private readonly generated: Set<string>;
 
   /** `model` must have ids: see `ids.ts`. */
   constructor(private readonly model: UmlModel) {
-    this.generated = new Set(model.profiles.filter((p) => p.origin === 'metadata').map((p) => p.name));
     const index = NameIndex.of(model);
     model.packages.forEach((pkg) => {
       const scope = packageScope(pkg.path);
@@ -84,7 +80,6 @@ export class Known {
 
   appliedTo(key: string | undefined): KnownTags {
     const { applied = {}, scope = 'entity' } = (key ? this.tags.get(key) : undefined) ?? {};
-    const own = Object.keys(applied).filter((k) => !LIBRARY_NAMES.has(k.split('::')[0]) && !this.generated.has(k.split('::')[0]));
     const places: KnownTags['places'] = new Map();
     for (const [stereotype, tags] of Object.entries(applied)) {
       const isLibrary = LIBRARY_NAMES.has(stereotype.split('::')[0]);
@@ -93,7 +88,7 @@ export class Known {
         if (name && !places.has(name)) places.set(name, { stereotype, tag });
       }
     }
-    return { others: own.slice(1), places };
+    return { places };
   }
 
   /** The class, data type or enumeration a property has as its type. */

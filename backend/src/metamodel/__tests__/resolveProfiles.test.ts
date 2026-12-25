@@ -35,6 +35,14 @@ describe('resolveProfiles', () => {
     expect(s.notation).toEqual({ badge: '€', border: 'primary', borderWidth: 4, emphasis: 2 });
   });
 
+  it('inherits whether diagrams show it, unless it says otherwise', () => {
+    const profile: Profile = { name: 'x', stereotypes: [
+      { name: 'secured', appliesTo: 'Class', showInDiagrams: false }, { name: 'top-secret', specializes: 'secured' }, { name: 'vault', specializes: 'secured', showInDiagrams: true },
+    ] };
+    expect(resolveProfiles([profile]).stereotypes.map((s) => s.showInDiagrams)).toEqual([false, false, true]);
+    expect(messages({ name: 'x', stereotypes: [{ name: 'a', appliesTo: 'Class', showInDiagrams: 'no' }] })[0]).toContain('`showInDiagrams` must be true or false');
+  });
+
   it('rejects what is not an extension of UML', () => {
     expect(messages({ name: 'x', stereotypes: [{ name: 'a', appliesTo: 'Gizmo' }] })).toEqual(["error x: Stereotype 'a' applies to 'Gizmo', which is not a UML metaclass known here"]);
     expect(messages({ name: 'x', stereotypes: [{ name: 'a' }] })[0]).toContain('needs `appliesTo`');

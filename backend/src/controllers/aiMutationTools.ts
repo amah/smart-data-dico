@@ -37,7 +37,7 @@ import {
 } from '../models/EntitySchema.js';
 import { listDerivedTypes, resolveAttributeType } from '../services/dicoConfigService.js';
 import { generateUUID } from '../utils/uuid.js';
-import { aggregationOf, parseMultiplicity, withCardinality } from '../models/umlStructure.js';
+import { aggregationOf, parseMultiplicity, stereotypesOf, withCardinality } from '../models/umlStructure.js';
 import {
   applyEntityUml, entityUmlJsonProperties, entityUmlShape, missingTaggedValues,
   relationshipUmlJsonProperties, relationshipUmlShape, stereotypeMisfit,
@@ -145,11 +145,14 @@ export const attributeInputSchema = z.object({
   validation: attributeValidationSchema.optional().describe('Field-level validation: minLength, maxLength, pattern, format, minimum, maximum, precision, scale, enumValues'),
 });
 
+const ADDITIONAL_STEREOTYPES = 'Its other stereotypes, by id, when it has several. Replaces the list; [] clears';
+
 export const createEntityInputSchema = z.object({
   packageName: z.string().describe('Package/service the entity belongs to'),
   name: z.string().describe('Entity name (PascalCase)'),
   description: z.string().optional().describe('Entity description'),
   stereotype: z.string().optional().describe('Stereotype id (must applyTo entity), e.g. aggregate-root'),
+  additionalStereotypes: z.array(z.string()).optional().describe(ADDITIONAL_STEREOTYPES),
   attributes: z.array(attributeInputSchema).describe('Entity attributes ([] for none)'),
   ...entityUmlShape,
 });
@@ -236,6 +239,7 @@ export const createEntityParameters = {
     name: { type: 'string', description: 'Entity name (PascalCase)' },
     description: { type: 'string' },
     stereotype: { type: 'string', description: 'Stereotype id (entity), e.g. aggregate-root' },
+    additionalStereotypes: { type: 'array', items: { type: 'string' }, description: ADDITIONAL_STEREOTYPES },
     attributes: { type: 'array', items: attributeJsonSchema, description: 'Entity attributes ([] for none)' },
     ...entityUmlJsonProperties,
   },
@@ -361,6 +365,7 @@ function buildEntity(
     name: input.name,
     description: input.description ?? existing?.description ?? '',
     ...(input.stereotype !== undefined ? { stereotype: input.stereotype } : existing?.stereotype ? { stereotype: existing.stereotype } : {}),
+    ...(input.additionalStereotypes !== undefined ? { additionalStereotypes: input.additionalStereotypes } : {}),
     status: existing?.status ?? EntityStatus.DRAFT,
     attributes,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -369,8 +374,8 @@ function buildEntity(
 }
 
 /**
- * Settle the stereotype the input asks for. One that isn't defined for entities
- * is left out (the entity keeps the one it had) with a human-readable warning,
+ * Settle the stereotypes the input asks for. One that isn't defined for entities
+ * is left out (the entity keeps the main one it had) with a human-readable warning,
  * rather than failing the whole mutation. Throws when it is defined but
  * doesn't fit the entity's kind. Returns '' when there is nothing to say.
  *
@@ -387,28 +392,38 @@ async function normalizeStereotype(
   services: MutationServices,
   existing?: Entity,
 ): Promise<string> {
-  if (!entity.stereotype) {
+  const settle = (ids: string[]) => {
+    const [main, ...others] = new Set(ids);
     delete entity.stereotype;
+    delete entity.additionalStereotypes;
+    if (main) entity.stereotype = main;
+    if (others.length > 0) entity.additionalStereotypes = others;
+  };
+  const wanted = stereotypesOf(entity);
+  // An update about something else has no say in the stereotypes.
+  if (wanted.length === 0 || (input.stereotype === undefined && input.additionalStereotypes === undefined && input.kind === undefined)) {
+    settle(wanted);
     return '';
   }
-  // An update about something else has no say in the stereotype.
-  if (input.stereotype === undefined && input.kind === undefined) return '';
-  const stereotypes = await services.stereotypeService.getAllStereotypes('entity');
-  const known = stereotypes.find(s => s.id === entity.stereotype) ?? stereotypes.find(s => s.name === entity.stereotype);
-  if (!known) {
-    if (input.stereotype === undefined) return '';
-    const dropped = entity.stereotype;
-    if (existing?.stereotype) entity.stereotype = existing.stereotype;
-    else delete entity.stereotype;
-    return `stereotype "${dropped}" was ignored — it isn't defined for entities yet (define it under /stereotypes, then re-apply)`;
-  }
-  entity.stereotype = known.id;
-  const misfit = stereotypeMisfit(known, entity);
-  if (misfit) throw new Error(misfit);
-  const missing = missingTaggedValues(known, entity);
-  // Creating refuses this outright; an update only says so.
-  if (existing && missing.length > 0) return `stereotype ${known.id} also needs ${missing.join(', ')} (pass them in metadata)`;
-  return '';
+  const all = await services.stereotypeService.getAllStereotypes('entity');
+  const before = stereotypesOf(existing ?? {});
+  const notes: string[] = [];
+  const settled = wanted.flatMap((id): string[] => {
+    const known = all.find(s => s.id === id) ?? all.find(s => s.name === id);
+    if (!known) {
+      if (before.includes(id)) return [id];
+      notes.push(`stereotype "${id}" was ignored — it isn't defined for entities yet (define it under /stereotypes, then re-apply)`);
+      return id === input.stereotype && existing?.stereotype ? [existing.stereotype] : [];
+    }
+    const misfit = stereotypeMisfit(known, entity);
+    if (misfit) throw new Error(misfit);
+    const missing = missingTaggedValues(known, entity);
+    // Creating refuses this outright; an update only says so.
+    if (existing && missing.length > 0) notes.push(`stereotype ${known.id} also needs ${missing.join(', ')} (pass them in metadata)`);
+    return [known.id];
+  });
+  settle(settled);
+  return notes.join('; ');
 }
 
 /**
@@ -489,7 +504,8 @@ export async function executeCreateEntity(
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to create entity.');
 
     const attrCount = entity.attributes.length;
-    const stereoNote = entity.stereotype ? `, stereotype ${entity.stereotype}` : '';
+    const stereotypes = stereotypesOf(entity);
+    const stereoNote = stereotypes.length > 0 ? `, stereotype${stereotypes.length > 1 ? 's' : ''} ${stereotypes.join(', ')}` : '';
     const summary = `Created entity ${entity.name} (+${attrCount} attribute${attrCount === 1 ? '' : 's'}${stereoNote})`
       + (stereoWarning ? ` — note: ${stereoWarning}` : '');
     return {
