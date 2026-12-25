@@ -10,7 +10,7 @@
  * metaclasses. It can't introduce concepts unrelated to UML.
  */
 import type { MetadataDefinition, StereotypeTarget } from '../models/EntitySchema.js';
-import type { ElementStyle } from '../services/dicoConfigService.js';
+import type { DiagramShape, ElementStyle } from '../services/dicoConfigService.js';
 
 export interface MetaProperty {
   name: string;
@@ -62,6 +62,8 @@ export interface Profile {
   /** `uml` (the default) or other profiles. */
   extends?: string | string[];
   stereotypes?: ProfileStereotype[];
+  /** Outlines its notations can use as `shape` or `icon`. */
+  shapes?: DiagramShape[];
 }
 
 /** A stereotype with everything inherited from its parents filled in. */

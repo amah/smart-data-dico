@@ -311,7 +311,9 @@ Two non-destructive view features keep large models readable — nothing is dele
 - **Hide in bulk** with rules: add patterns (e.g. `*_bak`, `tmp_*`) so matching tables are hidden everywhere at once — useful right after a reverse-engineering run. An explicit Un-hide always wins over a rule. See `hide-model-data.md`.
 
 ### Style elements by role
-- Open **Element Styles** (`/element-styles`) to define named styles (colors, border, shape, badge, emphasis) and rules that bind them to a **stereotype**, a detected **role** (aggregate root, relation/junction table, reference/lookup, remote reference), or a name pattern.
+- Classes are drawn as in UML, with their attributes and operations. **Attributes** in the toolbar shows or hides these; in large diagrams they start hidden.
+- A style can use another UML symbol, or a shape of your own from **Element Styles** or a UML profile.
+- Open **Element Styles** (`/element-styles`) to define named styles (colors, border, shape, icon, badge, emphasis) and rules that bind them to a **stereotype**, a detected **role** (aggregate root, relation/junction table, reference/lookup, remote reference), or a name pattern.
 - Styled elements stand out in the diagrams (e.g. aggregate roots emphasized) and carry a colored badge in the entity list. The AI assistant can also define styles and apply them on request. See `element-style.md`.
 
 ## Running Generated SQL

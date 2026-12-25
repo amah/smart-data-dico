@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import * as YAML from 'yaml';
-import { applyProfiles, deleteProfile, getMetamodel, listEffectiveElementStyles, saveProfile, type Result } from '../services/metamodelService.js';
+import { applyProfiles, deleteProfile, getMetamodel, listEffectiveElementStyles, listEffectiveShapes, saveProfile, type Result } from '../services/metamodelService.js';
 import { logger } from '../utils/logger.js';
 
 const guarded = (what: string, handler: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
@@ -35,3 +35,5 @@ export const removeProfile = guarded('deleting the profile', async (req, res) =>
 export const putAppliedProfiles = guarded('applying profiles', async (req, res) => reply(res, await applyProfiles(req.body?.profiles), 'Profiles applied'));
 
 export const readEffectiveStyles = guarded('reading element styles', async (_req, res) => res.json({ message: 'Success', data: await listEffectiveElementStyles() }));
+
+export const readEffectiveShapes = guarded('reading shapes', async (_req, res) => res.json({ message: 'Success', data: await listEffectiveShapes() }));

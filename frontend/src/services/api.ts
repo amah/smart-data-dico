@@ -857,6 +857,19 @@ export const configApi = {
     const response = await api.get('/metamodel/element-styles');
     return response.data.data || [];
   },
+  /** The project's shapes plus those of the active profiles. For drawing, not for editing. */
+  getEffectiveShapes: async (): Promise<DiagramShape[]> => {
+    const response = await api.get('/metamodel/shapes');
+    return response.data.data || [];
+  },
+  getShapes: async (): Promise<DiagramShape[]> => {
+    const response = await api.get('/config/shapes');
+    return response.data.data || [];
+  },
+  putShapes: async (shapes: DiagramShape[]): Promise<DiagramShape[]> => {
+    const response = await api.put('/config/shapes', shapes);
+    return response.data.data || shapes;
+  },
   putElementStyles: async (styles: ElementStyle[]): Promise<ElementStyle[]> => {
     const response = await api.put('/config/element-styles', styles);
     return response.data.data || styles;
@@ -883,6 +896,7 @@ export interface HideRule {
 // Element Style types live with the resolver (#element-style); imported for the
 // configApi signatures above and re-exported so callers can import them uniformly.
 import type { ElementStyle, StyleRule } from '../utils/elementStyle';
+import type { DiagramShape } from '../utils/diagramShapes';
 export type { ElementStyle, StyleRule };
 
 // Actions API (#179)

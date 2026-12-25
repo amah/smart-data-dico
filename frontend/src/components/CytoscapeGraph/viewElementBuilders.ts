@@ -20,6 +20,7 @@ import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { buildLogicalElements } from './logicalElements';
 import { buildPhysicalElements } from './physicalElements';
 import { applyElementStyles } from './applyElementStyles';
+import { compartments } from './umlBox';
 import type { StereotypesById } from '../../utils/uml';
 import type { ElementStyle, CompiledStyleRule } from '../../utils/elementStyle';
 
@@ -34,6 +35,8 @@ export interface ViewOptions {
    *  post-pass stamps `styleName` on nodes so the style selectors apply. */
   elementStyles?: ElementStyle[];
   compiledStyleRules?: CompiledStyleRule[];
+  /** Draw attributes and operations in the boxes, not only the name. */
+  members?: boolean;
   /** Stereotype id → name, for the «…» line above an entity's name. */
   stereotypes?: StereotypesById;
 }
@@ -59,6 +62,11 @@ export function buildViewElements(
   }
   if (options.elementStyles?.length) {
     elements = applyElementStyles(elements, nodes, options.elementStyles, options.compiledStyleRules ?? [], options.stereotypes);
+  }
+  if (options.members) {
+    for (const { data } of elements) {
+      if (data.type === 'entity') data.compartments = compartments(viewMode === 'physical' ? 'physical' : 'structural', data as Parameters<typeof compartments>[1]);
+    }
   }
   return elements;
 }

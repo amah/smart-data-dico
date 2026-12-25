@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fitPadding } from './diagramViewport';
+import { keepPackageTabs } from './packageTabs';
 import cytoscape, { type Core, type ElementDefinition, type StylesheetStyle } from 'cytoscape';
 // @ts-expect-error - no types for cytoscape-dagre
 import dagre from 'cytoscape-dagre';
@@ -56,7 +57,7 @@ export function useCytoscapeInstance(
       layout: { name: 'preset' }, // We'll run layout separately
       // Floor the zoom so a large graph's fit-to-screen can't shrink nodes below
       // a readable size — with many entities they stay visible (pan to see more)
-      // rather than collapsing to dots. Node box is 180×60, so 0.3 ≈ 54px min.
+      // rather than collapsing to dots.
       minZoom: 0.3,
       maxZoom: 4,
       wheelSensitivity: 0.3,
@@ -64,6 +65,7 @@ export function useCytoscapeInstance(
     });
 
     cyRef.current = instance;
+    keepPackageTabs(instance);
     setCy(instance);
     // Dev-only handle for debugging / e2e (no effect in production builds).
     if (import.meta.env.DEV) (window as unknown as { __cy?: Core }).__cy = instance;

@@ -5,7 +5,8 @@ import { config } from '../../kernel/config.js';
 import { GitFilesystemStorageBackend, type IWorkspaceManager } from '../../storage/git/GitFilesystemStorageBackend.js';
 import { storageRegistry } from '../../storage/contract/StorageBackendToken.js';
 import { Report, validateProject } from '../../scripts/validateDico.js';
-import { applyProfiles, deleteProfile, getMetamodel, listEffectiveElementStyles, saveProfile } from '../metamodelService.js';
+import { applyProfiles, deleteProfile, getMetamodel, listEffectiveElementStyles, listEffectiveShapes, saveProfile } from '../metamodelService.js';
+import { replaceShapes } from '../dicoConfigService.js';
 import { StereotypeService } from '../stereotypeService.js';
 
 jest.mock('../../utils/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } }));
@@ -107,6 +108,14 @@ describe('metamodelService, on disk', () => {
     const all = await stereotypeService.getAllStereotypes('entity');
     expect(all.filter((s) => s.id === 'value-object')).toEqual([expect.objectContaining({ name: 'VO', metaclass: 'Classifier' })]);
     expect(all.find((s) => s.id === 'value-object')).not.toHaveProperty('profile');
+  });
+
+  it("offers the shapes of profiles, and the project's own before them", async () => {
+    const shape = (name: string, path: string) => ({ name, path });
+    await saveProfile('shop', `${SHOP}shapes:\n  - { name: tag, path: M0 0H9 }\n  - { name: crate, path: M0 0H9 }\n`);
+    expect(await replaceShapes([shape('tag', 'M1 1H8'), shape('bin', 'M0 0V9')])).toEqual({ success: true });
+    expect((await listEffectiveShapes()).map((s) => `${s.name} ${s.path}`)).toEqual(['tag M1 1H8', 'crate M0 0H9', 'bin M0 0V9']);
+    expect((await replaceShapes([shape('tag', 'M0 0'), shape('tag', 'M0 0')])).errors).toEqual(["Shape 'tag' is defined twice"]);
   });
 
   it('does not let profile stereotypes be edited as project ones', async () => {

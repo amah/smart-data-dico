@@ -411,6 +411,7 @@ stereotypes:
 ```
 
 - `properties[].type` is one of the metadata types: `string`, `number`, `boolean`, `date`, `flag`, `rule`, `enum` (with its values in `enum`), `object` (with `fields`), `array` (with `items`).
+- `shapes` defines outlines for the `shape` and `icon` of notations: `{ name, label?, path, viewBox? }`, as in `dico.config.json` (see `element-style.md`).
 - `notation` takes the fields of an element style (§2.2) except `name`, `label` and `default`. An `elementStyles[]` entry named after the stereotype replaces it.
 - A stereotype for `Class` doesn't fit an entity of another `kind` (§3.1). Use `Interface`, `DataType`, `Enumeration`, or `Classifier` for any kind.
 - `isAbstract: true` makes a stereotype a base for others only.

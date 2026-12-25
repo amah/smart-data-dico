@@ -117,6 +117,20 @@ stereotypes:
       - { name: level, type: String, multiplicity: 1 }
 ```
 
+A `notation` can also replace the UML box with a `shape`, or put an `icon` in its corner. Both name one of UML's symbols, or a shape the profile defines:
+
+```yaml
+profile: retail
+shapes:
+  - { name: price-tag, path: M0 0 H70 L100 50 L70 100 H0 Z }   # SVG path data, on a 100 × 100 view box unless `viewBox` says otherwise
+stereotypes:
+  - name: Offer
+    extends: Class
+    notation: { shape: price-tag, border: warning }
+```
+
+The names are listed in [element-style.md](element-style.md#shapes).
+
 `showInDiagrams` is true by default, and inherited through `generalizations`. Of the stereotypes that diagrams show, the first one with a `notation` gives the element its look, so their order in `appliedStereotypes` matters.
 
 There is no loose metadata: every custom value belongs to a stereotype, which says what type it has and whether it is needed. These profiles are built in and always apply:

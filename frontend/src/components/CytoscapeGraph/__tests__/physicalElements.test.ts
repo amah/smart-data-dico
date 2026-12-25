@@ -10,7 +10,7 @@ const USER = cls('User', table('users'));
 describe('tables', () => {
   it('show the table name, and keep the entity name for navigation', () => {
     const [n] = buildPhysicalElements([ORDER, USER], []);
-    expect(n.data).toMatchObject({ label: 'Order', displayLabel: 'orders', viewMode: 'physical' });
+    expect(n.data).toMatchObject({ label: 'Order', displayLabel: '«table»\norders', viewMode: 'physical' });
     expect(n.data.constraints.map((c: { kind: string }) => c.kind)).toEqual(['unique', 'foreignKey']);
     expect(physicalTableName(cls('Widget'))).toBe('Widget');
   });

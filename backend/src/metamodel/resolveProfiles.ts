@@ -1,13 +1,13 @@
 import type { MetadataDefinition } from '../models/EntitySchema.js';
-import { validateElementStyles } from '../services/dicoConfigService.js';
+import { validateElementStyles, validateShapes } from '../services/dicoConfigService.js';
 import { metadataTypeRegistry } from '../services/metadata/index.js';
 import type { Profile, ProfileProblem, ProfileStereotype, ResolvedStereotype } from './types.js';
 import { getMetaclass, isKindOf, UML } from './umlCore.js';
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const PROFILE_KEYS = new Set(['name', 'label', 'version', 'description', 'extends', 'stereotypes']);
+const PROFILE_KEYS = new Set(['name', 'label', 'version', 'description', 'extends', 'stereotypes', 'shapes']);
 const STEREOTYPE_KEYS = new Set(['name', 'label', 'description', 'appliesTo', 'specializes', 'isAbstract', 'showInDiagrams', 'properties', 'notation']);
-const NOTATION_KEYS = new Set(['fill', 'border', 'borderWidth', 'borderStyle', 'shape', 'opacity', 'textColor', 'badge', 'emphasis']);
+const NOTATION_KEYS = new Set(['fill', 'border', 'borderWidth', 'borderStyle', 'shape', 'icon', 'opacity', 'textColor', 'badge', 'emphasis']);
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -39,6 +39,7 @@ export function checkProfileShape(raw: unknown): string[] {
   if (parents !== undefined && typeof parents !== 'string' && !(Array.isArray(parents) && parents.every((p) => typeof p === 'string'))) {
     errors.push('`extends` must be a profile name or a list of them');
   }
+  if (raw.shapes !== undefined) errors.push(...validateShapes(raw.shapes));
   if (raw.stereotypes !== undefined && !Array.isArray(raw.stereotypes)) return [...errors, '`stereotypes` must be a list'];
 
   const seen = new Set<string>();

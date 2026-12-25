@@ -6,6 +6,7 @@ import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
 import { recenterDiagram, zoomDiagram } from './diagramViewport';
+import { exportSvg } from './exportSvg';
 
 interface CytoscapeToolbarProps {
   cyRef: React.RefObject<Core | null>;
@@ -26,8 +27,9 @@ interface CytoscapeToolbarProps {
   onAddEntity?: () => void;
   // Logical view: optional ORM-annotation toggle (only rendered when the
   // handler is provided, i.e. in the logical view).
-  ormAnnotations?: boolean;
-  onToggleOrmAnnotations?: () => void;
+  /** Whether the boxes show attributes and operations. */
+  members?: boolean;
+  onToggleMembers?: () => void;
   // Format painter (#element-style) — style entities from the diagram.
   painter?: FormatPainter;
   styles?: ElementStyle[];
@@ -57,8 +59,8 @@ export default function CytoscapeToolbar({
   onDeleteLayout,
   exportFilenameBase,
   onAddEntity,
-  ormAnnotations,
-  onToggleOrmAnnotations,
+  members,
+  onToggleMembers,
   painter,
   styles = [],
 }: CytoscapeToolbarProps) {
@@ -131,9 +133,8 @@ export default function CytoscapeToolbar({
   };
 
   const handleExportSvg = () => {
-    const cy = cyRef.current as (Core & { svg?: (opts?: { full?: boolean; bg?: string }) => string }) | null;
-    if (!cy || typeof cy.svg !== 'function') return;
-    const svg = cy.svg({ full: true, bg: 'white' });
+    const svg = cyRef.current && exportSvg(cyRef.current);
+    if (!svg) return;
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -275,13 +276,14 @@ export default function CytoscapeToolbar({
         Re-layout
       </button>
 
-      {onToggleOrmAnnotations && (
+      {onToggleMembers && (
         <button
-          className={`btn btn-xs ${ormAnnotations ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={onToggleOrmAnnotations}
-          title="Show ORM annotations (fetch / cascade / orphanRemoval) on association edges"
+          className={`btn btn-xs ${members ? 'btn-primary' : 'btn-ghost'}`}
+          aria-pressed={!!members}
+          onClick={onToggleMembers}
+          title="Show attributes and operations in the boxes"
         >
-          ORM details
+          Attributes
         </button>
       )}
 
@@ -447,15 +449,10 @@ export default function CytoscapeToolbar({
         <button type="button" className={`${phoneButton} flex-1`} onClick={andClose(handleExportSvg)}>SVG</button>
       </PhoneGroup>
 
-      {onToggleOrmAnnotations && (
+      {onToggleMembers && (
         <PhoneGroup label="Show">
-          <button
-            type="button"
-            className={`btn btn-sm flex-1 ${chosen(!!ormAnnotations)}`}
-            aria-pressed={!!ormAnnotations}
-            onClick={onToggleOrmAnnotations}
-          >
-            ORM details
+          <button type="button" className={`btn btn-sm flex-1 ${chosen(!!members)}`} aria-pressed={!!members} onClick={andClose(onToggleMembers)}>
+            Attributes and operations
           </button>
         </PhoneGroup>
       )}

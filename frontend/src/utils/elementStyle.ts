@@ -16,7 +16,10 @@ export interface ElementStyle {
   border?: string;
   borderWidth?: number;
   borderStyle?: 'solid' | 'dashed' | 'dotted';
+  /** Drawn instead of the UML box. Name of a shape: see `utils/diagramShapes.ts`. */
   shape?: string;
+  /** The same, drawn small in the corner of the box. */
+  icon?: string;
   opacity?: number;
   textColor?: string;
   badge?: string;

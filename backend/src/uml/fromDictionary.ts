@@ -129,7 +129,7 @@ class Converter {
   }
 
   profile(p: Profile, keyOf: Map<string, string>): UmlProfile {
-    const { name, label, version, description, stereotypes = [] } = p;
+    const { name, label, version, description, shapes, stereotypes = [] } = p;
     const names = stereotypeNames(stereotypes.map((s) => s.name), this.known?.stereotypeNames(name));
     const ownedTypes: UmlClassifier[] = [];
     const index = new NameIndex();
@@ -144,7 +144,7 @@ class Converter {
       });
     });
     const imports = ([] as string[]).concat(p.extends ?? []).filter((x) => x !== 'uml');
-    return { name, ...compact({ label, version, description, imports }), stereotypes: converted, ...compact({ ownedTypes }) };
+    return { name, ...compact({ label, version, description, imports }), stereotypes: converted, ...compact({ shapes, ownedTypes }) };
   }
 
   /** Metadata nobody defined gets a definition, worked out from the values in use. */

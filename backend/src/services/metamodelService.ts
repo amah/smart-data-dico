@@ -12,7 +12,7 @@ import { METACLASS_OF_TARGET, UML, UML_METACLASSES, UML_VERSION, getMetaclass } 
 import type { Stereotype } from '../models/EntitySchema.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import { pathOf, wsId } from '../storage/contract/types.js';
-import { readConfig, updateConfig, listElementStyles, type ElementStyle } from './dicoConfigService.js';
+import { readConfig, updateConfig, listElementStyles, listShapes, type DiagramShape, type ElementStyle } from './dicoConfigService.js';
 
 const WS = wsId('dictionaries');
 const PROFILES_DIR = '.dico/profiles';
@@ -157,6 +157,13 @@ export async function listEffectiveElementStyles(): Promise<ElementStyle[]> {
       .filter((s) => s.notation && !s.isAbstract && !names.has(s.name))
       .map((s) => ({ ...s.notation, name: s.name, label: s.label ?? s.name })),
   ];
+}
+
+/** The shapes of the active profiles and the project's own, which win over those with the same name. */
+export async function listEffectiveShapes(): Promise<DiagramShape[]> {
+  const [own, { profiles }] = await Promise.all([listShapes(), load()]);
+  const byName = new Map([...profiles.flatMap((p) => p.shapes ?? []), ...own].map((s) => [s.name, s]));
+  return [...byName.values()];
 }
 
 /** Errors that `files` has and the current files don't. */

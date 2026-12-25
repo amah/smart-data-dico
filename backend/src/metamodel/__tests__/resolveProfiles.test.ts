@@ -58,6 +58,15 @@ describe('resolveProfiles', () => {
     expect(messages({ name: 'x', extends: 7 })[0]).toContain('`extends` must be');
   });
 
+  it('takes shapes made of path data only', () => {
+    const shape = (s: object) => messages({ name: 'x', shapes: [s] });
+    expect(shape({ name: 'price-tag', path: 'M0 0H70L100 50L70 100H0Z', viewBox: '0 0 100 100' })).toEqual([]);
+    expect(shape({ name: 'bad', path: '<svg onload="x()"/>' })[0]).toContain('must be the path data of an SVG');
+    expect(shape({ name: 'bad', path: 'M0 0', viewBox: '0 0 0 9' })[0]).toContain('must be four numbers');
+    expect(shape({ name: 'bad', path: 'M0 0', image: 'x' })[0]).toContain('unknown key `image`');
+    expect(messages({ name: 'x', shapes: 'none' })[0]).toContain('`shapes` must be a list');
+  });
+
   it('survives cycles, and keeps the healthy profiles', () => {
     const result = resolveProfiles([{ name: 'a', extends: 'b' }, { name: 'b', extends: 'a' }, { name: 'c', stereotypes: [{ name: 'p', specializes: 'q' }, { name: 'q', specializes: 'p' }] }, DDD_PROFILE]);
     expect(result.profiles.map((p) => p.name)).toEqual(['ddd']);

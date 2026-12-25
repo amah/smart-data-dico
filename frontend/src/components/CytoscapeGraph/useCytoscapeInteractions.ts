@@ -86,7 +86,8 @@ export function useCytoscapeInteractions(
 
         // Direct neighbours → compact name + key-facts subtitle.
         hood.nodes().not(node).forEach((n) => {
-          if (n.isParent?.()) return;
+          // With its attributes shown, a count of them says nothing new.
+          if (n.isParent?.() || n.data('compartments')) return;
           const header = (n.data('displayLabel') as string) || (n.data('label') as string) || '';
           const subtitle = focusSubtitle(n.data('pkCount') || 0, n.data('attrCount') || 0);
           n.style({ label: `${header}\n${subtitle}`, 'font-size': 11 });

@@ -7,7 +7,7 @@ import { Request, Response } from 'express';
 import {
   listDerivedTypes, replaceDerivedTypes, DerivedType,
   listHideRules, replaceHideRules, HideRule,
-  listElementStyles, replaceElementStyles, ElementStyle,
+  listElementStyles, listShapes, replaceShapes, replaceElementStyles, ElementStyle,
   listStyleRules, replaceStyleRules, StyleRule,
 } from '../services/dicoConfigService.js';
 import { logger } from '../utils/logger.js';
@@ -83,6 +83,26 @@ export const putElementStyles = async (req: Request, res: Response) => {
   } catch (error) {
     logger.error('Error writing element styles', error);
     res.status(500).json({ message: 'Error writing element styles', error });
+  }
+};
+
+export const getShapes = async (_req: Request, res: Response) => {
+  try {
+    res.json({ message: 'Success', data: await listShapes() });
+  } catch (error) {
+    logger.error('Error reading shapes', error);
+    res.status(500).json({ message: 'Error reading shapes' });
+  }
+};
+
+export const putShapes = async (req: Request, res: Response) => {
+  try {
+    const result = await replaceShapes(req.body);
+    if (!result.success) return res.status(400).json({ message: 'Invalid shapes', errors: result.errors });
+    res.json({ message: 'Shapes updated', data: req.body });
+  } catch (error) {
+    logger.error('Error writing shapes', error);
+    res.status(500).json({ message: 'Error writing shapes' });
   }
 };
 

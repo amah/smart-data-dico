@@ -344,6 +344,7 @@ class Converter {
         specializes: s.generalizations?.[0] && idOf(s.generalizations[0]),
         properties: s.ownedAttributes?.map((a) => attributeToDefinition(this.property(a, '', index))), notation: s.notation,
       })) as unknown as ProfileStereotype[],
+      shapes: p.shapes,
     }) as Profile;
   }
 

@@ -80,31 +80,25 @@ export default function CytoscapeLegend({
         </div>
       )}
 
-      <div className="px-3 py-2 border-t border-base-300">
-        <div className="opacity-60 mb-1">Indicators</div>
-        <ul className="space-y-1">
+      {showCaseStates && (
+        <div className="px-3 py-2 border-t border-base-300">
+          <div className="opacity-60 mb-1">Case</div>
+          <ul className="space-y-1">
           <li className="flex items-center gap-2">
-            <LegendSwatch borderClass="border-primary" />
-            <span>Has primary key</span>
+            <LegendSwatch borderStyle="double" customColor="#e74c3c" />
+            <span>Case root</span>
           </li>
-          {showCaseStates && (
-            <>
-              <li className="flex items-center gap-2">
-                <LegendSwatch borderStyle="double" customColor="#e74c3c" />
-                <span>Case root</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <LegendSwatch customColor="#2ecc71" />
-                <span>Case member</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <LegendSwatch borderStyle="dashed" customColor="#f39c12" />
-                <span>Case frontier</span>
-              </li>
-            </>
-          )}
-        </ul>
-      </div>
+          <li className="flex items-center gap-2">
+            <LegendSwatch customColor="#2ecc71" />
+            <span>Case member</span>
+          </li>
+          <li className="flex items-center gap-2">
+            <LegendSwatch borderStyle="dashed" customColor="#f39c12" />
+            <span>Case frontier</span>
+          </li>
+          </ul>
+        </div>
+      )}
 
       {orm && (
         <div className="px-3 py-2 border-t border-base-300">

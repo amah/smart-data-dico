@@ -15,6 +15,7 @@ import type { ElementDefinition } from 'cytoscape';
 import { tableConstraints, tagFlag, tagText } from '../../utils/umlElement';
 import type { DiagramEdge, DiagramNode } from './diagramModel';
 import { classifierData } from './mapGraphDataToCytoscape';
+import { nodeLabel } from './umlLabel';
 import { detectDrift, buildDriftEdges, pairKey } from './physicalDrift';
 
 const ASSOCIATION = 'persistence::MappedAssociation';
@@ -168,8 +169,9 @@ export function buildPhysicalElements(
       data: {
         // `label` stays the entity name, which its page is found by.
         ...classifierData(node, parentMapping),
-        displayLabel: tableName,
+        displayLabel: nodeLabel({ keywords: ['table'], labelBody: tableName }),
         labelBody: tableName,
+        keywords: ['table'],
         viewMode: 'physical',
         constraints: tableConstraints(node.data?.ownedRules),
       },

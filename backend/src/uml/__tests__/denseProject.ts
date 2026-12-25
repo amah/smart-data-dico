@@ -26,8 +26,9 @@ export function dense(): Record<string, any> {
     '.dico/stereotypes.yaml': [{ id: 'old-one', name: 'Old one', appliesTo: 'entity', showInDiagrams: false, metadataDefinitions: [{ name: 'level', type: 'enum', enum: [1, { value: 2, label: 'Two' }] }] }],
     '.dico/profiles/retail.yaml': {
       name: 'retail', extends: 'ddd',
+      shapes: [{ name: 'price-tag', label: 'Price tag', path: 'M0 0 H70 L100 50 L70 100 H0 Z' }],
       stereotypes: [
-        { name: 'priced-aggregate', specializes: 'aggregate-root', properties: [{ name: 'currency', type: 'string', required: true }], notation: { badge: 'PA' } },
+        { name: 'priced-aggregate', specializes: 'aggregate-root', properties: [{ name: 'currency', type: 'string', required: true }], notation: { badge: 'PA', shape: 'price-tag' } },
         { name: 'secured', appliesTo: 'Classifier', showInDiagrams: false, properties: [{ name: 'security-level', type: 'string' }] },
         { name: 'lot-2', appliesTo: 'Property', properties: [{ name: 'parts', type: 'object', fields: [{ name: 'size', type: 'number' }] }] },
       ],

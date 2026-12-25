@@ -7,6 +7,8 @@ import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './Cytosca
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
 import { configApi, servicesApi, stereotypeApi } from '../../services/api';
+import type { DiagramShape } from '../../utils/diagramShapes';
+import { MAX_DETAILED } from './umlBox';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
 import { isEmbeddable } from './physicalElements';
 import { buildViewElements } from './viewElementBuilders';
@@ -55,17 +57,20 @@ export default function CytoscapeGraph({
   // Element Styles (#element-style): named styles + binding rules, fetched once.
   const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
   const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
+  const [shapes, setShapes] = useState<DiagramShape[]>();
   const [stereotypes, setStereotypes] = useState<StereotypesById>(new Map());
   useEffect(() => {
     let alive = true;
     Promise.all([
       configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
       configApi.getStyleRules().catch((): StyleRule[] => []),
+      configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
       stereotypeApi.getAll('entity').catch((): Stereotype[] => []),
-    ]).then(([s, r, list]) => {
+    ]).then(([s, r, own, list]) => {
       if (!alive) return;
       setElementStyles(s);
       setStyleRules(r);
+      setShapes(own);
       setStereotypes(stereotypesById(list));
     });
     return () => { alive = false; };
@@ -74,6 +79,9 @@ export default function CytoscapeGraph({
 
   // Fetch data
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
+  // Attributes and operations in the boxes: until chosen, when there is room to read them.
+  const [membersChoice, setMembersChoice] = useState<boolean>();
+  const members = membersChoice ?? nodes.length <= MAX_DETAILED;
   const { withCreated, addNode, addEdge } = useCreatedElements(nodes, edges);
 
   // Attributes of embeddable classes, so the physical info panel can show the
@@ -111,15 +119,17 @@ export default function CytoscapeGraph({
       elementStyles,
       compiledStyleRules,
       stereotypes,
+      members,
     });
     return [...compoundNodes, ...entityElements];
-  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypes]);
+  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypes, members]);
 
   // Styles (theme-aware)
   const { stylesheet, serviceColorMap } = useCytoscapeStyles(
     { current: null } as any, // Will be set after instance creation
     services,
     elementStyles,
+    shapes,
   );
 
   // Create Cytoscape instance
@@ -127,7 +137,7 @@ export default function CytoscapeGraph({
   const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet, refitRef);
 
   // Re-apply styles when cyRef changes (for theme sync)
-  useCytoscapeStyles(cyRef, services, elementStyles);
+  useCytoscapeStyles(cyRef, services, elementStyles, shapes);
 
   // Layout
   const { runLayout } = useCytoscapeLayout(cyRef);
@@ -344,6 +354,8 @@ export default function CytoscapeGraph({
         onLayoutChange={handleLayoutChange}
         onDirectionChange={handleDirectionChange}
         onRunLayout={handleRunLayout}
+        members={members}
+        onToggleMembers={() => setMembersChoice(!members)}
         onSearch={applySearchFilter}
         layouts={persistence.layouts}
         onSaveLayout={handleSaveLayout}

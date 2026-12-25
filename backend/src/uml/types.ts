@@ -7,6 +7,7 @@
  * `Order::status`), or by id with a leading `#`. `names.ts` resolves both.
  */
 import type { Notation } from '../metamodel/types.js';
+import type { DiagramShape } from '../services/dicoConfigService.js';
 
 /** Stereotype (`profile::Name`) → its tagged values. */
 export type AppliedStereotypes = Record<string, Record<string, unknown>>;
@@ -167,6 +168,8 @@ export interface UmlProfile {
    */
   origin?: 'stereotypes' | 'metadata';
   stereotypes: UmlStereotype[];
+  /** Outlines for the `shape` or `icon` of a notation. */
+  shapes?: DiagramShape[];
   ownedTypes?: UmlClassifier[];
 }
 
