@@ -79,7 +79,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
         if (gTimeout) clearTimeout(gTimeout);
         if (key === 'h') { navigate('/'); return; }
         if (key === 'd') { navigate('/diagram'); return; }
-        if (key === 't') { navigate('/flat/entities'); return; }
+        if (key === 't') { navigate('/flat/packages'); return; }
         if (key === 'q') { navigate('/quality'); return; }
         return;
       }

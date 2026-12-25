@@ -88,6 +88,16 @@ describe.each([['a UML project', () => UML], ['a project in the earlier format',
     expect(body.data.associations.map((a: { id: string }) => a.id).sort()).toEqual(['buys', 'lines']);
   });
 
+  it('has the packages and what they need from each other', async () => {
+    const { data } = (await request(app).get('/api/uml/packages')).body;
+    const sales = data.packages.find((p: { path: string }) => p.path === 'sales');
+    expect(sales.classifiers).toContainEqual({ id: 'order', name: 'Order' });
+    expect(sales.classifiers.map((c: { name: string }) => c.name)).not.toContain('Waste');
+    expect(data.dependencies).toEqual([
+      { from: 'party', to: 'sales', count: 1, uses: [{ kind: 'association', from: 'Customer', to: 'Order' }] },
+    ]);
+  });
+
   it('says what names refer to', async () => {
     const { body } = await diagram({ package: 'sales' });
     const order = body.data.classifiers.find((c: { name: string }) => c.name === 'Order');

@@ -8,9 +8,10 @@ import { useCallback } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import CytoscapeGraph from './CytoscapeGraph';
 import DiagramViewTabs from './DiagramViewTabs';
-import { DEFAULT_VIEW_MODE, isViewMode, type ViewMode } from './viewMode';
+import { DEFAULT_VIEW_MODE, VIEW_MODES, isViewMode, type ViewMode } from './viewMode';
 import { useStoredState } from '../../hooks/useStoredState';
 import type { GraphMode } from './CytoscapeGraph.types';
+import PackageDiagram from '../PackageDiagram/PackageDiagram';
 import BehaviorViewer from '../BehaviorDiagram/BehaviorViewer';
 import { SagaDiagram } from '../../plugins/data-dictionary/components/saga/SagaDiagram';
 
@@ -24,31 +25,40 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [storedView, setStoredView] = useStoredState('sdd-diagram-view', DEFAULT_VIEW_MODE, isViewMode);
   const urlView = searchParams.get('view');
-  const viewMode: ViewMode = urlView && isViewMode(urlView) ? urlView : storedView;
+  // The whole model starts with its packages: all its classes at once are slow to
+  // draw, and hard to read. An address that is about classes shows them.
+  const isAboutClasses = !!caseId || searchParams.has('entity') || searchParams.has('layout');
+  const modes = service ? VIEW_MODES.filter((m) => m !== 'packages') : VIEW_MODES;
+  const initial = service ? storedView : isAboutClasses ? DEFAULT_VIEW_MODE : 'packages';
+  const asked = modes.find((m) => m === urlView);
+  const viewMode: ViewMode = asked ?? modes.find((m) => m === initial) ?? DEFAULT_VIEW_MODE;
 
   const { entity } = useParams<{ entity?: string }>();
 
   const show = useCallback((next: ViewMode, of?: string) => {
-    setStoredView(next);
+    if (service) setStoredView(next);
     setSearchParams((current) => {
       const params = new URLSearchParams(current);
-      if (next === DEFAULT_VIEW_MODE) params.delete('view');
+      if (next === (service ? DEFAULT_VIEW_MODE : 'packages')) params.delete('view');
       else params.set('view', next);
+      params.delete('package'); // the one chosen among the packages
       if (of) params.set('of', of);
       else params.delete('of');
       return params;
     }, { replace: !of });
-  }, [setStoredView, setSearchParams]);
+  }, [service, setStoredView, setSearchParams]);
   const showBehavior = useCallback((id: string, kind: ViewMode) => show(kind, id), [show]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <DiagramViewTabs value={viewMode} onChange={(next) => show(next)} />
+      <DiagramViewTabs value={viewMode} onChange={(next) => show(next)} modes={modes} />
       <div
         className="flex-1 min-h-0 border border-base-300 overflow-hidden"
         style={{ borderRadius: '0 0 var(--radius-md) var(--radius-md)' }}
       >
-        {viewMode === 'process' ? (
+        {viewMode === 'packages' ? (
+          <PackageDiagram />
+        ) : viewMode === 'process' ? (
           <SagaDiagram service={service} />
         ) : viewMode === 'activity' || viewMode === 'sequence' || viewMode === 'state-machine' ? (
           <BehaviorViewer

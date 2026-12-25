@@ -23,9 +23,9 @@ async function expectCanvas(page: Page) {
 }
 
 test.describe('diagram view-mode tabs', () => {
-  test('defaults to Structural with no ?view param', async ({ page }) => {
+  test('starts with the packages', async ({ page }) => {
     await page.goto(DIAGRAM);
-    await expect(tab(page, 'Structural')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Packages')).toHaveAttribute('aria-selected', 'true');
     await expect(tab(page, 'Logical (ORM)')).toBeVisible();
     await expect(tab(page, 'Physical')).toBeVisible();
     await expectCanvas(page);
@@ -59,9 +59,9 @@ test.describe('diagram view-mode tabs', () => {
     await expectCanvas(page);
   });
 
-  test('an unknown ?view= falls back to Structural', async ({ page }) => {
+  test('an unknown ?view= falls back to the packages', async ({ page }) => {
     await page.goto(`${DIAGRAM}?view=bogus`);
-    await expect(tab(page, 'Structural')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Packages')).toHaveAttribute('aria-selected', 'true');
     await expectCanvas(page);
   });
 });

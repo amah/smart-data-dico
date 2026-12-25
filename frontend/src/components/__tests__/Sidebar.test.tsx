@@ -4,32 +4,32 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Sidebar from '../Sidebar';
 import AreaSwitch from '../AreaSwitch';
-import { entityApi } from '../../services/api';
+import { umlApi } from '../../services/api';
 
 vi.mock('../../kernel/bootstrap', () => ({ host: {} }));
-vi.mock('../../services/api', () => ({ entityApi: { getAllPackages: vi.fn() } }));
+vi.mock('../../services/api', () => ({ umlApi: { getPackages: vi.fn() } }));
 
-const packages = [
-  {
-    id: 'o', name: 'orders', entities: [{ uuid: '1', name: 'Order' }, { uuid: '2', name: 'Line' }],
-    cases: [{ uuid: 'c1', name: 'Checkout' }],
-    subPackages: [{ id: 'r', name: 'returns', entities: [{ uuid: '3', name: 'Return' }] }],
-  },
-  { id: 'u', name: 'users', entities: [{ uuid: '4', name: 'User' }] },
-];
+const overview = {
+  packages: [
+    { path: 'users', classifiers: [{ id: '4', name: 'User' }], cases: [] },
+    { path: 'orders', classifiers: [{ id: '1', name: 'Order' }, { id: '2', name: 'Line' }], cases: [{ id: 'c1', name: 'Checkout' }] },
+    { path: 'orders/returns', classifiers: [{ id: '3', name: 'Return' }], cases: [] },
+  ],
+  dependencies: [],
+};
 
 const show = (address: string, collapsed = false) => render(
   <MemoryRouter initialEntries={[address]}><AreaSwitch /><Sidebar collapsed={collapsed} /></MemoryRouter>,
 );
 const explorer = () => screen.getByRole('region', { name: 'Packages' });
 
-beforeEach(() => { vi.mocked(entityApi.getAllPackages).mockResolvedValue(packages as never); });
+beforeEach(() => { vi.mocked(umlApi.getPackages).mockResolvedValue(overview); });
 
 describe('Sidebar', () => {
   it.each([false, true])('puts Diagrams and Tables first (collapsed: %s)', (collapsed) => {
     show('/quality', collapsed);
     const links = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
-    expect(links.slice(0, 2).map((l) => l.getAttribute('href'))).toEqual(['/diagram', '/flat/entities']);
+    expect(links.slice(0, 2).map((l) => l.getAttribute('href'))).toEqual(['/diagram', '/flat/packages']);
   });
 
   it('shows the pages of the section you are in, with the current one marked', () => {
@@ -71,7 +71,7 @@ describe('Sidebar', () => {
   });
 
   it('says when the packages could not be read, and tries again', async () => {
-    vi.mocked(entityApi.getAllPackages).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(umlApi.getPackages).mockRejectedValueOnce(new Error('down'));
     show('/');
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await within(explorer()).findByRole('link', { name: /^orders/ })).toBeInTheDocument();

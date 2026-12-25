@@ -97,7 +97,7 @@ function neighbours(reader: ModelReader, main: Located<UmlClassifier>): Set<stri
   return near;
 }
 
-function isClassifierHidden({ element, package: path }: Located<UmlClassifier>, rules: CompiledRule[]): boolean {
+export function isClassifierHidden({ element, package: path }: Located<UmlClassifier>, rules: CompiledRule[]): boolean {
   const applied = element.appliedStereotypes ?? {};
   return isHidden({ name: element.name, flag: applied['dico::View']?.hidden, tableName: applied['persistence::Table']?.name }, rules, path);
 }

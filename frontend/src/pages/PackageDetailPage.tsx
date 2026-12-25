@@ -203,7 +203,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       if (subPath.length > 0) {
         navigate(`/packages/${[rootPackage, ...subPath.slice(0, -1)].join('/')}`);
       } else {
-        navigate('/packages');
+        navigate('/flat/packages');
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to delete package');
@@ -279,7 +279,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
 
   const headerCrumbs: Breadcrumb[] = [
     { label: 'Home', path: '/' },
-    { label: 'Packages', path: '/packages' },
+    { label: 'Tables', path: '/flat/packages' },
     ...packagePath.map((seg, i) => ({
       label: seg,
       path: '/packages/' + packagePath.slice(0, i + 1).join('/'),

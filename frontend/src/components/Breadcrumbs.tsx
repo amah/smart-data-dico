@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Breadcrumb } from '../types';
+import { placeAt, urlIn } from '../utils/areas';
 
 interface BreadcrumbsProps {
   /** When provided, render these items instead of deriving from the URL. */
@@ -17,7 +18,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
 
     if (pathSegments[0] === 'packages') {
       // Package-based navigation: /packages/root/sub/.../entities/EntityName
-      items.push({ label: 'Packages', path: '/packages' });
+      items.push({ label: 'Tables', path: '/flat/packages' });
 
       const entitiesIndex = pathSegments.indexOf('entities');
       const packageSegments = entitiesIndex > 0
@@ -65,12 +66,13 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
         const label = pathSegments[1] === 'history' ? 'History' : pathSegments[1] === 'commit' ? 'Commit Changes' : pathSegments[1].charAt(0).toUpperCase() + pathSegments[1].slice(1);
         items.push({ label, path: `/version/${pathSegments[1]}` });
       }
-    } else if (pathSegments[0] === 'diagram') {
-      items.push({ label: 'Diagrams', path: '/diagram' });
-      if (pathSegments[1]) items.push({ label: pathSegments[1], path: `/diagram/${pathSegments[1]}` });
-    } else if (pathSegments[0] === 'flat') {
-      items.push({ label: 'Tables', path: '/flat' });
-      if (pathSegments[1]) items.push({ label: pathSegments[1].charAt(0).toUpperCase() + pathSegments[1].slice(1), path: `/flat/${pathSegments[1]}` });
+    } else if (pathSegments[0] === 'diagram' || pathSegments[0] === 'flat') {
+      const place = placeAt(location.pathname, location.search)!;
+      const table = place.area === 'tables' ? pathSegments[1] : undefined;
+      items.push(table ? { label: 'Tables', path: '/flat/packages' } : { label: 'Diagrams', path: '/diagram' });
+      if (place.package) items.push({ label: place.package, path: urlIn(place.area, { package: place.package }) });
+      if (place.entity) items.push({ label: place.entity.name, path: urlIn(place.area, place) });
+      else if (table && (!place.package || table !== 'entities')) items.push({ label: table.charAt(0).toUpperCase() + table.slice(1), path: location.pathname });
     } else {
       // Default: capitalize each segment
       let currentPath = '';
@@ -81,7 +83,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
     }
 
     return items;
-  }, [location.pathname, itemsProp]);
+  }, [location.pathname, location.search, itemsProp]);
 
   if (breadcrumbs.length <= 1) return null;
 
@@ -91,7 +93,8 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
         {breadcrumbs.map((breadcrumb, index) => {
           const isLast = index === breadcrumbs.length - 1;
           return (
-            <li key={breadcrumb.path}>
+            // A phone only has room for the last two.
+            <li key={index} className={index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : undefined}>
               {!isLast ? (
                 <Link to={breadcrumb.path}>{breadcrumb.label}</Link>
               ) : (

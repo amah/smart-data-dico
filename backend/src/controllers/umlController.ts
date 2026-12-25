@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { classifierDetail, diagramModel } from '../services/diagramModelService.js';
+import { packageOverview } from '../services/packageOverviewService.js';
 import { logger } from '../utils/logger.js';
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
@@ -19,6 +20,22 @@ export const getDiagramModel = async (req: Request, res: Response) => {
     res.json({ data });
   } catch (error) {
     logger.error(`Error reading the model for a diagram: ${error}`);
+    res.status(500).json({ message: 'The model could not be read', error: (error as Error).message });
+  }
+};
+
+/**
+ * @swagger
+ * /api/uml/packages:
+ *   get:
+ *     summary: The packages of the model, what is in them, and which ones depend on which
+ *     tags: [Visualization]
+ */
+export const getPackageOverview = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: await packageOverview() });
+  } catch (error) {
+    logger.error(`Error reading the packages: ${error}`);
     res.status(500).json({ message: 'The model could not be read', error: (error as Error).message });
   }
 };

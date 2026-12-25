@@ -41,7 +41,7 @@ export function placeAt(pathname: string, search = ''): Place | null {
 
   if (root === 'diagram') {
     const [pkg, name] = rest;
-    return { area: 'diagrams', package: pkg, entity: entity ?? (name ? { package: pkg, name } : undefined) };
+    return { area: 'diagrams', package: pkg ?? params.get('package') ?? undefined, entity: entity ?? (name ? { package: pkg, name } : undefined) };
   }
   if (root === 'packages') {
     // Sub-packages are part of their root package, for diagrams and tables.
@@ -62,7 +62,7 @@ export function placeAt(pathname: string, search = ''): Place | null {
 /** The same package and entity, in one of the areas. */
 export function urlIn(area: Area, place: Omit<Place, 'area'>): string {
   const entity = place.entity && entityKey(place.entity.package, place.entity.name);
-  if (area === 'tables') return url('/flat/entities', { package: place.package, entity });
+  if (area === 'tables') return url(place.package || entity ? '/flat/entities' : '/flat/packages', { package: place.package, entity });
   // One package is much quicker to draw, and to read, than all of them.
   const pkg = place.package ?? place.entity?.package;
   return url(pkg ? `/diagram/${encodeURIComponent(pkg)}` : '/diagram', { entity });

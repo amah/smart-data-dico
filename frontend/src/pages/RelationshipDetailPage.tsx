@@ -188,7 +188,7 @@ const RelationshipDetailPage = () => {
           <Breadcrumbs
             items={[
               { label: 'Home', path: '/' },
-              { label: 'packages', path: '/packages' },
+              { label: 'Tables', path: '/flat/packages' },
               { label: service ?? '', path: `/packages/${service}` },
               { label: entityName ?? '', path: `/packages/${service}/entities/${entityName}` },
               { label: `rel:${rel.uuid.slice(0, 8)}`, path: `/packages/${service}/entities/${entityName}/relationships/${rel.uuid}` },

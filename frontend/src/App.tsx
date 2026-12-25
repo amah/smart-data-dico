@@ -123,7 +123,7 @@ function App() {
         
         {/* Flat Views */}
         <Route path="entities/flat" element={<EntityFlatTable />} />
-        <Route path="flat" element={<Navigate to="/flat/entities" replace />} />
+        <Route path="flat" element={<Navigate to="/flat/packages" replace />} />
         <Route path="flat/packages" element={<PackageFlatTable />} />
         <Route path="flat/entities" element={<EntityFlatTable />} />
         <Route path="flat/attributes" element={<AttributeFlatTable />} />

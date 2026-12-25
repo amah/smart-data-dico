@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getGraphData, getImpactAnalysis, getLineage } from '../controllers/serviceController.js';
-import { getClassifier, getDiagramModel } from '../controllers/umlController.js';
+import { getClassifier, getDiagramModel, getPackageOverview } from '../controllers/umlController.js';
 import { diagramController } from '../controllers/diagramController.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
@@ -10,6 +10,7 @@ const router: Router = Router();
 router.get('/api/graph/:service', getGraphData);
 // What the diagrams draw, as UML
 router.get('/api/uml/diagram', getDiagramModel);
+router.get('/api/uml/packages', getPackageOverview);
 router.get('/api/uml/classifier', getClassifier);
 // Impact analysis & lineage
 router.get('/api/entities/:uuid/impact', getImpactAnalysis);

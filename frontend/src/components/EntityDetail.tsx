@@ -427,7 +427,7 @@ const EntityDetail = (props: EntityDetailProps) => {
             <Breadcrumbs
               items={[
                 { label: 'Home', path: '/' },
-                { label: 'packages', path: '/packages' },
+                { label: 'Tables', path: '/flat/packages' },
                 { label: service ?? '', path: `/packages/${service}` },
                 { label: entityData?.name ?? '', path: `/packages/${service}/entities/${entityData?.name}` },
               ]}

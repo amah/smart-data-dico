@@ -30,7 +30,7 @@ interface Section extends Page {
 const SECTIONS: Section[] = [
   { to: '/diagram', label: 'Diagrams', icon: 'diagram', under: ['/diagram'] },
   {
-    to: '/flat/entities', label: 'Tables', icon: 'table', under: ['/flat', '/entities/flat', '/packages', '/cases'],
+    to: '/flat/packages', label: 'Tables', icon: 'table', under: ['/flat', '/entities/flat', '/packages', '/cases'],
     pages: [
       { to: '/flat/packages', label: 'Packages', icon: 'folder' },
       { to: '/flat/entities', label: 'Entities', icon: 'layers' },

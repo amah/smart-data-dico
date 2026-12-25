@@ -113,6 +113,26 @@ export interface DiagramModel {
   associations: UmlAssociation[];
 }
 
+/** The packages, what is in them, and which ones depend on which. */
+export interface PackageOverview {
+  packages: Array<{
+    path: string;
+    id?: string;
+    description?: string;
+    classifiers: Array<{ id?: string; name: string }>;
+    cases: Array<{ id?: string; name: string }>;
+  }>;
+  dependencies: PackageDependency[];
+}
+
+export interface PackageDependency {
+  from: string;
+  to: string;
+  count: number;
+  /** Which element uses which one there. Not all of them when there are many. */
+  uses: Array<{ kind: 'association' | 'generalization' | 'realization' | 'type' | 'behavior'; from: string; to: string }>;
+}
+
 /** One classifier and what refers to it. */
 export interface ClassifierDetail {
   classifier: UmlClassifier;

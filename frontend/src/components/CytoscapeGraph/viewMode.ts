@@ -4,6 +4,8 @@
  * What the diagram page shows, selected by
  * a page-level tab and persisted in the URL (`?view=`):
  *
+ *   - `packages`   — the packages and what they depend on. Only for the whole model,
+ *     where it is the default.
  *   - `structural` — the entity/relationship graph (default). An "ORM mapping"
  *     legend toggle overlays the ORM class model derived from `orm.*` (#184/#185).
  *   - `physical`   — DB table model derived from `physical.*` + `constraints[]` (#186/#187).
@@ -15,9 +17,9 @@
  * unit-tested in isolation and reused by both the page and the element builder.
  */
 
-export type ViewMode = 'structural' | 'physical' | 'state-machine' | 'activity' | 'sequence' | 'process';
+export type ViewMode = 'packages' | 'structural' | 'physical' | 'state-machine' | 'activity' | 'sequence' | 'process';
 
-export const VIEW_MODES: readonly ViewMode[] = ['structural', 'physical', 'state-machine', 'activity', 'sequence', 'process'] as const;
+export const VIEW_MODES: readonly ViewMode[] = ['packages', 'structural', 'physical', 'state-machine', 'activity', 'sequence', 'process'] as const;
 
 export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
 
@@ -27,7 +29,8 @@ export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
  * `process` is the CQRS saga / orchestration map (#201 Phase 3).
  */
 export const VIEW_MODE_LABELS: Record<ViewMode, string> = {
-  structural: 'Structural',
+  packages: 'Packages',
+  structural: 'Classes',
   physical: 'Physical',
   'state-machine': 'State machines',
   activity: 'Activities',

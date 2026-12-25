@@ -10,6 +10,7 @@ const Order = { package: 'orders', name: 'Order' };
 describe('placeAt', () => {
   it.each([
     ['/diagram', { area: 'diagrams' }],
+    ['/diagram?package=orders', { area: 'diagrams', package: 'orders' }],
     ['/diagram/orders', { area: 'diagrams', package: 'orders' }],
     ['/diagram/orders/Order', { area: 'diagrams', package: 'orders', entity: Order }],
     ['/diagram?entity=orders/Order', { area: 'diagrams', entity: Order }],
@@ -36,7 +37,7 @@ describe('placeAt', () => {
 describe('switching areas', () => {
   it.each([
     '/diagram', '/diagram/orders', '/diagram/orders?entity=orders/Order',
-    '/flat/entities', '/flat/entities?package=orders&entity=orders/Order',
+    '/flat/packages', '/flat/entities?package=orders&entity=orders/Order',
   ])('keeps the package and entity of %s, there and back', (address) => {
     const { area, ...place } = at(address)!;
     const other = area === 'diagrams' ? 'tables' : 'diagrams';

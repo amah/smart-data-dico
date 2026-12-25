@@ -245,7 +245,9 @@ The visualization feature helps you understand the relationships between entitie
 
 ### Viewing Entity Relationships
 
-1. Click on **Diagrams**, then on a package
+1. Click on **Diagrams**. You see the packages, with an arrow to each package they need. Click one to
+   see what it needs and why, double-click it to open it. With many arrows, only those of the package
+   you click are drawn. **Classes** shows all packages at once
 2. Click an entity for its details, or double-click it to see only what it is connected to
 3. Use the controls to zoom in/out and pan the diagram
 

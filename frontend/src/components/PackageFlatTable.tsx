@@ -133,6 +133,17 @@ const PackageFlatTable = () => {
         filterable: true,
         width: 'minmax(180px, 1.4fr)',
         accessor: (p) => p.name,
+        render: (p) => (
+          <Link
+            to={urlIn('tables', { package: p.name })}
+            onClick={(e) => e.stopPropagation()}
+            title={`List the entities of ${p.name}`}
+            className="inline-flex items-center min-h-6 hover:underline"
+            style={{ color: 'var(--accent)' }}
+          >
+            {p.name}
+          </Link>
+        ),
       },
       {
         key: 'description',
@@ -168,17 +179,7 @@ const PackageFlatTable = () => {
         render: (p) => {
           const n = p.entities?.length ?? 0;
           return n > 0
-            ? (
-              <Link
-                to={urlIn('tables', { package: p.name })}
-                onClick={(e) => e.stopPropagation()}
-                aria-label={`List the ${n} entities of ${p.name}`}
-                className="inline-flex items-center justify-center min-h-6 min-w-6"
-                style={{ color: 'var(--accent)' }}
-              >
-                {n}
-              </Link>
-            )
+            ? <Chip tone="neutral" soft>{n}</Chip>
             : <span style={{ color: 'var(--text-subtle)' }}>—</span>;
         },
       },

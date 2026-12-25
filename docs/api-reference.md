@@ -537,6 +537,13 @@ carries its operations (`ownedOperations`, their steps in `method`) and state ma
 (`ownedBehaviors`), with the operations and signals these name resolved too.
 
 ```http
+GET /uml/packages
+```
+
+Returns every package with the names of its entities and cases, and which packages need which others
+(`dependencies`: `from`, `to`, `count`, and up to 50 `uses`).
+
+```http
 GET /uml/classifier?package={path}&name={name}
 ```
 

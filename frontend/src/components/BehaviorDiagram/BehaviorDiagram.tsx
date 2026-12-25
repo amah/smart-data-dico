@@ -2,12 +2,13 @@
  * Draws an activity or a state machine in UML notation, in a frame headed
  * `act` or `stm`. Only for looking at: it is edited in the entity's tabs.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { StylesheetStyle } from 'cytoscape';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
+import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import type { UmlOperation, UmlStateMachine } from '../../types/uml';
 import { operationText } from '../../utils/umlElement';
 import { activityGraph } from './activityGraph';
@@ -66,17 +67,6 @@ function stylesheet(): StylesheetStyle[] {
   return Object.entries(styles).map(([selector, style]) => ({ selector, style }) as StylesheetStyle);
 }
 
-/** Rebuilt when the theme changes, because a canvas can't use CSS variables. */
-function useStylesheet(): StylesheetStyle[] {
-  const [styles, setStyles] = useState(stylesheet);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setStyles(stylesheet()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
-  return styles;
-}
-
 const LAYOUT = {
   algorithm: 'layered',
   // Transitions can leave a state that holds others.
@@ -97,7 +87,7 @@ export function BehaviorDiagram({ behavior, owner, height, hasActivity, onOpenAc
     [behavior, hasActivity],
   );
   const elements = useMemo(() => toElements(graph), [graph]);
-  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, useStylesheet());
+  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, useThemedStylesheet(stylesheet));
   const { runLayout } = useCytoscapeLayout(cyRef);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { ClassifierDetail, DiagramModel } from '../types/uml';
+import type { ClassifierDetail, DiagramModel, PackageOverview } from '../types/uml';
 import type { SearchKind } from '../plugins/search/kinds';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import axios from 'axios';
@@ -43,6 +43,7 @@ export const umlApi = {
   /** What a diagram draws: the whole model, a package, or one classifier with its neighbours. */
   getDiagram: async (scope: { package?: string; classifier?: string } = {}): Promise<DiagramModel> =>
     (await api.get('/uml/diagram', { params: scope })).data.data,
+  getPackages: async (): Promise<PackageOverview> => (await api.get('/uml/packages')).data.data,
   getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
     (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
 };

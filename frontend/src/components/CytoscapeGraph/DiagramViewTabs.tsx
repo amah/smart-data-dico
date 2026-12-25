@@ -9,9 +9,10 @@ import { VIEW_MODES, VIEW_MODE_LABELS, type ViewMode } from './viewMode';
 interface DiagramViewTabsProps {
   value: ViewMode;
   onChange: (mode: ViewMode) => void;
+  modes?: readonly ViewMode[];
 }
 
-const DiagramViewTabs = ({ value, onChange }: DiagramViewTabsProps) => (
+const DiagramViewTabs = ({ value, onChange, modes = VIEW_MODES }: DiagramViewTabsProps) => (
   <div
     role="tablist"
     aria-label="Diagram view mode"
@@ -26,7 +27,7 @@ const DiagramViewTabs = ({ value, onChange }: DiagramViewTabsProps) => (
       borderRadius: 'var(--radius-md) var(--radius-md) 0 0',
     }}
   >
-    {VIEW_MODES.map((m) => {
+    {modes.map((m) => {
       const isActive = value === m;
       return (
         <button

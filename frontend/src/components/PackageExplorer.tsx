@@ -4,18 +4,25 @@
  * It follows the package being looked at, and its links stay in the area you
  * are in: from a diagram they open diagrams, otherwise pages.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { entityApi } from '../services/api';
-import { host } from '../kernel/bootstrap';
-import { on } from '../kernel/events';
+import { usePackageOverview } from '../hooks/usePackageOverview';
 import { usePlace } from '../hooks/usePlace';
 import { within } from '../utils/areas';
-import type { Package } from '../types';
+import type { PackageOverview } from '../types/uml';
 import { Icon, Input, type IconName } from './ui';
 
 /** More rows than this are slow to draw and to read; the filter finds the others. */
 const MAX_ROWS = 200;
+
+interface Package {
+  name: string;
+  path: string[];
+  entities: Named[];
+  cases: Named[];
+  subPackages: Package[];
+}
+type Named = { id?: string; name: string };
 
 interface Row {
   key: string;
@@ -29,18 +36,34 @@ interface Row {
 const packageRoute = (path: string[]) => `/packages/${path.join('/')}`;
 
 const entityCount = (pkg: Package): number =>
-  (pkg.entities?.length ?? 0) + (pkg.subPackages ?? []).reduce((n, sub) => n + entityCount(sub), 0);
+  pkg.entities.length + pkg.subPackages.reduce((n, sub) => n + entityCount(sub), 0);
 
-function packageRow(pkg: Package, parents: string[]): Row {
-  return { key: `p:${pkg.id ?? pkg.name}`, label: pkg.name, note: String(entityCount(pkg)), route: packageRoute([...parents, pkg.name]), icon: 'folder' };
+/** Packages by path, as a tree. */
+function treeOf({ packages }: PackageOverview): Package[] {
+  const roots: Package[] = [];
+  for (const p of [...packages].sort((a, b) => a.path.localeCompare(b.path))) {
+    let level = roots;
+    let pkg: Package | undefined;
+    const path = p.path.split('/');
+    path.forEach((name, i) => {
+      pkg = level.find((x) => x.name === name);
+      if (!pkg) level.push((pkg = { name, path: path.slice(0, i + 1), entities: [], cases: [], subPackages: [] }));
+      level = pkg.subPackages;
+    });
+    Object.assign(pkg!, { entities: p.classifiers, cases: p.cases });
+  }
+  return roots;
 }
 
+const packageRow = (pkg: Package): Row =>
+  ({ key: `p:${pkg.path.join('/')}`, label: pkg.name, note: String(entityCount(pkg)), route: packageRoute(pkg.path), icon: 'folder' });
+
 /** What is directly in a package: sub-packages, entities, then cases. */
-function contentsOf(pkg: Package, path: string[]): Row[] {
+function contentsOf({ path, entities, cases, subPackages }: Package): Row[] {
   return [
-    ...(pkg.subPackages ?? []).map((sub) => packageRow(sub, path)),
-    ...(pkg.entities ?? []).map((e): Row => ({ key: `e:${e.uuid}`, label: e.name, route: `${packageRoute(path)}/entities/${e.name}`, icon: 'table' })),
-    ...(pkg.cases ?? []).map((c): Row => ({ key: `c:${c.uuid}`, label: c.name, note: 'case', route: `/cases/${c.uuid}`, icon: 'eye' })),
+    ...subPackages.map(packageRow),
+    ...entities.map((e): Row => ({ key: `e:${e.id ?? e.name}`, label: e.name, route: `${packageRoute(path)}/entities/${e.name}`, icon: 'table' })),
+    ...cases.map((c): Row => ({ key: `c:${c.id ?? c.name}`, label: c.name, note: 'case', route: `/cases/${c.id}`, icon: 'eye' })),
   ];
 }
 
@@ -48,19 +71,16 @@ function contentsOf(pkg: Package, path: string[]): Row[] {
 function find(packages: Package[], path: string[]): Package | undefined {
   const [first, ...rest] = path;
   const pkg = packages.find((p) => p.name === first);
-  return pkg && rest.length > 0 ? find(pkg.subPackages ?? [], rest) : pkg;
+  return pkg && rest.length > 0 ? find(pkg.subPackages, rest) : pkg;
 }
 
 /** Everything in these packages, at any depth, for the filter at the top level. */
-function everythingIn(packages: Package[], parents: string[] = []): Row[] {
-  return packages.flatMap((pkg) => {
-    const path = [...parents, pkg.name];
-    return [
-      packageRow(pkg, parents),
-      ...contentsOf({ ...pkg, subPackages: [] }, path).map((row) => ({ ...row, note: path.join('/') })),
-      ...everythingIn(pkg.subPackages ?? [], path),
-    ];
-  });
+function everythingIn(packages: Package[]): Row[] {
+  return packages.flatMap((pkg) => [
+    packageRow(pkg),
+    ...contentsOf({ ...pkg, subPackages: [] }).map((row) => ({ ...row, note: pkg.path.join('/') })),
+    ...everythingIn(pkg.subPackages),
+  ]);
 }
 
 /** The package path in a package or entity page's address. */
@@ -72,29 +92,11 @@ function pathInPage(pathname: string): string[] | undefined {
 }
 
 export default function PackageExplorer() {
-  const [packages, setPackages] = useState<Package[]>();
-  const [failed, setFailed] = useState(false);
+  const { overview, failed, retry } = usePackageOverview();
+  const packages = useMemo(() => overview && treeOf(overview), [overview]);
   const [filter, setFilter] = useState('');
   const { pathname } = useLocation();
   const place = usePlace();
-
-  const fetchPackages = useCallback(async () => {
-    try {
-      setPackages(await entityApi.getAllPackages());
-      setFailed(false);
-    } catch (err) {
-      console.error('Error fetching packages:', err);
-      setFailed(true);
-    }
-  }, []);
-  useEffect(() => { void fetchPackages(); }, [fetchPackages]);
-  useEffect(() => {
-    const hooks = host.rootActivationCtx?.hooks;
-    if (!hooks) return;
-    const handler = () => { void fetchPackages(); };
-    on(hooks, 'case.changed', handler);
-    return () => { hooks.off('case.changed', handler); };
-  }, [fetchPackages]);
 
   // The level shown is that of the page, until another one is chosen here.
   const here = (pathInPage(pathname) ?? (place?.package ? [place.package] : [])).join('/');
@@ -106,10 +108,10 @@ export default function PackageExplorer() {
   const needle = filter.trim().toLowerCase();
   const rows = useMemo(() => {
     if (!packages) return [];
-    if (inside) return contentsOf(inside, path).filter((r) => r.label.toLowerCase().includes(needle));
-    if (!needle) return packages.map((p) => packageRow(p, []));
+    if (inside) return contentsOf(inside).filter((r) => r.label.toLowerCase().includes(needle));
+    if (!needle) return packages.map(packageRow);
     return everythingIn(packages).filter((r) => r.label.toLowerCase().includes(needle));
-  }, [packages, inside, path, needle]);
+  }, [packages, inside, needle]);
 
   const currentRoute = place?.entity
     ? `/packages/${here}/entities/${place.entity.name}`
@@ -157,7 +159,7 @@ export default function PackageExplorer() {
         {failed && !packages ? (
           <p className="px-3 m-0" role="alert">
             The packages could not be read.{' '}
-            <button type="button" className="link" onClick={() => void fetchPackages()}>Try again</button>
+            <button type="button" className="link" onClick={retry}>Try again</button>
           </p>
         ) : !packages ? (
           <p className="px-3 m-0" style={{ color: 'var(--text-subtle)' }}>Loading…</p>

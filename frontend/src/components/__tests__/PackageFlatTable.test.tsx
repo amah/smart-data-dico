@@ -110,7 +110,8 @@ describe('PackageFlatTable', () => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    expect(screen.getByRole('link', { name: 'user-service' })).toHaveAttribute('href', '/flat/entities?package=user-service');
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const nameInput = within(panel).getByLabelText('Name') as HTMLInputElement;
     expect(nameInput.value).toBe('user-service');
@@ -141,7 +142,7 @@ describe('PackageFlatTable', () => {
       expect(screen.getByText('User microservice')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const descInput = within(panel).getByLabelText('Description') as HTMLTextAreaElement;
     await userEvent.clear(descInput);
@@ -168,7 +169,7 @@ describe('PackageFlatTable', () => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const nameInput = within(panel).getByLabelText('Name') as HTMLInputElement;
     await userEvent.clear(nameInput);
