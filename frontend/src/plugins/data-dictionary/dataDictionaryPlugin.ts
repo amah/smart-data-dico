@@ -24,7 +24,7 @@ import {
 import { StereotypeService, type NotifyFn } from './services/StereotypeService';
 import { IntegrityService } from './services/IntegrityService';
 import { DiffService } from './services/DiffService';
-import type { DdlOperation, LogicalDiffOperand, MigrationFormat, PhysicalDiffSource } from './services/DiffService';
+import type { DdlOperation, MigrationFormat, PhysicalDiffSource } from './services/DiffService';
 import { ImportExportService } from './services/ImportExportService';
 import type { SchemaImportOptions, DbDialect } from './services/ImportExportService';
 import { PublishService, type PreviewedResult } from './services/PublishService';
@@ -181,8 +181,8 @@ export function createDataDictionaryPlugin(options: DataDictionaryPluginOptions 
       ctx.commands.register('data-dictionary.integrity.getReport', () => integrity.getReport());
 
       // Diff — model comparisons plus impact preview / migration export.
-      ctx.commands.register('data-dictionary.diff.getLogical', ({ left, right }: { left: LogicalDiffOperand; right: LogicalDiffOperand }) =>
-        diff.getLogical(left, right),
+      ctx.commands.register('data-dictionary.diff.getChanges', ({ before, after }: { before: string; after: string }) =>
+        diff.getChanges(before, after),
       );
       ctx.commands.register('data-dictionary.diff.getPhysicalConfig', ({ service }: { service: string }) =>
         diff.getPhysicalConfig(service),

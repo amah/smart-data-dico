@@ -1,51 +1,19 @@
 /**
- * Logical model diff — Phase 4.6 redesign.
- *
- * Grammar (Model Diff):
- *   - Default compare: last saved version (HEAD) vs the current files.
- *   - Runs by itself; the address says what is compared, so it can be linked to.
- *   - Ref swap happens in the toolbar.
- *   - Changes are grouped by entity inside severity bands, ordered
- *     breaking → major → minor → info (collapsible).
- *   - Kind glyphs:
- *       +  add
- *       −  remove
- *       ~  modify
- *       ⇄  rename
- *       ↻  retype
- *       ◎  meta
- *   - Before/after rendered as aligned two-line diffs, not raw JSON.
- *
- * All backend data paths (diff.getLogical, data-dictionary.git.log,
- * servicesApi.getAllServices) are preserved verbatim.
+ * Compare versions: what changed in the model between two of them, as a list
+ * that follows the model or as a diagram. The versions, the filters and the
+ * element looked at are all in the address, so any of it can be sent to
+ * somebody else, and stays when going from the list to the diagram.
  */
-
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { servicesApi } from '../services/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import ChangeDiagram from '../components/changes/ChangeDiagram';
+import ChangeTree from '../components/changes/ChangeTree';
+import { Button, EmptyState, Icon } from '../components/ui';
 import { useCommand } from '../kernel/useCommand';
-import {
-  Button,
-  Chip,
-  Icon,
-  Input,
-  StatusChip,
-  Toolbar,
-} from '../components/ui';
-import type { StatusValue } from '../components/ui';
+import type { ChangeNode, ModelChanges } from '../types/changes';
+import { countsOf, filterChanges, kindsIn, STATUS_LABEL, STATUS_SIGN, STATUSES, type OwnStatus } from '../utils/changeTree';
 import { errorText } from '../utils/errorText';
 import { EMPTY_TREE } from '../utils/versionLinks';
-import {
-  buildChangeRows,
-  KIND_LABEL,
-  SEVERITY_LABEL,
-  SEVERITY_ORDER,
-  type ChangeKind,
-  type ChangeRow,
-  type LogicalDiff,
-  type Severity,
-} from '../utils/modelChanges';
-import type { LogicalDiffOperand } from '../plugins/data-dictionary/services/DiffService';
 
 interface BranchRefs {
   current: string;
@@ -53,67 +21,24 @@ interface BranchRefs {
   remote: string[];
 }
 
-interface RefSelectOption {
+interface RefOption {
   value: string;
   label: string;
-  group?: 'Local branches' | 'Remote branches' | 'Commits';
+  group?: 'Workspaces and branches' | 'Remote branches' | 'Versions';
 }
 
-// ──────────────── Derived shapes (for rendering) ────────────────
-
-const KIND_GLYPH: Record<ChangeKind, string> = {
-  add:    '+',
-  remove: '−',
-  modify: '~',
-  rename: '⇄',
-  retype: '↻',
-  meta:   '◎',
-};
-
-const KIND_TONE: Record<ChangeKind, StatusValue> = {
-  add:    'info',   // additive, not breaking
-  remove: 'breaking',
-  modify: 'minor',
-  rename: 'major',
-  retype: 'breaking',
-  meta:   'info',
-};
-
-export function buildLogicalOperand(service: string, ref: string): LogicalDiffOperand {
-  if (ref) return { type: 'git-ref', ref, ...(service === '__all__' ? {} : { service }) };
-  return service === '__all__'
-    ? { type: 'all-services' }
-    : { type: 'service', name: service };
-}
-
-export function buildRefOptions(branches: BranchRefs, commits: any[]): RefSelectOption[] {
-  const local = [...new Set(branches.local)].map((branch) => ({
-    value: branch,
-    label: branch === branches.current ? `${branch} (current)` : branch,
-    group: 'Local branches' as const,
-  }));
-  const remote = [...new Set(branches.remote)].map((branch) => ({
-    value: branch,
-    label: branch.replace(/^remotes\//, ''),
-    group: 'Remote branches' as const,
-  }));
-  const commitOptions = commits.map((commit: any) => ({
-    value: commit.hash,
-    label: `${(commit.hash || '').slice(0, 7)} — ${(commit.message || '').slice(0, 40)}`,
-    group: 'Commits' as const,
-  }));
-
+export function buildRefOptions(branches: BranchRefs, commits: Array<{ hash: string; message?: string }>): RefOption[] {
   return [
-    { value: 'HEAD', label: 'Last saved version (HEAD)' },
+    { value: 'HEAD', label: 'Last saved version' },
     { value: '', label: 'Current files, also unsaved' },
-    ...local,
-    ...remote,
-    ...commitOptions,
+    ...[...new Set(branches.local)].map((b): RefOption => ({ value: b, label: b === branches.current ? `${b} (current)` : b, group: 'Workspaces and branches' })),
+    ...[...new Set(branches.remote)].map((b): RefOption => ({ value: b, label: b.replace(/^remotes\//, ''), group: 'Remote branches' })),
+    ...commits.map((c): RefOption => ({ value: c.hash, label: `${(c.message || 'No message').slice(0, 60)} (${c.hash.slice(0, 7)})`, group: 'Versions' })),
   ];
 }
 
 /** An option for a version that a link asks for and the lists don't have. */
-export function withRef(options: RefSelectOption[], ref: string): RefSelectOption[] {
+export function withRef(options: RefOption[], ref: string): RefOption[] {
   if (options.some((o) => o.value === ref)) return options;
   const short = (id: string) => (/^[0-9a-f]{40}$/.test(id) ? id.slice(0, 7) : id);
   const label = ref === EMPTY_TREE ? 'Before the first version'
@@ -122,564 +47,221 @@ export function withRef(options: RefSelectOption[], ref: string): RefSelectOptio
   return [{ value: ref, label }, ...options];
 }
 
-const NOT_COMPARED = 'State machines, actions, cases and events are not compared yet.';
+const field = {
+  minWidth: 0, padding: '0 6px', fontSize: 'var(--fs-sm)', background: 'var(--bg-raised)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
+} as const;
+const fieldClass = 'h-7 max-sm:h-11 max-sm:w-full';
+/** Two beside each other on a phone. */
+const half = 'h-7 max-sm:h-11 max-sm:flex-1';
+const CLASSIFIERS = new Set(['Class', 'Interface', 'DataType', 'Enumeration']);
 
-// ──────────────── Component ────────────────
+function VersionSelect({ label, value, options, onChange }: { label: string; value: string; options: RefOption[]; onChange: (ref: string) => void }) {
+  const all = withRef(options, value);
+  const option = (o: RefOption) => <option key={o.value || 'now'} value={o.value}>{o.label}</option>;
+  return (
+    <label className="flex flex-col gap-0.5 min-w-0 max-sm:w-full sm:w-72" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
+      {label}
+      <select className={fieldClass} style={field} value={value} onChange={(e) => onChange(e.target.value)}>
+        {all.filter((o) => !o.group).map(option)}
+        {(['Workspaces and branches', 'Remote branches', 'Versions'] as const).map((group) => {
+          const grouped = all.filter((o) => o.group === group);
+          return grouped.length > 0 && <optgroup key={group} label={group}>{grouped.map(option)}</optgroup>;
+        })}
+      </select>
+    </label>
+  );
+}
+
+function Toggle({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 px-2.5 h-7 max-sm:h-11 hover:bg-[var(--bg-hover)]"
+      style={{
+        fontSize: 'var(--fs-sm)', borderRadius: 'var(--radius-md)', border: `1px solid ${pressed ? 'var(--accent)' : 'var(--border-strong)'}`,
+        background: pressed ? 'var(--accent-soft)' : 'var(--bg-raised)', color: 'var(--text)', fontWeight: pressed ? 600 : 400,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function LogicalDiffPage() {
   const run = useCommand();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [services, setServices] = useState<string[]>([]);
-  const [commits, setCommits] = useState<any[]>([]);
-  const [branches, setBranches] = useState<BranchRefs>({ current: '', local: [], remote: [] });
-  const [service, setService] = useState(searchParams.get('service') || '__all__');
-  const [leftRef, setLeftRef] = useState(searchParams.get('left') ?? 'HEAD');
-  const [rightRef, setRightRef] = useState(searchParams.get('right') ?? '');
-  const [diff, setDiff] = useState<LogicalDiff | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<Severity>>(() => new Set(['info']));
-  const [filter, setFilter] = useState('');
+  const [params, setParams] = useSearchParams();
+  const left = params.get('left') ?? 'HEAD';
+  const right = params.get('right') ?? '';
+  // `service` is how links from before named the package.
+  const service = params.get('service');
+  const packageName = params.get('package') ?? (service && service !== '__all__' ? service : '');
+  const status = STATUSES.find((s) => s === params.get('status'));
+  const kind = params.get('kind') ?? '';
+  const breaking = params.get('breaking') === '1';
+  const text = params.get('q') ?? '';
+  const chosen = params.get('element') ?? undefined;
+  const view = params.get('view') === 'diagram' ? 'diagram' : 'list';
 
+  const set = useCallback((values: Record<string, string | undefined>) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries({ ...values, ...('package' in values ? { service: undefined } : {}) })) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      return next;
+    }, { replace: true });
+  }, [setParams]);
+  const setVersions = (l: string, r: string) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('left', l);
+      next.set('right', r);
+      next.delete('element');
+      next.delete('done');
+      return next;
+    }, { replace: true });
+  };
+
+  const [commits, setCommits] = useState<Array<{ hash: string; message?: string }>>([]);
+  const [branches, setBranches] = useState<BranchRefs>({ current: '', local: [], remote: [] });
   useEffect(() => {
-    servicesApi.getAllServices().then((data: any) => setServices(data.data || [])).catch(() => {});
     run('data-dictionary.git.log', { limit: 50 }).then((data: any) => setCommits(data || [])).catch(() => {});
     run('data-dictionary.git.listBranches').then((data) => {
       const current = typeof data.current === 'object' ? data.current.name : data.current;
-      setBranches({
-        current: current || '',
-        local: data.local || data.branches || data.all || [],
-        remote: data.remote || [],
-      });
+      setBranches({ current: current || '', local: data.local || data.branches || data.all || [], remote: data.remote || [] });
     }).catch(() => {});
-  }, []);
+  }, [run]);
+  const options = useMemo(() => buildRefOptions(branches, commits), [branches, commits]);
 
-  const refOptions = useMemo(() => buildRefOptions(branches, commits), [branches, commits]);
-
-  // Set by the page that merged or undid something, about the versions it opened.
-  const [arrival] = useState({ done: searchParams.get('done'), left: leftRef, right: rightRef });
-  const done = arrival.left === leftRef && arrival.right === rightRef ? arrival.done : null;
+  const [result, setResult] = useState<ModelChanges>();
+  const [error, setError] = useState<string>();
   const latest = useRef(0);
-  const runDiff = useCallback(async () => {
+  const compare = useCallback(async () => {
     const mine = ++latest.current;
     // Never leave the previous answer standing under other versions.
-    setDiff(null);
-    setLoading(true);
-    setError(null);
-    setSearchParams({ service, left: leftRef, right: rightRef }, { replace: true });
+    setResult(undefined);
+    setError(undefined);
     try {
-      const left = buildLogicalOperand(service, leftRef);
-      const right = buildLogicalOperand(service, rightRef);
-      const result = await run('data-dictionary.diff.getLogical', { left, right });
-      // Service contract is intentionally opaque (`unknown`) — page narrows.
-      if (mine === latest.current) setDiff(result as LogicalDiff);
+      const next = await run('data-dictionary.diff.getChanges', { before: left, after: right });
+      if (mine === latest.current) setResult(next);
     } catch (e) {
       if (mine === latest.current) setError(errorText(e, 'The versions could not be compared.'));
-    } finally {
-      if (mine === latest.current) setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setSearchParams changes with every address
-  }, [service, leftRef, rightRef, run]);
+  }, [left, right, run]);
+  useEffect(() => { void compare(); }, [compare]);
 
-  useEffect(() => { void runDiff(); }, [runDiff]);
+  useEffect(() => {
+    const before = document.title;
+    document.title = 'Compare versions';
+    return () => { document.title = before; };
+  }, []);
 
-  const allRows = useMemo<ChangeRow[]>(() => diff ? buildChangeRows(diff) : [], [diff]);
+  const all = useMemo(() => result?.changes ?? [], [result]);
+  const kinds = useMemo(() => kindsIn(all), [all]);
+  // The numbers say what each button would show, so they follow the other filters.
+  const counts = useMemo(() => countsOf(filterChanges(all, { package: packageName, kind, text })), [all, packageName, kind, text]);
+  const shown = useMemo(() => filterChanges(all, { package: packageName, status, kind, text, breaking }), [all, packageName, status, kind, text, breaking]);
+  const isFiltered = !!(packageName || status || kind || text || breaking);
+  const total = countsOf(shown).total;
 
-  const filteredRows = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-    if (!needle) return allRows;
-    return allRows.filter(r =>
-      r.subject.toLowerCase().includes(needle) ||
-      r.entityName.toLowerCase().includes(needle) ||
-      r.packageName.toLowerCase().includes(needle),
-    );
-  }, [allRows, filter]);
+  // Only what is in the current files has a page to open.
+  const linkTo = useCallback((node: ChangeNode, parent?: ChangeNode) => {
+    if (right !== '' || !parent || parent.metaclass !== 'Package' || node.status === 'removed' || !CLASSIFIERS.has(node.metaclass)) return undefined;
+    return `/packages/${encodeURIComponent(parent.name.split('/')[0])}/entities/${encodeURIComponent(node.name)}`;
+  }, [right]);
+  const choose = useCallback((key: string | undefined) => set({ element: key }), [set]);
+  const choosePackage = useCallback((name: string) => set({ package: name, element: undefined }), [set]);
 
-  const bySeverity = useMemo(() => {
-    const m: Record<Severity, ChangeRow[]> = { breaking: [], major: [], minor: [], info: [] };
-    for (const r of filteredRows) m[r.severity].push(r);
-    return m;
-  }, [filteredRows]);
-
-  const totals = useMemo(() => ({
-    breaking: bySeverity.breaking.length,
-    major:    bySeverity.major.length,
-    minor:    bySeverity.minor.length,
-    info:     bySeverity.info.length,
-    total:    filteredRows.length,
-  }), [bySeverity, filteredRows]);
-
-  const toggleSeverity = (s: Severity) => {
-    setCollapsed(prev => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  };
-
-  const swapRefs = () => {
-    setLeftRef(rightRef);
-    setRightRef(leftRef);
-  };
+  const done = params.get('done');
+  const viewSwitch = (
+    <div role="group" aria-label="Show as" className="inline-flex shrink-0" style={{ border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-md)', padding: 2, gap: 2 }}>
+      {([['list', 'List', 'rows'], ['diagram', 'Diagram', 'diagram']] as const).map(([value, label, icon]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={view === value}
+          onClick={() => set({ view: value === 'list' ? undefined : value })}
+          className="inline-flex items-center gap-1.5 px-2.5 h-6 max-sm:h-10"
+          style={{ borderRadius: 'var(--radius-sm)', fontSize: 'var(--fs-sm)', background: view === value ? 'var(--bg-active)' : undefined, color: view === value ? 'var(--text)' : 'var(--text-muted)', fontWeight: view === value ? 600 : 400 }}
+        >
+          <Icon name={icon} size={13} />{label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-3" style={{ padding: 12 }}>
-      {/* Header */}
-      <div>
-        <h1
-          className="mono"
-          style={{ fontSize: 'var(--fs-2xl)', fontWeight: 600, margin: 0 }}
-        >
-          Model diff
-        </h1>
-        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', marginTop: 4 }}>
-          Compares entities, attributes, associations, constraints and rules. {NOT_COMPARED}
-        </p>
+    <div className="flex flex-col gap-4 h-full" style={{ padding: 16 }}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h1 style={{ fontSize: 'var(--fs-2xl)', fontWeight: 600, margin: 0 }}>Compare versions</h1>
+        <div className="flex gap-4 items-center" style={{ fontSize: 'var(--fs-sm)', color: 'var(--accent)' }}>
+          <Link className="link inline-flex items-center min-h-6 max-sm:min-h-11" to="/version/history">History</Link>
+          <Link className="link inline-flex items-center min-h-6 max-sm:min-h-11" to="/version/save">Save and publish</Link>
+        </div>
       </div>
 
-      {/* Ref selector toolbar */}
-      <Toolbar>
-        <FieldSelect label="Package" value={service} onChange={setService} options={[
-          { value: '__all__', label: 'All packages' },
-          ...services.map(s => ({ value: s, label: s })),
-        ]} width={200} />
-
-        <FieldSelect
-          label="Left (before)"
-          value={leftRef}
-          onChange={setLeftRef}
-          options={withRef(refOptions, leftRef)}
-          width={260}
-          mono
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="sort"
-          onClick={swapRefs}
-          title="Swap left / right"
-          iconOnly
-          aria-label="Swap before and after"
-        />
-        <FieldSelect
-          label="Right (after)"
-          value={rightRef}
-          onChange={setRightRef}
-          options={withRef(refOptions, rightRef)}
-          width={260}
-          mono
-        />
-        <Toolbar.Spacer />
-        <Button
-          size="md"
-          variant="primary"
-          icon="branch"
-          onClick={runDiff}
-          disabled={loading}
-        >
-          {loading ? 'Comparing…' : 'Compare again'}
-        </Button>
-      </Toolbar>
-
-      <div role="status" className="sr-only">
-        {loading ? 'Comparing' : diff ? `${allRows.length} changes` : ''}
+      <div className="flex flex-wrap items-end gap-2">
+        <VersionSelect label="Before" value={left} options={options} onChange={(ref) => setVersions(ref, right)} />
+        <Button size="md" className="max-sm:!h-11 max-sm:min-w-11 justify-center" variant="ghost" icon="sort" iconOnly aria-label="Swap before and after" title="Swap before and after" onClick={() => setVersions(right, left)} />
+        <VersionSelect label="After" value={right} options={options} onChange={(ref) => setVersions(left, ref)} />
+        <Button size="md" className="max-sm:!h-11" variant="secondary" onClick={compare} disabled={!result && !error}>{result || error ? 'Compare again' : 'Comparing…'}</Button>
       </div>
 
       {done && (
-        <p role="status" style={{ margin: 0, padding: '8px 12px', fontSize: 'var(--fs-sm)', color: 'var(--text)', background: 'var(--success-soft)', border: '1px solid var(--success)', borderRadius: 'var(--radius-sm)' }}>
+        <p role="status" style={{ margin: 0, padding: '8px 12px', fontSize: 'var(--fs-md)', background: 'var(--success-soft)', border: '1px solid var(--success)', borderRadius: 'var(--radius-sm)' }}>
           {done === 'merge' ? 'The workspace was merged.' : 'The version was undone.'} This is what changed in your model.
         </p>
       )}
+      <div role="status" className="sr-only">{result ? `${total} ${total === 1 ? 'change' : 'changes'}` : error ? '' : 'Comparing'}</div>
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '10px 14px',
-            background: 'var(--danger-soft)',
-            color: 'var(--danger)',
-            border: '1px solid var(--danger)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 'var(--fs-sm)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <Icon name="warning" size={14} /> {error}
-        </div>
+        <div role="alert" style={{ padding: '10px 12px', fontSize: 'var(--fs-md)', color: 'var(--text)', background: 'var(--danger-soft)', border: '1px solid var(--danger)', borderRadius: 'var(--radius-sm)' }}>{error}</div>
       )}
+      {!result && !error && <EmptyState kind="loading" inline title="Comparing the two versions" />}
+      {result && result.count === 0 && <EmptyState inline title="No differences" message="The model is the same in both versions." />}
 
-      {diff && (
+      {result && result.count > 0 && (
         <>
-          {/* Summary tiles */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {SEVERITY_ORDER.map((s) => (
-              <SummaryTile key={s} severity={s} count={totals[s]} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Toggle pressed={!status && !breaking} onClick={() => set({ status: undefined, breaking: undefined })}>All {counts.total}</Toggle>
+            {STATUSES.filter((s) => counts[s] > 0 || s === status).map((s: OwnStatus) => (
+              <Toggle key={s} pressed={status === s} onClick={() => set({ status: status === s ? undefined : s })}>
+                <span aria-hidden="true" className="font-mono">{STATUS_SIGN[s]}</span>{STATUS_LABEL[s]} {counts[s]}
+              </Toggle>
             ))}
+            {(counts.breaking > 0 || breaking) && (
+              <Toggle pressed={breaking} onClick={() => set({ breaking: breaking ? undefined : '1' })}><Icon name="warning" size={12} />May break {counts.breaking}</Toggle>
+            )}
+            <span className="sm:flex-1" />
+            {viewSwitch}
           </div>
-
-          {/* Filter strip */}
-          <Toolbar attached>
-            <Input
-              icon="search"
-              size="sm"
-              placeholder="Filter by entity / attribute / package…"
-              value={filter}
-              onChange={(e) => setFilter(e.currentTarget.value)}
-              width={340}
-            />
-            <Toolbar.Spacer />
-            <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-              {totals.total} change{totals.total === 1 ? '' : 's'}
-            </span>
-          </Toolbar>
-
-          {/* Severity bands */}
-          {totals.total === 0 ? (
-            <EmptyState filtered={allRows.length > 0} />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {SEVERITY_ORDER.map((sev) => {
-                const rows = bySeverity[sev];
-                if (rows.length === 0) return null;
-                const isCollapsed = collapsed.has(sev);
-                return (
-                  <SeverityBand
-                    key={sev}
-                    severity={sev}
-                    rows={rows}
-                    collapsed={isCollapsed}
-                    onToggle={() => toggleSeverity(sev)}
-                  />
-                );
-              })}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" aria-label="Filter by name" placeholder="Filter by name" className={`${fieldClass} sm:w-56`} style={field} value={text} onChange={(e) => set({ q: e.target.value })} />
+            <select aria-label="Package" className={half} style={field} value={packageName} onChange={(e) => choosePackage(e.target.value)}>
+              <option value="">All packages</option>
+              {packageName && !all.some((p) => p.name === packageName) && <option value={packageName}>{packageName} (no change)</option>}
+              {all.map((p) => <option key={p.key} value={p.name}>{p.name}</option>)}
+            </select>
+            <select aria-label="Kind of element" className={half} style={field} value={kind} onChange={(e) => set({ kind: e.target.value })}>
+              <option value="">All kinds of element</option>
+              {kinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+            {isFiltered && <Button size="md" className="max-sm:!h-11" variant="ghost" onClick={() => set({ package: undefined, status: undefined, kind: undefined, q: undefined, breaking: undefined })}>Clear filters</Button>}
+          </div>
+          {shown.length === 0
+            ? <EmptyState inline title="No change matches the filters" message={`There are ${result.count} changes without them.`} />
+            : view === 'list'
+              ? <ChangeTree key={`${left} ${right}`} nodes={shown} chosen={chosen} linkTo={linkTo} />
+              : (
+                <div className="flex-1 min-h-[420px]" style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                  <ChangeDiagram nodes={shown} chosen={chosen} onChoose={choose} onPackage={choosePackage} />
+                </div>
+              )}
         </>
       )}
     </div>
   );
 }
-
-// ──────────────── Pieces ────────────────
-
-interface FieldSelectProps {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: RefSelectOption[];
-  width?: number;
-  mono?: boolean;
-}
-
-const FieldSelect = ({ label, value, onChange, options, width = 200, mono }: FieldSelectProps) => (
-  <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-    <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>{label}</span>
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        height: 28,
-        width,
-        padding: '0 6px',
-        fontSize: 'var(--fs-sm)',
-        fontFamily: mono ? 'var(--font-mono)' : 'inherit',
-        background: 'var(--bg-raised)',
-        color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: 'var(--radius-sm)',
-      }}
-    >
-      {options.filter(o => !o.group).map(o => (
-        <option key={o.value || 'working-copy'} value={o.value}>{o.label}</option>
-      ))}
-      {(['Local branches', 'Remote branches', 'Commits'] as const).map(group => {
-        const grouped = options.filter(o => o.group === group);
-        return grouped.length > 0 ? (
-          <optgroup key={group} label={group}>
-            {grouped.map(o => <option key={`${group}-${o.value}`} value={o.value}>{o.label}</option>)}
-          </optgroup>
-        ) : null;
-      })}
-    </select>
-  </label>
-);
-
-const SummaryTile = ({ severity, count }: { severity: Severity; count: number }) => {
-  const emptyTone = count === 0 ? 'var(--text-subtle)' : undefined;
-  const toneColor =
-    severity === 'breaking' ? 'var(--danger)' :
-    severity === 'major'    ? 'var(--warning)' :
-    severity === 'minor'    ? 'var(--text-muted)' :
-                              'var(--text-muted)';
-  return (
-    <div
-      style={{
-        background: 'var(--bg-raised)',
-        border: '1px solid var(--border)',
-        borderRadius: 'var(--radius-md)',
-        padding: '10px 12px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-      }}
-    >
-      <div
-        className="uppercase"
-        style={{
-          fontSize: 'var(--fs-xs)',
-          color: 'var(--text-subtle)',
-          letterSpacing: '0.06em',
-          fontWeight: 600,
-        }}
-      >
-        {SEVERITY_LABEL[severity]}
-      </div>
-      <div
-        className="mono"
-        style={{
-          fontSize: 'var(--fs-2xl)',
-          fontWeight: 600,
-          color: emptyTone || toneColor,
-          letterSpacing: '-0.02em',
-        }}
-      >
-        {count}
-      </div>
-    </div>
-  );
-};
-
-const EmptyState = ({ filtered }: { filtered: boolean }) => (
-  <div
-    style={{
-      padding: 24,
-      textAlign: 'center',
-      background: 'var(--bg-raised)',
-      border: '1px solid var(--border)',
-      borderTop: 0,
-      borderRadius: '0 0 var(--radius-md) var(--radius-md)',
-      color: 'var(--text-muted)',
-      fontSize: 'var(--fs-sm)',
-    }}
-  >
-    {filtered ? 'No change matches the filter.' : `No differences between these versions. ${NOT_COMPARED}`}
-  </div>
-);
-
-interface SeverityBandProps {
-  severity: Severity;
-  rows: ChangeRow[];
-  collapsed: boolean;
-  onToggle: () => void;
-}
-
-const SeverityBand = ({ severity, rows, collapsed, onToggle }: SeverityBandProps) => {
-  // Group by packageName → entityName for entity-scoped rendering.
-  const groups = useMemo(() => {
-    const m = new Map<string, { packageName: string; entityName: string; rows: ChangeRow[] }>();
-    for (const r of rows) {
-      const key = `${r.packageName}/${r.entityName}`;
-      if (!m.has(key)) m.set(key, { packageName: r.packageName, entityName: r.entityName, rows: [] });
-      m.get(key)!.rows.push(r);
-    }
-    return [...m.values()].sort((a, b) => a.entityName.localeCompare(b.entityName));
-  }, [rows]);
-
-  return (
-    <section
-      style={{
-        background: 'var(--bg-raised)',
-        border: '1px solid var(--border)',
-        borderRadius: 'var(--radius-md)',
-        overflow: 'hidden',
-      }}
-    >
-      <h2 style={{ margin: 0, fontSize: 'inherit', fontWeight: 'inherit' }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={!collapsed}
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '8px 12px',
-          background: 'var(--bg-subtle)',
-          borderBottom: collapsed ? 'none' : '1px solid var(--border)',
-          cursor: 'pointer',
-        }}
-      >
-        <Icon
-          name="chevron"
-          size={10}
-          style={{
-            color: 'var(--text-subtle)',
-            transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
-            transition: 'transform var(--dur-fast)',
-          }}
-        />
-        <StatusChip value={severity === 'info' ? 'info' : severity as StatusValue} />
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
-          {rows.length} {SEVERITY_LABEL[severity].toLowerCase()} change{rows.length === 1 ? '' : 's'}
-        </span>
-      </button>
-      </h2>
-
-      {!collapsed && (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {groups.map((g) => (
-            <EntityGroup key={`${g.packageName}/${g.entityName}`} group={g} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-};
-
-const EntityGroup = ({ group }: { group: { packageName: string; entityName: string; rows: ChangeRow[] } }) => (
-  <div style={{ borderTop: '1px solid var(--border)' }}>
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '6px 12px',
-        background: 'var(--bg-subtle)',
-      }}
-    >
-      <span
-        className="mono"
-        style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}
-      >
-        {group.packageName}
-      </span>
-      <Icon name="chevronR" size={10} style={{ color: 'var(--text-subtle)' }} />
-      <span className="mono" style={{ fontSize: 'var(--fs-sm)', fontWeight: 500 }}>
-        {group.entityName}
-      </span>
-    </div>
-    <div>
-      {group.rows.map((r) => (
-        <ChangeRowView key={r.key} row={r} />
-      ))}
-    </div>
-  </div>
-);
-
-const ChangeRowView = ({ row }: { row: ChangeRow }) => {
-  const toneColor =
-    row.kind === 'remove' || row.kind === 'retype' ? 'var(--danger)' :
-    row.kind === 'rename' || row.kind === 'modify' ? 'var(--warning)' :
-    row.kind === 'add'                             ? 'var(--success)' :
-                                                     'var(--text-muted)';
-  const showDiff = row.before !== undefined || row.after !== undefined;
-
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '28px 1fr',
-        gap: 8,
-        padding: '6px 12px',
-        borderBottom: '1px solid var(--border)',
-        alignItems: 'start',
-      }}
-    >
-      <span
-        className="mono"
-        style={{
-          fontSize: 'var(--fs-lg)',
-          lineHeight: 1,
-          color: toneColor,
-          textAlign: 'center',
-          paddingTop: 2,
-        }}
-        title={row.kind}
-      >
-        {KIND_GLYPH[row.kind]}
-      </span>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Chip tone={KIND_TONE[row.kind] === 'breaking' ? 'danger' : KIND_TONE[row.kind] === 'major' ? 'warning' : 'info'}>
-            {KIND_LABEL[row.kind]}
-          </Chip>
-          <span
-            className="mono"
-            style={{ fontSize: 'var(--fs-sm)', color: 'var(--text)', fontWeight: 500 }}
-          >
-            {row.subject}
-          </span>
-          <span
-            style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}
-          >
-            {row.scope}
-          </span>
-          {row.fields && row.fields.length > 0 && (
-            <span
-              className="mono"
-              style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}
-            >
-              {row.fields.join(', ')}
-            </span>
-          )}
-        </div>
-        {showDiff && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) 24px minmax(0, 1fr)',
-              gap: 6,
-              alignItems: 'stretch',
-              fontSize: 'var(--fs-xs)',
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            <DiffSide label="Before" value={row.before} tone="before" />
-            <span aria-hidden="true" style={{ alignSelf: 'center', textAlign: 'center', color: 'var(--text-subtle)' }}>→</span>
-            <DiffSide label="After" value={row.after} tone="after" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const DiffSide = ({ label, value, tone }: { label: string; value?: string; tone: 'before' | 'after' }) => {
-  const missing = !value;
-  const color = missing ? 'var(--text-subtle)' : tone === 'before' ? 'var(--danger)' : 'var(--success)';
-  const background = missing
-    ? 'var(--bg-subtle)'
-    : tone === 'before' ? 'var(--danger-soft)' : 'var(--success-soft)';
-
-  return (
-    <div
-      style={{
-        minWidth: 0,
-        padding: '5px 7px',
-        borderRadius: 'var(--radius-sm)',
-        border: `1px solid ${missing ? 'var(--border)' : color}`,
-        background,
-      }}
-    >
-      <div style={{ fontFamily: 'inherit', fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: 2 }}>
-        {label}
-      </div>
-      <div
-        title={value || 'Not present'}
-        style={{ color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontStyle: missing ? 'italic' : 'normal' }}
-      >
-        {value || 'Not present'}
-      </div>
-    </div>
-  );
-};

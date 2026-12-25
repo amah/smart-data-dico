@@ -381,7 +381,15 @@ POST /diff/logical
 A side is `{ "type": "git-ref", "ref" }` (a branch, tag, commit or tree, optionally with `service` for
 one package), `{ "type": "all-services" }` or `{ "type": "service", "name" }` for the current files.
 A version that can't be read answers 422 with the reason, never an empty result. State machines,
-actions, cases and events are not compared yet.
+actions, cases and events are not compared here; use the tree of changes for those.
+
+The tree of changes compares every kind of element, and sends only what changed. `before` and `after`
+are refs; an empty one is the current files. Each node has a `status` (`unchanged` when only something
+inside it changed), `properties` with `before` and `after`, and `children`:
+
+```http
+GET /uml/changes?before=HEAD&after=
+```
 
 #### Merge a workspace, or undo a version
 

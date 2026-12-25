@@ -10,13 +10,12 @@
 //
 // Total: 47 typed commands, including physical impact preview and migration export.
 
+import type { ModelChanges } from '../types/changes';
 import { host } from './bootstrap';
 import type { Stereotype, Case, ResolvedCase, GraphData, Rule } from '../types';
 import type { RuleListFilters } from '../plugins/data-dictionary/services/RuleService';
 import type {
-  LogicalDiffOperand,
   PhysicalDiffSource,
-  LogicalDiffResult,
   PhysicalDiffResult,
   PhysicalDiffAllResult,
   PhysicalConfig,
@@ -77,9 +76,9 @@ export interface CommandMap {
   };
 
   // ── Diff (data-dictionary) ───────────────────────────────────────────
-  'data-dictionary.diff.getLogical': {
-    input: { left: LogicalDiffOperand; right: LogicalDiffOperand };
-    output: LogicalDiffResult;
+  'data-dictionary.diff.getChanges': {
+    input: { before: string; after: string };
+    output: ModelChanges;
   };
   'data-dictionary.diff.getPhysicalConfig': {
     input: { service: string };

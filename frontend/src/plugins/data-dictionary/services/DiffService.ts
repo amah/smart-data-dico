@@ -1,14 +1,5 @@
 import axios, { type AxiosInstance } from 'axios';
-
-/**
- * Left/right operand of a logical diff. Mirrors the existing call sites in
- * LogicalDiffPage (lines 258-264) — the union is reproduced here so the
- * service surface is self-typed; the page does not need to assert.
- */
-export type LogicalDiffOperand =
-  | { type: 'service'; name: string }
-  | { type: 'all-services' }
-  | { type: 'git-ref'; ref: string; service?: string };
+import type { ModelChanges } from '../../../types/changes';
 
 /**
  * Per-service physical source — DDL paste or live introspection. Shape is
@@ -35,9 +26,6 @@ export type PhysicalDiffSource =
  * contract itself is success-only).
  */
 export type PhysicalConfig = { dialect?: string; [k: string]: unknown } | null;
-
-/** Whole-result payload of POST /api/diff/logical. Page treats as opaque. */
-export type LogicalDiffResult = unknown;
 
 /** Whole-result payload of POST /api/diff/physical (single service). */
 export type PhysicalDiffResult = unknown;
@@ -95,9 +83,9 @@ export class DiffService {
     this.http = http ?? DiffService.createDefaultHttp();
   }
 
-  /** POST /api/diff/logical — full-model logical diff between two refs. */
-  async getLogical(left: LogicalDiffOperand, right: LogicalDiffOperand): Promise<LogicalDiffResult> {
-    const response = await this.http.post<{ data: LogicalDiffResult }>('/diff/logical', { left, right });
+  /** GET /api/uml/changes — what changed between two versions. An empty one is the current files. */
+  async getChanges(before: string, after: string): Promise<ModelChanges> {
+    const response = await this.http.get<{ data: ModelChanges }>('/uml/changes', { params: { before, after } });
     return response.data.data;
   }
 

@@ -60,12 +60,11 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
           items.push({ label: pathSegments[3], path: `/services/${pathSegments[1]}/entities/${pathSegments[3]}` });
         }
       }
-    } else if (pathSegments[0] === 'version') {
-      items.push({ label: 'Version Control', path: '/version' });
-      if (pathSegments[1]) {
-        const label = pathSegments[1] === 'history' ? 'History' : pathSegments[1] === 'commit' ? 'Commit Changes' : pathSegments[1].charAt(0).toUpperCase() + pathSegments[1].slice(1);
-        items.push({ label, path: `/version/${pathSegments[1]}` });
-      }
+    } else if (pathSegments[0] === 'version' || pathSegments[0] === 'diff') {
+      items.push({ label: 'Changes', path: '/diff/logical' });
+      const labels: Record<string, string> = { logical: 'Compare versions', physical: 'Compare with a database', history: 'History', save: 'Save and publish', merge: 'Merge' };
+      const page = pathSegments[1];
+      if (page) items.push({ label: labels[page] ?? page.charAt(0).toUpperCase() + page.slice(1), path: `/${pathSegments[0]}/${page}` });
     } else if (pathSegments[0] === 'diagram' || pathSegments[0] === 'flat') {
       const place = placeAt(location.pathname, location.search)!;
       const table = place.area === 'tables' ? pathSegments[1] : undefined;

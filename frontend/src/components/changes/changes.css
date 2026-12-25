@@ -1,0 +1,45 @@
+/* Tree of changes. The colours of the theme are too light for text, so they are mixed with it. */
+.change-tree, .change-diagram {
+  --added: color-mix(in srgb, var(--success) 62%, var(--text));
+  --removed: color-mix(in srgb, var(--danger) 70%, var(--text));
+  --changed: color-mix(in srgb, var(--warning) 50%, var(--text));
+  --moved: var(--accent);
+}
+.change-tree { font-size: var(--fs-md); color: var(--text); line-height: 1.5; }
+.change-root, .change-inside { list-style: none; margin: 0; padding: 0; }
+.change-inside { margin-left: 13px; padding-left: 13px; border-left: 1px solid var(--border); }
+.change-branch { padding: 6px 0; content-visibility: auto; contain-intrinsic-size: auto 40px; }
+.change-branch + .change-branch { border-top: 1px solid var(--border); }
+.change-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 1px 6px; border-radius: var(--radius-sm); }
+.change-row[data-chosen] { background: var(--accent-soft); }
+.change-toggle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 26px; padding: 3px 4px; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.change-toggle > svg { align-self: center; flex: none; color: var(--text-muted); }
+button.change-toggle { cursor: pointer; border-radius: var(--radius-sm); }
+button.change-toggle:hover, .change-all:hover { background: var(--bg-hover); }
+button.change-toggle:focus-visible, .change-all:focus-visible, .change-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.change-package { font-weight: 600; font-size: var(--fs-lg); }
+.change-name { font-weight: 500; }
+.change-muted { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 400; }
+.change-sign { width: 18px; text-align: center; font-weight: 700; font-family: var(--font-mono); border-radius: var(--radius-sm); }
+.change-added { color: var(--added); background: var(--success-soft); }
+.change-removed { color: var(--removed); background: var(--danger-soft); }
+.change-changed { color: var(--changed); background: var(--warning-soft); }
+.change-moved { color: var(--moved); background: var(--accent-soft); }
+.change-property { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 3px 10px; overflow-wrap: anywhere; }
+.change-label { flex: 0 0 150px; color: var(--text-muted); }
+.change-value { min-width: 0; max-width: 80ch; }
+.change-value del { color: var(--removed); text-decoration-thickness: 1px; }
+.change-value ins { color: var(--added); text-decoration: none; font-weight: 600; }
+.change-risk { display: inline-flex; align-items: baseline; gap: 5px; color: var(--changed); font-size: var(--fs-sm); }
+.change-risk svg { align-self: center; flex: none; }
+.change-lines { font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre-wrap; min-width: 0; }
+.change-line-added { color: var(--added); background: var(--success-soft); }
+.change-line-removed { color: var(--removed); background: var(--danger-soft); }
+.change-open { color: var(--accent); font-size: var(--fs-sm); text-decoration: underline; min-height: 24px; }
+.change-all { float: right; min-height: 26px; padding: 0 8px; color: var(--accent); font-size: var(--fs-sm); border-radius: var(--radius-sm); }
+
+@media (max-width: 639px) {
+  .change-inside { margin-left: 8px; padding-left: 8px; }
+  .change-toggle, .change-all, .change-open { min-height: 44px; align-items: center; display: inline-flex; }
+  .change-label { flex-basis: 100%; }
+}

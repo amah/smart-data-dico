@@ -220,9 +220,14 @@ the project as a new version; **Publish** sends the saved versions to the team.
 
 ### Comparing versions
 
-**Compare versions**, under **Changes**, compares your last saved version with the current files as soon as it opens. Choose
-other versions, workspaces or one package at the top; the address can be shared. If a version can't be
-read, the page says why. State machines, actions, cases and events are not compared yet.
+**Changes → Compare versions** shows what changed in the model between two versions. It starts with the last saved version and your current files; choose others under **Before** and **After**.
+
+- **List** follows the model: package, then its classes and associations, then their attributes, ends, operations, states and transitions. Under each is the property that changed, with its value before and after. Every kind of element is compared, also cases, rules, events, profiles and what stereotypes say.
+- **Diagram** draws the classes and associations that changed in one class diagram: `+` added, `−` removed, `~` changed. Click one to see its changes.
+- **May break** marks what can need work elsewhere, and says why: a value that is now required, a name that code uses, a type that no longer fits.
+- Filter by name, package, kind of element, or what happened to it. The filters are kept in the address, so you can send a link to what you see.
+
+With many changes, the list starts with the packages and how much changed in each. Arrow keys move through it as in a file tree. If a version can't be read, the page says why.
 
 **History**, also under **Changes**, lists the saved versions. **What changed** compares a version with
 the one before it, **With now** with the current files.

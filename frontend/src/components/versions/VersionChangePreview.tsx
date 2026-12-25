@@ -5,9 +5,10 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useCommand } from '../../kernel/useCommand';
+import type { ChangeNode } from '../../types/changes';
 import type { VersionChangePreview as Preview } from '../../plugins/data-dictionary/services/PublishService';
 import { errorText } from '../../utils/errorText';
-import { buildChangeRows, KIND_LABEL, SEVERITY_ORDER, type ChangeRow, type LogicalDiff } from '../../utils/modelChanges';
+import { sentencesOf } from '../../utils/changeTree';
 import { comparisonLink } from '../../utils/versionLinks';
 
 export type VersionChange = { type: 'merge'; source: string } | { type: 'undo'; commit: string };
@@ -15,7 +16,7 @@ export type VersionChange = { type: 'merge'; source: string } | { type: 'undo'; 
 /** The preview of a change, read again when `change` differs. `ready` only when it can be applied. */
 export function useVersionChange(change: VersionChange | null) {
   const run = useCommand();
-  const [state, setState] = useState<{ preview?: Preview; rows?: ChangeRow[]; error?: string }>({});
+  const [state, setState] = useState<{ preview?: Preview; changes?: ChangeNode[]; error?: string }>({});
   const key = change && JSON.stringify(change);
 
   useEffect(() => {
@@ -30,11 +31,8 @@ export function useVersionChange(change: VersionChange | null) {
           : await run('data-dictionary.publish.previewRevert', { commitHash: wanted.commit });
         if (isCurrent) setState({ preview });
         if (reasonAgainst(preview) || preview.files.length === 0) return;
-        const diff = await run('data-dictionary.diff.getLogical', {
-          left: { type: 'git-ref', ref: preview.head },
-          right: { type: 'git-ref', ref: preview.result },
-        });
-        if (isCurrent) setState({ preview, rows: buildChangeRows(diff as LogicalDiff) });
+        const { changes } = await run('data-dictionary.diff.getChanges', { before: preview.head, after: preview.result });
+        if (isCurrent) setState({ preview, changes });
       } catch (e) {
         if (isCurrent) setState((s) => ({ ...s, error: errorText(e, 'The preview could not be made.') }));
       }
@@ -43,7 +41,7 @@ export function useVersionChange(change: VersionChange | null) {
   }, [key, run]);
 
   const isReady = !!state.preview && !state.error && !reasonAgainst(state.preview)
-    && (state.preview.files.length === 0 || !!state.rows);
+    && (state.preview.files.length === 0 || !!state.changes);
   return { ...state, isReady };
 }
 
@@ -70,33 +68,34 @@ export function Refusal({ children }: { children: ReactNode }) {
   );
 }
 
-export default function VersionChangePreview({ preview, rows, error }: { preview?: Preview; rows?: ChangeRow[]; error?: string }) {
+export default function VersionChangePreview({ preview, changes: tree, error }: { preview?: Preview; changes?: ChangeNode[]; error?: string }) {
   if (error) return <Refusal>{error}</Refusal>;
   if (!preview) return <p role="status" style={{ margin: 0 }}>Checking what would change…</p>;
   const reason = reasonAgainst(preview);
   if (reason) return <Refusal>{reason}</Refusal>;
-  if (preview.files.length > 0 && !rows) return <p role="status" style={{ margin: 0 }}>Comparing the models…</p>;
+  if (preview.files.length > 0 && !tree) return <p role="status" style={{ margin: 0 }}>Comparing the models…</p>;
 
-  const changes = [...(rows ?? [])].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  const changes = sentencesOf(tree ?? []);
   return (
     <div style={{ ...boxStyle, background: 'var(--bg-raised)', display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p role="status" style={{ margin: 0 }}>
-        <strong>{changes.length > 0 ? `${count(changes.length, 'change')} in the model` : 'No change to entities, attributes, associations or rules'}</strong>
+        <strong>{changes.length > 0 ? `${count(changes.length, 'change')} in the model` : 'No change to the model'}</strong>
         {`, ${count(preview.files.length, 'file')}.`}
       </p>
       {changes.length > 0 && (
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {changes.slice(0, SHOWN).map((row) => (
-            <li key={row.key}>
-              {sentence(row)} <span style={{ color: 'var(--text-muted)' }}>({row.packageName})</span>
+          {changes.slice(0, SHOWN).map((c, i) => (
+            <li key={i}>
+              {c.text} <span style={{ color: 'var(--text-muted)' }}>({c.package})</span>
             </li>
           ))}
         </ul>
       )}
-      <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-        State machines, actions, cases and events are counted in the files, but not listed.
-        {preview.filesOutside.length > 0 && ` ${count(preview.filesOutside.length, 'file')} outside this project would change too: ${list(preview.filesOutside)}.`}
-      </p>
+      {preview.filesOutside.length > 0 && (
+        <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+          {count(preview.filesOutside.length, 'file')} outside this project would change too: {list(preview.filesOutside)}.
+        </p>
+      )}
       {changes.length > 0 && (
         <a href={comparisonLink(preview.head, preview.result)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
           {changes.length > SHOWN ? `See all ${changes.length} changes` : 'See the details'} (new tab)
@@ -104,13 +103,4 @@ export default function VersionChangePreview({ preview, rows, error }: { preview
       )}
     </div>
   );
-}
-
-function sentence(row: ChangeRow): string {
-  const kind = KIND_LABEL[row.kind];
-  const what = row.scope === 'attribute' || row.scope === 'constraint' ? `${row.entityName}.${row.subject}` : row.subject;
-  const scope = row.scope === 'relationship' ? 'association' : row.scope;
-  const earlier = row.kind === 'rename' && row.before?.match(/^name: (.+?)(?: · |$)/)?.[1];
-  if (earlier) return `Renamed ${scope} ${earlier} to ${what}`;
-  return `${kind.charAt(0)}${kind.slice(1).toLowerCase()} ${scope} ${what}`;
 }

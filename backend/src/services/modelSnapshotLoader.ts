@@ -25,7 +25,9 @@ import { wsId } from '../storage/contract/types.js';
 import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
 import { dictionaryToUml } from '../uml/convert.js';
 import { UmlProject } from '../uml/project.js';
-import { projectName } from '../uml/projectFolder.js';
+import { projectName, readProject } from '../uml/projectFolder.js';
+import { ModelReader } from '../uml/reader.js';
+import { readUmlModel } from './umlModelService.js';
 import { isUmlFile } from '../uml/umlFiles.js';
 import path from 'path';
 
@@ -166,6 +168,41 @@ function toSnapshot(packageName: string, model: PackageModel): PackageSnapshot {
     // Rules inlined on entities (#106) are compared with the others.
     rules: [...model.rules, ...model.entities.flatMap((e) => e.rules || [])],
   };
+}
+
+const readersAt = new Map<string, ModelReader>();
+
+/**
+ * The UML model at a version, or of the current files when `ref` is empty. A
+ * saved version never changes, so the last few read are kept.
+ */
+export async function loadUmlModel(ref: string): Promise<ModelReader> {
+  if (!ref) {
+    await requireReadableUml();
+    if ((await umlNow()).isUml) return readUmlModel();
+    // Read in the same way as a saved version, so that both sides are the same where nothing changed.
+    return readerOf(readProject(config.dataDir).text, 'The current files');
+  }
+  if (ref === EMPTY_TREE) return new ModelReader(UmlProject.open(new Map()).umlModel);
+  const tree = await resolveVersion(ref);
+  const key = `${config.dataDir} ${tree}`;
+  const known = readersAt.get(key);
+  if (known) return known;
+  const reader = readerOf((await readProjectAt(ref)).texts, `Version "${ref}"`);
+  readersAt.set(key, reader);
+  if (readersAt.size > 3) readersAt.delete(readersAt.keys().next().value!);
+  return reader;
+}
+
+function readerOf(texts: Map<string, string>, what: string): ModelReader {
+  try {
+    const isUml = /"format"\s*:\s*"uml"/.test(texts.get('dico.config.json') ?? '');
+    const project = UmlProject.open(isUml ? texts : dictionaryToUml(texts, projectName(config.dataDir)).files);
+    if (project.problems.length > 0) throw new Error(project.problems.join(' '));
+    return new ModelReader(project.umlModel);
+  } catch (e) {
+    throw new VersionError(`${what} can't be read: ${messageOf(e)}`);
+  }
 }
 
 async function umlNow(): Promise<{ isUml: boolean; problems: string[] }> {

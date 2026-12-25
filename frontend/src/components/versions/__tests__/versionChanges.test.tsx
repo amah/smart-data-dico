@@ -9,15 +9,16 @@ import CommitHistory from '../../CommitHistory';
 import UndoVersionDialog from '../UndoVersionDialog';
 
 const clean = { head: 'h1', result: 't1', files: ['sales/Invoice.uml.yaml'], filesOutside: [], conflicts: [], unsaved: [], empty: false };
+const node = { metaclass: 'Class', properties: [], children: [] };
 const diff = {
-  packages: [{
-    status: 'changed', packageName: 'sales', relationships: [], rules: [], counts: {},
-    entities: [
-      { status: 'added', entityUuid: 'i', entityName: 'Invoice', attributes: [], constraints: [], right: { name: 'Invoice' } },
-      { status: 'changed', entityUuid: 's', entityName: 'Vendor', attributes: [], constraints: [], left: { name: 'Supplier' }, right: { name: 'Vendor' }, changedFields: ['name'] },
+  count: 2,
+  changes: [{
+    ...node, key: 'p', metaclass: 'Package', name: 'sales', status: 'unchanged',
+    children: [
+      { ...node, key: 'i', name: 'Invoice', status: 'added' },
+      { ...node, key: 's', name: 'Vendor', oldName: 'Supplier', status: 'changed', properties: [{ name: 'name', before: 'Supplier', after: 'Vendor', breaking: 'x' }] },
     ],
   }],
-  summary: {},
 };
 const commit = { hash: 'abcdef1234567', message: 'add invoice', author: 'A', date: '2026-01-02T10:00:00Z' } as any;
 
@@ -30,7 +31,10 @@ beforeEach(() => {
     return HttpResponse.json({ data });
   });
   server.use(
-    answer('/diff/logical', diff),
+    http.get('/api/uml/changes', ({ request }) => {
+      sent.push(['/uml/changes', new URL(request.url).search]);
+      return HttpResponse.json({ data: diff });
+    }),
     answer('/merge/preview', clean),
     answer('/revert/preview', clean),
     answer('/revert', { newCommitHash: 'n1' }),
@@ -49,9 +53,9 @@ describe('merging a workspace', () => {
     fireEvent.change(await screen.findByLabelText('Workspace to merge'), { target: { value: 'workspace/draft' } });
     const button = screen.getByRole('button', { name: 'Merge draft into main' });
     expect(button).toBeDisabled();
-    expect(await screen.findByText(/Added entity Invoice/)).toBeInTheDocument();
-    expect(screen.getByText(/Renamed entity Supplier to Vendor/)).toBeInTheDocument();
-    expect(sent.map(([path]) => path)).toEqual(['/merge/preview', '/diff/logical']);
+    expect(await screen.findByText(/Added class Invoice/)).toBeInTheDocument();
+    expect(screen.getByText(/Renamed class Supplier to Vendor/)).toBeInTheDocument();
+    expect(sent.map(([path]) => path)).toEqual(['/merge/preview', '/uml/changes']);
     expect(sent[0][1]).toEqual({ source: 'workspace/draft' });
 
     fireEvent.click(button);
@@ -77,7 +81,7 @@ describe('undoing a version', () => {
   it('does nothing before it is confirmed', async () => {
     const onDone = vi.fn();
     render(<UndoVersionDialog commit={commit} onClose={() => {}} onDone={onDone} />);
-    await screen.findByText(/Added entity Invoice/);
+    await screen.findByText(/Added class Invoice/);
     expect(sent.some(([path]) => path === '/revert')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo version' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('h1', 'n1'));
