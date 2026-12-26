@@ -105,7 +105,9 @@ export function scopeOf(reader: ModelReader, roots: string[], said: CaseNode[] =
       const at = inside.get(n.id);
       return n.is === 'in' || at === undefined ? n : { ...n, is: 'elsewhere', at };
     }),
-    lost: said.map((n) => n.path).filter((path) => !idAt.has(path) && !attributes(path)),
+    // Below what is hidden or left out, nobody looked.
+    lost: said.map((n) => n.path).filter((path) => !idAt.has(path) && !attributes(path)
+      && !said.some((n) => (n.exclude || n.traverse === false) && idAt.has(n.path) && path.startsWith(`${n.path}/`))),
   };
 }
 

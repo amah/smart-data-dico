@@ -40,6 +40,8 @@ export function getProjection(ws: WorkspaceId): LogicalProjection {
   return projection;
 }
 
+export const hasProjection = (ws: WorkspaceId): boolean => projectionRegistry.has(String(ws));
+
 /** Test helper. Clears the registry. */
 export function resetProjectionRegistry(): void {
   projectionRegistry.clear();

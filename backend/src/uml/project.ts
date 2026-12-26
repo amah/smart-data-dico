@@ -9,6 +9,7 @@ import { toUml } from './fromDictionary.js';
 import { idFrom, visitIdentified, withIds, withoutIds } from './ids.js';
 import { Known } from './known.js';
 import { mergeModel, same, shortfalls } from './merge.js';
+import { followNewNames } from './references.js';
 import { followRenames, sharedFile } from './system.js';
 import { toDictionary } from './toDictionary.js';
 import { isClassifier, type PackagedElement, type UmlConstraint, type UmlModel, type UmlPackage } from './types.js';
@@ -41,7 +42,7 @@ export class UmlProject {
     this.model = model;
     this.addedIds = added;
     const view = dictionaryDocs(toDictionary(model).project);
-    for (const doc of view.values()) for (const section of ['entities', 'events']) (doc as Raw)?.[section]?.forEach?.((e: Raw) => complete(e.attributes ?? e.payload));
+    view.forEach(completeDoc);
     // Unchanged parts stay the same objects, so what was worked out from them is still good.
     for (const [path, doc] of view) if (previous && same(previous.view.get(path), doc)) view.set(path, previous.view.get(path));
     this.view = view;
@@ -55,7 +56,13 @@ export class UmlProject {
     const files = new Map<string, UmlFile>();
     const problems: string[] = [];
     const config = texts.get(CONFIG) ?? '{}';
-    files.set(CONFIG, { text: config, doc: JSON.parse(config) });
+    try {
+      files.set(CONFIG, { text: config, doc: JSON.parse(config) });
+    } catch (e) {
+      // Still this project. The settings are as they were, and nothing can be saved until it is right.
+      problems.push(`${CONFIG} can't be read: ${(e as Error).message}`);
+      files.set(CONFIG, { text: config, doc: previous?.files.get(CONFIG)?.doc ?? { format: 'uml' } });
+    }
     for (const [path, text] of texts) {
       if (!isUmlFile(path)) continue;
       const known = previous?.files.get(path);
@@ -72,12 +79,29 @@ export class UmlProject {
       try {
         return new UmlProject(files, problems, previous);
       } catch (e) {
-        const path = [...files.keys()].find((p) => p !== CONFIG && (e as Error).message.startsWith(`${p}:`));
-        if (!path) throw e;
-        problems.push((e as Error).message);
-        files.delete(path);
+        const { message } = e as Error;
+        const path = [...files.keys()].find((p) => p !== CONFIG && message.startsWith(`${p}:`));
+        const wrong = path ? [[path, message]] : UmlProject.unreadableAlone(files);
+        if (wrong.length === 0) throw e;
+        for (const [at, why] of wrong) {
+          problems.push(why);
+          files.delete(at);
+        }
       }
     }
+  }
+
+  /** The files that can't be shown even without the others. */
+  private static unreadableAlone(files: ReadonlyMap<string, UmlFile>): Array<[string, string]> {
+    return [...files].flatMap(([path, file]): Array<[string, string]> => {
+      if (path === CONFIG) return [];
+      try {
+        new UmlProject(new Map([[CONFIG, files.get(CONFIG)!], [path, file]]), []);
+        return [];
+      } catch (e) {
+        return [[path, `${path} can't be read: ${(e as Error).message}`]];
+      }
+    });
   }
 
   private get known(): Known {
@@ -111,17 +135,24 @@ export class UmlProject {
     const view: ProjectDocs = new Map(this.view);
     for (const [path, doc] of changes) {
       if (doc === undefined) view.delete(path);
-      else view.set(path, doc);
+      else view.set(path, completeDoc(structuredClone(doc)));
     }
     const wanted = this.convert(view, this.known);
-    const { project, files } = latest.become(followRenames(latest.model, mergeModel(this.shown, wanted, latest.model)));
+    const { project, files } = latest.become(followNewNames(latest.model, followRenames(latest.model, mergeModel(this.shown, wanted, latest.model))));
 
     // Reading the result back must give what was asked for. The files aren't written otherwise.
-    const missing = latest === this ? shortfalls(wanted, project.shown).filter((s) => !isGenerated(project.model, s)) : [];
+    const missing = latest === this ? shortfalls(followNewNames(this.shown, wanted), project.shown).filter((s) => !isGenerated(project.model, s)) : [];
     if (missing.length > 0) {
       throw new UmlEditError(`This change can't be saved from here, because the UML model says more than this screen shows. Edit the UML file instead. ${missing.slice(0, 3).join('; ')}`);
     }
     return { project, files };
+  }
+
+  /** The files in a folder that hold something of a package elsewhere, or of the model itself. */
+  othersIn(folder: string): Array<{ path: string; of: string }> {
+    const isIn = (path: string) => path === folder || path.startsWith(`${folder}/`);
+    return [...this.files].filter(([path, { doc }]) => path.startsWith(`${folder}/`) && !isIn(String(doc.package ?? '')))
+      .map(([path, { doc }]) => ({ path, of: String(doc.package ?? `the model ${doc.model}`) }));
   }
 
   /** Writes a changed model, for what the view doesn't show. Its elements must have ids. */
@@ -185,8 +216,16 @@ export class UmlProject {
     }
 
     const result: UmlEdit['files'] = new Map();
+    let homes: Map<string, string> | undefined;
+    /** The file a class comes from when it moves to another package, so its comments and layout go with it. */
+    const movedFrom = (doc: Raw): UmlFile | undefined => {
+      const id = doc.packagedElements?.length === 1 ? doc.packagedElements[0].id : undefined;
+      const from = id && (homes ??= this.filesById()).get(id);
+      const file = from && Object.keys(docs.get(from)!).length === 0 ? this.files.get(from) : undefined;
+      return file?.doc.packagedElements?.length === 1 ? file : undefined;
+    };
     for (const [path, doc] of docs) {
-      const before = this.files.get(path);
+      const before = this.files.get(path) ?? movedFrom(doc);
       if (Object.keys(doc).length === 0) result.set(path, undefined);
       else if (!before || !same(before.doc, doc)) {
         // With ids, a renamed element is still found in the text.
@@ -296,11 +335,22 @@ function changedIds(before: UmlModel, after: UmlModel): Set<string> {
   return changed;
 }
 
+/** So that what is asked for and what is read back can be compared, both go through this. */
+function completeDoc<T>(doc: T): T {
+  for (const section of ['entities', 'events']) {
+    const list = (doc as Raw | undefined)?.[section];
+    if (Array.isArray(list)) list.forEach((e: Raw) => complete(e?.attributes ?? e?.payload));
+  }
+  return doc;
+}
+
 /** The app wants a description on each attribute, even an empty one, and an id on an array's item. */
 function complete(attributes: Raw[] | undefined): void {
-  for (const a of attributes ?? []) {
+  if (!Array.isArray(attributes)) return;
+  for (const a of attributes) {
+    if (!a || typeof a !== 'object') continue;
     a.description ??= '';
-    if (a.items && !a.items.uuid) a.items = { uuid: idFrom(`${a.uuid} item`), ...a.items };
+    if (a.items && !a.items.uuid && a.uuid) a.items = { uuid: idFrom(`${a.uuid} item`), ...a.items };
     complete(a.properties);
     if (a.items) complete(a.items.properties);
   }

@@ -51,7 +51,7 @@ describe('a UML model written by hand', () => {
   });
 
   it.each([
-    ['an unknown metaclass', '  - { metaclass: Klass, name: A }', /all\.uml\.yaml, element 1: `metaclass`/],
+    ['an unknown metaclass', '  - { metaclass: Klass, name: A }', /all\.uml\.yaml: element 1: `metaclass`/],
     ['an association with one end', '  - { metaclass: Association, memberEnds: [{ type: A }] }', /two `memberEnds`/],
     ['broken YAML', '  - { metaclass: Class', /not valid YAML/],
   ])('refuses %s, naming the file', (_, shop, message) => {

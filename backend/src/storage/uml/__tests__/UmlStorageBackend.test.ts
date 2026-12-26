@@ -50,6 +50,52 @@ describe.each([['in memory', async () => new InMemoryStorageBackend() as IStorag
     await expect(app.read(WS, pathOf('sales/Nothing.model.yaml'))).rejects.toMatchObject({ code: 'not-found' });
   });
 
+  it('stays a UML project when the settings have a mistake, and saves nothing', async () => {
+    await order();
+    const good = await files.read(WS, pathOf('dico.config.json'));
+    const now = later();
+    await files.write(WS, pathOf('dico.config.json'), '{ "format": "uml", }');
+    const check = async (backend: UmlStorageBackend) => {
+      expect(await backend.status(WS)).toEqual({ isUml: true, problems: [expect.stringMatching(/^dico.config.json can't be read/)] });
+      expect((await backend.list(WS, pathOf('sales'))).map((e) => e.name)).toContain('Order.model.yaml');
+      await expect(backend.write(WS, pathOf('sales/New.model.yaml'), '{"entities":[]}')).rejects.toThrow('Nothing can be saved until this is fixed: dico.config.json');
+    };
+    await check(app);
+    await check(new UmlStorageBackend(files)); // also when it is opened like that
+
+    await files.write(WS, pathOf('dico.config.json'), good);
+    now.mockReturnValue(Date.now() + 120_000);
+    expect(await app.status(WS)).toEqual({ isUml: true, problems: [] });
+  });
+
+  it('does not delete a package whose folder holds elements of another', async () => {
+    await files.write(WS, pathOf('sales/more.uml.yaml'), 'package: people\npackagedElements:\n  - { metaclass: Class, name: KeepMe }\n');
+    await expect(app.delete(WS, pathOf('sales'))).rejects.toThrow("sales can't be deleted: sales/more.uml.yaml holds elements of people");
+    expect(await files.read(WS, pathOf('sales/more.uml.yaml'))).toContain('KeepMe');
+    expect((await order()).entities).toHaveLength(1);
+    await files.delete(WS, pathOf('sales/more.uml.yaml'));
+    later();
+    await app.delete(WS, pathOf('sales'));
+    expect(await names('sales').catch(() => [])).not.toContain('Order.model.yaml');
+  });
+
+  it('puts files back when one of several can not be written', async () => {
+    const before = await files.read(WS, pathOf('sales/sales.uml.yaml'));
+    const doc = JSON.parse(await app.read(WS, pathOf('people/Customer.model.yaml')));
+    doc.entities[0].name = 'Person'; // also written in an association of sales
+    const write = files.write.bind(files);
+    const calls: string[] = [];
+    jest.spyOn(files, 'write').mockImplementation(async (ws, path, ...rest) => {
+      if (calls.push(String(path)) === 2) throw new Error('locked');
+      return write(ws, path, ...rest);
+    });
+    await expect(app.write(WS, pathOf('people/Customer.model.yaml'), JSON.stringify(doc))).rejects.toThrow('locked');
+    expect(calls.length).toBeGreaterThan(2);
+    jest.restoreAllMocks();
+    expect(await files.read(WS, pathOf('sales/sales.uml.yaml'))).toBe(before);
+    expect(await files.read(WS, pathOf('people/Customer.uml.yaml'))).not.toContain('Person');
+  });
+
   it('saves to the UML files', async () => {
     await describeOrder('Changed');
     expect(await files.read(WS, pathOf('sales/sales.uml.yaml'))).toContain('Changed');

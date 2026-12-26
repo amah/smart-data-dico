@@ -63,10 +63,13 @@ function setId(element: Identified & { metaclass?: string }, id: string): void {
 export function withIds(model: UmlModel): { model: UmlModel; added: Set<string> } {
   const copy = structuredClone(model);
   const added = new Set<string>();
+  // One that was written down stays with its element, also when another now has the name it was made from.
+  const written = new Set<string>();
+  visitIdentified(copy, ({ id }) => { if (id) written.add(id); });
   visitIdentified(copy, (element, key) => {
     if (element.id) return;
     let id = idFrom(key);
-    for (let i = 2; added.has(id); i++) id = idFrom(`${key} ${i}`);
+    for (let i = 2; added.has(id) || written.has(id); i++) id = idFrom(`${key} ${i}`);
     added.add(id);
     setId(element, id);
   });

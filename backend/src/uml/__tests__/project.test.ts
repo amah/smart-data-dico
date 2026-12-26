@@ -146,3 +146,44 @@ describe('the files of a hand-written project', () => {
     expect(() => change(broken, 'sales/Order.model.yaml', (d) => { d.entities[0].description = 'x'; })).toThrow(UmlEditError);
   });
 });
+
+describe('a file with a mistake inside an element', () => {
+  const open = (element: string) => UmlProject.open(new Map([...handWritten(), ['sales/bad.uml.yaml', `package: sales\npackagedElements:\n  - ${element}\n`]]));
+
+  it.each([
+    ['{ metaclass: Class, name: Bad, ownedAttributes: [email] }', /element 1 \(Bad\): item 1 of `ownedAttributes` must be written with its keys/],
+    ['{ metaclass: Class, name: Bad, ownedAttributes: [null] }', /item 1 of `ownedAttributes`/],
+    ['{ metaclass: Class, name: Bad, ownedAttributes: [{ name: a, type: 5 }] }', /Bad\), a: `type` must be a text/],
+    ['{ metaclass: Class, name: Bad, generalizations: Good }', /`generalizations` must be a list/],
+    ['{ metaclass: Class, name: Bad, ownedBehaviors: [{ metaclass: StateMachine, name: life }] }', /life: needs `subvertices`/],
+    ['{ metaclass: Class, name: Bad, nestedClassifiers: [{ metaclass: Class, name: In, ownedOperations: [run] }] }', /Bad\), In: item 1 of `ownedOperations`/],
+    ['{ metaclass: Association, memberEnds: [null, { type: Order }] }', /item 1 of `memberEnds`/],
+    ['', /element 1: `metaclass` must be one of/],
+  ])('shows the rest and names the file: %s', (element, reason) => {
+    const project = open(element);
+    expect(project.problems).toEqual([expect.stringMatching(/^sales\/bad\.uml\.yaml/)]);
+    expect(project.problems[0]).toMatch(reason);
+    expect(project.view.has('sales/Order.model.yaml')).toBe(true);
+  });
+
+  it('takes numbers for names of literals', () => {
+    const project = open('{ metaclass: Enumeration, name: Level, ownedLiterals: [1, 2, { name: 3 }] }');
+    expect(project.problems).toEqual([]);
+    expect(project.umlModel.packages.flatMap((p) => p.packagedElements).find((e) => e.name === 'Level')).toMatchObject({ ownedLiterals: ['1', '2', { name: '3' }] });
+  });
+});
+
+it('keeps the comment of an element that no longer fits on its line', () => {
+  const project = UmlProject.open(handWritten());
+  const { files } = change(project, 'sales/Order.model.yaml', (doc) => { doc.entities[0].attributes[0].description = 'A long text about what this number is for, and where it comes from'; });
+  expect(files.get('sales/sales.uml.yaml')).toContain('printed on the invoice');
+});
+
+it('gives a new element no id that a renamed one already has', () => {
+  const files = new Map([['dico.config.json', '{"format":"uml"}'], ['a/a.uml.yaml', 'package: a\npackagedElements:\n  - { metaclass: Class, name: Order }\n']]);
+  const renamed = change(UmlProject.open(files), 'a/Order.model.yaml', (doc) => { doc.entities[0].name = 'Purchase'; }).files.get('a/a.uml.yaml')!;
+  const both = UmlProject.open(new Map([...files, ['a/a.uml.yaml', `${renamed}  - { metaclass: Class, name: Order }\n`]]));
+  const ids = both.umlModel.packages[0].packagedElements.map((e) => e.id);
+  expect(new Set(ids).size).toBe(2);
+  expect(both.problems).toEqual([]);
+});

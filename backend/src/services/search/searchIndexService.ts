@@ -12,6 +12,7 @@
  * retained in every document so agents can search large hierarchical models.
  */
 import { SearchIndex, searchIndexPathFor, type SearchHit, type SearchOptions } from './searchIndex.js';
+import { storageRegistry } from '../../storage/contract/StorageBackendToken.js';
 import { config } from '../../kernel/config.js';
 import { logger } from '../../utils/logger.js';
 import { documentationToSearchDocs, modelToSearchDocs } from './searchDocuments.js';
@@ -169,7 +170,9 @@ export function subscribeSearchIndex(projection: LogicalProjection): Unsubscribe
     }, 250);
   };
 
-  return projection.onInvalidate((event) => {
+  // Shared types and stereotypes are in no package, so no event names one.
+  const stopShared = storageRegistry.onSharedChange(() => { if (getSearchIndex()) scheduleFullRebuild(); });
+  const stop = projection.onInvalidate((event) => {
     if (!getSearchIndex()) return;
     if (event.kind === 'raw-changed' && /(^|\/)documentation\//.test(event.physicalPath.replace(/\\/g, '/'))) {
       void reindexDocumentation();
@@ -179,6 +182,7 @@ export function subscribeSearchIndex(projection: LogicalProjection): Unsubscribe
     if (pkg) void reindexPackageByName(pkg);
     else scheduleFullRebuild();
   });
+  return () => { stop(); stopShared(); };
 }
 
 /** Test helper — reset the singleton. */

@@ -20,6 +20,14 @@ class StorageRegistry {
   /** Contents changed in more places than the one written to, so cached ones are stale. */
   notifyChange(): void { for (const fn of this.changeListeners) fn(); }
 
+  private sharedListeners: Array<() => void> = [];
+  /** Subscribe to saves of what belongs to no package: settings, shared types, stereotypes. */
+  onSharedChange(fn: () => void): () => void {
+    this.sharedListeners.push(fn);
+    return () => { this.sharedListeners = this.sharedListeners.filter((f) => f !== fn); };
+  }
+  notifySharedChange(): void { for (const fn of this.sharedListeners) fn(); }
+
   setBackend(b: IStorageBackend): void { this.backend = b; this.notifyChange(); }
   getBackend(): IStorageBackend {
     if (!this.backend) throw new Error('STORAGE_BACKEND not registered. server.ts must call storageRegistry.setBackend() at startup.');

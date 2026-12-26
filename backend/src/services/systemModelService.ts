@@ -5,17 +5,12 @@
  */
 import { randomUUID } from 'crypto';
 import { BackendError } from '../storage/contract/errors.js';
-import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
-import { wsId } from '../storage/contract/types.js';
-import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
-import { checkModel } from '../uml/checkModel.js';
 import { NameIndex, ofMetaclass, packageScope } from '../uml/names.js';
 import { type LinkedAssociation, type LinkedSystemElement } from '../uml/reader.js';
 import { followRenames, isSystemLink, linked, mapReferences, NODES, PLAIN_KEYS, REFERENCES } from '../uml/system.js';
 import { isSystemElement, SYSTEM_METACLASSES, type SystemMetaclass, type UmlAssociation, type UmlExtend, type UmlModel, type UmlSystemElement } from '../uml/types.js';
+import { changeUmlModel, errorsIn, umlBackend } from './umlEditService.js';
 import { readUmlModel } from './umlModelService.js';
-
-const WORKSPACE = wsId('dictionaries');
 
 export interface SystemModel {
   elements: LinkedSystemElement[];
@@ -111,17 +106,12 @@ export async function deleteSystemElement(id: string): Promise<void> {
   });
 }
 
-async function umlBackend(): Promise<UmlStorageBackend | undefined> {
-  const backend = storageRegistry.getBackend();
-  return backend instanceof UmlStorageBackend && (await backend.umlModel(WORKSPACE)) ? backend : undefined;
-}
-
 async function change(edit: (model: UmlModel) => UmlModel): Promise<void> {
   const backend = await umlBackend();
   if (!backend) throw new SystemModelError('The earlier file format has no room for this. Convert the project to UML first, in the project menu.', 409);
   let refused: SystemModelError | undefined;
   try {
-    await backend.changeModel(WORKSPACE, (model) => {
+    await changeUmlModel(backend, (model) => {
       try {
         const known = new Set(errorsIn(model));
         const before = structuredClone(model);
@@ -141,7 +131,6 @@ async function change(edit: (model: UmlModel) => UmlModel): Promise<void> {
   }
 }
 
-const errorsIn = (model: UmlModel): string[] => checkModel(model).filter((p) => p.severity === 'error').map((p) => `${p.at} ${p.message}`);
 const editable = (metaclass: SystemMetaclass): string[] =>
   ['metaclass', 'id', 'name', 'description', 'extends', ...Object.keys(REFERENCES[metaclass]), ...PLAIN_KEYS[metaclass]];
 

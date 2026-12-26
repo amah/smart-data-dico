@@ -78,12 +78,14 @@ export function readUmlDocs(docs: ReadonlyMap<string, Raw>): UmlModel {
     if (PROFILE_PATH.test(path)) {
       const { profile, ...rest } = doc;
       if (typeof profile !== 'string') throw new Error(`${path}: \`profile\` must hold the profile's name`);
+      checkParts(rest, PROFILE, path);
       model.profiles.push({ ...rest, name: profile, stereotypes: rest.stereotypes ?? [] } as UmlProfile);
       continue;
     }
     const { packagedElements = [], ownedRules, ...head } = doc;
     if (!Array.isArray(packagedElements)) throw new Error(`${path}: \`packagedElements\` must be a list`);
-    packagedElements.forEach((e: Raw, i: number) => checkShape(e, `${path}, element ${i + 1}`));
+    packagedElements.forEach((e: Raw, i: number) => checkShape(e, `${path}: element ${i + 1}`));
+    checkParts(doc, { ownedRules: RULES, profileApplications: TEXTS }, path);
     const allowed = (keys: string[]) => {
       const unknown = Object.keys(head).filter((k) => !keys.includes(k));
       if (unknown.length > 0) throw new Error(`${path}: unknown key ${unknown.join(', ')}`);
@@ -118,13 +120,13 @@ export function parseUmlDoc(text: string, path: string): Raw {
     throw new Error(`${path} is not valid YAML: ${(e as Error).message}`);
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error(`${path}: expected an object`);
-  // YAML reads `multiplicity: 1` as a number.
+  // YAML reads `multiplicity: 1` as a number, and a literal called 1 or true as well.
   const visit = (v: unknown, key?: string): unknown => {
     if (Array.isArray(v)) return v.map((x) => visit(x));
     if (v && typeof v === 'object') {
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'appliedStereotypes' ? withMultiplicities(x) : visit(x, k)]));
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'appliedStereotypes' ? withMultiplicities(x) : k === 'ownedLiterals' && Array.isArray(x) ? x.map((l) => visit(l, 'name')) : visit(x, k)]));
     }
-    return key === 'multiplicity' && typeof v === 'number' ? String(v) : v;
+    return (key === 'multiplicity' || key === 'name') && (typeof v === 'number' || typeof v === 'boolean') ? String(v) : v;
   };
   // Tagged values are the user's own data, except for the details of an array's item.
   const withMultiplicities = (applied: unknown): unknown => {
@@ -141,6 +143,58 @@ function checkShape(e: Raw, at: string): void {
   if (e.metaclass === 'Association' || e.metaclass === 'CommunicationPath') {
     if (!Array.isArray(e.memberEnds) || e.memberEnds.length !== 2) throw new Error(`${at}: ${e.metaclass === 'Association' ? 'an Association' : 'a CommunicationPath'} needs two \`memberEnds\``);
   } else if (typeof e.name !== 'string' || !e.name) throw new Error(`${at}: a ${e.metaclass} needs a \`name\``);
+  checkParts(e, ELEMENT, e.name ? `${at} (${e.name})` : at);
+}
+
+// ── What is in an element ───────────────────────────────────────────────
+
+/** A list of texts, a text, a map, or a list of maps with these parts. */
+type Shape = 'texts' | 'text' | 'map' | { needs?: string[]; parts: () => Record<string, Shape>; orText?: boolean };
+const TEXTS = 'texts';
+const PROPERTIES: Shape = { parts: () => ({ type: 'text', multiplicity: 'text', appliedStereotypes: 'map' }) };
+const RULES: Shape = { parts: () => ({ constrainedElements: TEXTS, appliedStereotypes: 'map' }) };
+const ACTIONS: Shape = { needs: ['metaclass'], parts: () => ({ then: ACTIONS, else: ACTIONS, signal: 'text', operation: 'text' }) };
+const VERTICES: Shape = { needs: ['name'], parts: () => ({ subvertices: VERTICES, appliedStereotypes: 'map' }) };
+const ELEMENT: Record<string, Shape> = {
+  appliedStereotypes: 'map', memberEnds: PROPERTIES, ownedAttributes: PROPERTIES, ownedRules: RULES,
+  ownedLiterals: { needs: ['name'], parts: () => ({}), orText: true },
+  ownedOperations: { needs: ['name'], parts: () => ({ ownedParameters: PROPERTIES, method: ACTIONS, appliedStereotypes: 'map' }) },
+  ownedBehaviors: {
+    needs: ['name', 'subvertices'],
+    parts: () => ({ subvertices: VERTICES, transitions: { needs: ['source', 'target'], parts: () => ({ effect: TEXTS, appliedStereotypes: 'map' }) }, appliedStereotypes: 'map' }),
+  },
+  nestedClassifiers: { needs: ['metaclass', 'name'], parts: () => ELEMENT },
+  ownedComments: { needs: ['body'], parts: () => ({ appliedStereotypes: 'map' }) },
+  extends: { needs: ['extendedCase'], parts: () => ({ extendedCase: 'text' }) },
+  ...Object.fromEntries(['generalizations', 'interfaceRealizations', 'elementImports', 'subjects', 'includes', 'extensionPoints', 'provided', 'required',
+    'realizations', 'manifestations', 'deployments'].map((key) => [key, TEXTS])),
+};
+const PROFILE: Record<string, Shape> = {
+  imports: TEXTS,
+  stereotypes: { needs: ['name'], parts: () => ({ generalizations: TEXTS, ownedAttributes: PROPERTIES }) },
+  ownedTypes: { needs: ['metaclass', 'name'], parts: () => ELEMENT },
+};
+
+/** Says where something isn't what the format asks for. Further on it would only be a crash. */
+function checkParts(e: Raw, parts: Record<string, Shape>, at: string): void {
+  const isMap = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
+  for (const [key, shape] of Object.entries(parts)) {
+    const value = e[key];
+    if (value === undefined) continue;
+    const bad = (what: string) => new Error(`${at}: \`${key}\` must ${what}`);
+    if (shape === 'text') { if (typeof value !== 'string') throw bad('be a text'); continue; }
+    if (shape === 'map') { if (!isMap(value)) throw bad('hold names with values'); continue; }
+    if (!Array.isArray(value)) throw bad('be a list');
+    if (shape === TEXTS) { if (!value.every((x) => typeof x === 'string')) throw bad('be a list of texts'); continue; }
+    value.forEach((x, i) => {
+      if (shape.orText && typeof x === 'string') return;
+      if (!isMap(x)) throw new Error(`${at}: item ${i + 1} of \`${key}\` must be written with its keys, such as { name: … }`);
+      const label = `${at}, ${typeof x.name === 'string' ? x.name : `${key} ${i + 1}`}`;
+      const missing = shape.needs?.find((k) => x[k] === undefined || x[k] === null);
+      if (missing) throw new Error(`${label}: needs \`${missing}\``);
+      checkParts(x, shape.parts(), label);
+    });
+  }
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────
@@ -203,6 +257,11 @@ function rewrite(text: string, from: Raw, to: Raw, ids: Raw): string | undefined
     layOut(node, depth, key);
     return node;
   };
+  /** Too long for one line now. The same node, so its comments stay. */
+  const unfold = (node: YAML.YAMLMap | YAML.YAMLSeq) => {
+    if (node.flow && small(node) > LINE) node.flow = false;
+    return node;
+  };
   const patch = (node: unknown, a: unknown, b: unknown, withId: unknown, depth: number, key?: string): unknown => {
     if (same(a, b)) return node;
     if (YAML.isMap(node) && a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(b)) {
@@ -217,12 +276,12 @@ function rewrite(text: string, from: Raw, to: Raw, ids: Raw): string | undefined
           previous = at;
         } else node.items.splice(++previous, 0, new YAML.Pair(doc.createNode(k), fresh(next[k], depth + 1, k)));
       }
-      return node.flow && small(node) > LINE ? fresh(b, depth, key) : node;
+      return unfold(node);
     }
     if (YAML.isSeq(node) && Array.isArray(a) && Array.isArray(b)) {
       const at = matching(b, withId as unknown[]);
       node.items = b.map((x, i) => (at[i] === -1 ? fresh(x, depth + 1) : patch(node.items[at[i]], a[at[i]], x, (withId as unknown[])[at[i]], depth + 1)));
-      return node.flow && small(node) > LINE ? fresh(b, depth, key) : node;
+      return unfold(node);
     }
     const result = fresh(b, depth, key);
     if (YAML.isNode(node)) Object.assign(result, { commentBefore: node.commentBefore, spaceBefore: node.spaceBefore, comment: YAML.isScalar(node) ? node.comment : undefined });

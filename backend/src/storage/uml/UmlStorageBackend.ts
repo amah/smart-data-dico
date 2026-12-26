@@ -101,9 +101,15 @@ export class UmlStorageBackend implements IStorageBackend {
 
     const texts = new Map<string, string>();
     if (config) texts.set(CONFIG, await this.files.read(ws, pathOf(CONFIG)));
-    if (!isUmlConfig(texts.get(CONFIG))) return (this.open = { stamps, checkedAt, changedAt: new Date() });
-
-    await this.findUmlFiles(ws, '', stamps);
+    const format = formatOf(texts.get(CONFIG));
+    if (format !== 'other') await this.findUmlFiles(ws, '', stamps);
+    // With a mistake in the settings, the files tell. Taken for the earlier format, it would get files of that format.
+    const isUml = format === 'uml' || (format === 'unreadable' && [...stamps.keys()].some((p) => p.endsWith('.uml.yaml')));
+    if (!isUml) {
+      this.open = { stamps, checkedAt, changedAt: new Date() };
+      if (before?.project) storageRegistry.notifyChange();
+      return this.open;
+    }
     const known = before?.project;
     await Promise.all([...stamps].filter(([path]) => path !== CONFIG).map(async ([path, stamp]) => {
       const old = before?.stamps.get(path) === stamp ? known?.files.get(path)?.text : undefined;
@@ -116,7 +122,7 @@ export class UmlStorageBackend implements IStorageBackend {
     const project = UmlProject.open(texts, known);
     project.problems.filter((p) => !known?.problems.includes(p)).forEach((p) => logger.error(`UML project: ${p}`));
     this.open = { project, stamps, checkedAt, changedAt: new Date() };
-    if (known) storageRegistry.notifyChange();
+    if (before) storageRegistry.notifyChange();
     return this.open;
   }
 
@@ -188,6 +194,7 @@ export class UmlStorageBackend implements IStorageBackend {
     if (!open || doc === undefined || (!open.project.view.has(file) && !isModelContent(file, doc))) {
       const result = await this.files.write(ws, path, bytes, opts);
       if (file === CONFIG) this.recheck(); // it may have become a UML project
+      if (isMain(ws) && isShared(file)) storageRegistry.notifySharedChange();
       return result;
     }
     await this.change(ws, (project) => {
@@ -210,25 +217,27 @@ export class UmlStorageBackend implements IStorageBackend {
     if (file.endsWith('/package.yaml') && [...open.project.view.keys()].some((p) => p !== file && p.startsWith(file.slice(0, -'package.yaml'.length)))) {
       throw new BackendError(`${file} can't be deleted while the package has content. Delete the package instead`, 'invalid-argument');
     }
+    const [other] = open.project.othersIn(file);
+    if (other) throw new BackendError(`${file} can't be deleted: ${other.path} holds elements of ${other.of}. Move that file first`, 'invalid-argument');
     await this.change(ws, (project) => new Map([...project.view.keys()].filter(isIn).map((p) => [p, undefined])));
     // A package folder can hold other files too, such as documentation.
     if (!open.project.view.has(file)) await this.files.delete(ws, path).catch(ignoreMissing);
   }
 
-  private change(ws: WorkspaceId, changes: (project: UmlProject) => Map<string, unknown>): Promise<void> {
+  private change(ws: WorkspaceId, changes: (project: UmlProject) => Map<string, unknown>): Promise<string[]> {
     return this.inTurn(ws, (project) => {
       const edits = changes(project);
       return (latest) => this.edit(() => project.edit(edits, latest));
     });
   }
 
-  /** Changes the UML model itself, for what the files of the earlier format can't show. */
-  async changeModel(ws: WorkspaceId, change: (model: UmlModel) => UmlModel): Promise<void> {
-    await this.inTurn(ws, () => (project) => this.edit(() => project.editModel(change)));
+  /** Changes the UML model itself, for what the files of the earlier format can't show. Returns the files that changed. */
+  async changeModel(ws: WorkspaceId, change: (model: UmlModel) => UmlModel): Promise<string[]> {
+    return this.inTurn(ws, () => (project) => this.edit(() => project.editModel(change)));
   }
 
   /** One change at a time: each starts from the result of the one before. */
-  private inTurn(ws: WorkspaceId, prepare: (project: UmlProject) => (latest: UmlProject) => UmlEdit): Promise<void> {
+  private inTurn(ws: WorkspaceId, prepare: (project: UmlProject) => (latest: UmlProject) => UmlEdit): Promise<string[]> {
     const run = this.queue.then(async () => {
       const open = await this.uml(ws);
       if (!open) throw new BackendError('The project is no longer in the UML format', 'conflict');
@@ -242,6 +251,7 @@ export class UmlStorageBackend implements IStorageBackend {
         edit = editOf(latest.project);
       }
       await this.save(ws, edit);
+      return [...edit.files.keys()];
     });
     this.queue = run.catch(() => undefined);
     return run;
@@ -269,10 +279,12 @@ export class UmlStorageBackend implements IStorageBackend {
   private async save(ws: WorkspaceId, { project, files }: UmlEdit): Promise<void> {
     const before = this.open!;
     const stamps = new Map(before.stamps);
+    const done: string[] = [];
     try {
       // Deletions last: if something fails, there is too much rather than too little.
       for (const [path, text] of [...files].sort(([, a], [, b]) => Number(a === undefined) - Number(b === undefined))) {
         this.ownWrites.set(path, Date.now() + OWN_WRITE_MS);
+        done.push(path);
         if (text === undefined) {
           await this.files.delete(ws, pathOf(path)).catch(ignoreMissing);
           stamps.delete(path);
@@ -283,12 +295,19 @@ export class UmlStorageBackend implements IStorageBackend {
         this.ownWrites.set(path, Date.now() + OWN_WRITE_MS);
       }
     } catch (e) {
+      // Files that belong together must not be half of each.
+      for (const path of done) {
+        const text = before.project?.files.get(path)?.text;
+        const undo = text === undefined ? this.files.delete(ws, pathOf(path)).catch(ignoreMissing) : this.files.write(ws, pathOf(path), text, { createParents: true });
+        await Promise.resolve(undo).catch((x) => logger.error(`${path} could not be put back: ${x}`));
+      }
       this.recheck();
       throw e;
     }
     this.open = { project, stamps, checkedAt: before.checkedAt, changedAt: new Date() };
     // A change can show in other packages: they hold the names of renamed classes.
     storageRegistry.notifyChange();
+    if ([...files.keys()].some(isShared)) storageRegistry.notifySharedChange();
   }
 
   // ── The rest is the wrapped backend's ───────────────────────────────────
@@ -302,14 +321,17 @@ export class UmlStorageBackend implements IStorageBackend {
   capabilities(): BackendCapabilities { return this.files.capabilities(); }
 }
 
+const isMain = (ws: WorkspaceId): boolean => String(ws) === MODEL_WORKSPACE;
+/** Settings, shared types and stereotypes, in either format. */
+const isShared = (path: string): boolean => path === CONFIG || /^([^/]+\.yaml|\.dico\/(stereotypes\.yaml|(schemas|profiles)\/.+))$/.test(path);
 const clean = (path: Path): string => String(path).split('/').filter(Boolean).join('/');
 const stampOf = (x: { size: number; updatedAt: Date }): string => `${x.updatedAt.getTime()}-${x.size}`;
 
-function isUmlConfig(text: string | undefined): boolean {
+function formatOf(config: string | undefined): 'uml' | 'other' | 'unreadable' {
   try {
-    return JSON.parse(text ?? '{}').format === 'uml';
+    return JSON.parse(config ?? '{}')?.format === 'uml' ? 'uml' : 'other';
   } catch {
-    return false; // reported by whoever reads the settings
+    return 'unreadable';
   }
 }
 

@@ -22,6 +22,8 @@ import { wsId } from '../storage/contract/types.js';
 import type { LogicalPath } from '../storage/projection/LogicalProjection.js';
 import { getSearchIndex } from './search/searchIndexService.js';
 import type { SearchKind } from './search/searchDocuments.js';
+import { moveClassifier } from '../uml/references.js';
+import { changeUmlModel, errorsIn, umlBackend, whyNeeded, whyNotKind } from './umlEditService.js';
 
 /**
  * Interface for search result
@@ -295,6 +297,10 @@ export class ServiceService {
         logger.warn(`Metadata validation warnings for ${entity.name}: ${metadataErrors.map(e => e.message).join(', ')}`);
       }
 
+      const [before, after] = [existingEntity.kind ?? 'class', entity.kind ?? 'class'];
+      const unfit = before === after ? undefined : await whyNotKind(existingEntity.uuid, after);
+      if (unfit) return { success: false, errors: [`${entity.name} can't become ${/^[aeiou]/.test(after) ? 'an' : 'a'} ${after}: ${unfit}`] };
+
       entity.createdAt = existingEntity.createdAt;
       entity.updatedAt = new Date().toISOString();
 
@@ -347,6 +353,9 @@ export class ServiceService {
           ]
         };
       }
+
+      const needed = await whyNeeded(existingEntity.uuid);
+      if (needed) return { success: false, errors: [`${entityName} can't be deleted: ${needed}`] };
 
       // Slice 6b'''': route through the registered LogicalProjection so the
       // slice-6c UuidIndex sees the invalidation event. Closes Risk §11.6 for
@@ -412,6 +421,18 @@ export class ServiceService {
           success: false,
           errors: [`Target package '${targetPackage}' already has an entity named '${entityName}'`],
         };
+      }
+
+      const uml = await umlBackend();
+      if (uml) {
+        // Deleting and adding it through the files of the earlier format would lose what those can't show.
+        await changeUmlModel(uml, (model) => {
+          const next = moveClassifier(model, entity.uuid, targetPackage);
+          const [known, errors] = [errorsIn(model), errorsIn(next)];
+          if (errors.length > known.length) throw new Error(`It doesn't fit there: ${errors.filter((e) => !known.includes(e)).slice(0, 3).join('; ')}`);
+          return next;
+        });
+        return { success: true, errors: [] };
       }
 
       const projection = getProjection(wsId('dictionaries'));
