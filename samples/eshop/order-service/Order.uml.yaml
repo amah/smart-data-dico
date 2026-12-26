@@ -8,26 +8,6 @@ packagedElements:
       persistence::MappedClass: { package: com.eshop.order, className: Order }
       persistence::Table: { name: orders, schema: commerce }
       governance::Lifecycle: { updatedAt: 2026-06-06T06:56:23.749Z }
-      dico::Preserved:
-        id: order-1
-        microservice: order-service
-        version: 1.0.0
-        relationships:
-          - name: user
-            description: User who placed the order
-            type: belongsTo
-            target: user-service.User
-            inverseName: orders
-            required: true
-            foreignKey: userId
-            uuid: 3011b55a-2165-4c62-85c8-d99dbd3825e2
-          - name: orderItems
-            description: Items included in this order
-            type: hasMany
-            target: order-service.OrderItem
-            inverseName: order
-            required: true
-            uuid: 62d1bfdb-c92c-4a7a-9749-75fd0959212b
     ownedAttributes:
       - id: d1a14e8a-745d-4997-8b7a-dc4fa49025d9
         name: id

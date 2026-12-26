@@ -4,41 +4,6 @@ packagedElements:
     id: 0375ab51-bca0-4bed-9b4b-cf22178010c8
     name: Product
     description: Product entity representing items available for purchase
-    appliedStereotypes:
-      dico::Preserved:
-        id: product-1
-        microservice: product-service
-        version: 1.0.0
-        relationships:
-          - name: category
-            description: Category this product belongs to
-            type: belongsTo
-            target: product-service.Category
-            inverseName: products
-            required: true
-            foreignKey: categoryId
-            uuid: 12766bc3-c9cf-4d05-b95d-9fc45c1daa24
-          - name: reviews
-            description: Reviews for this product
-            type: hasMany
-            target: product-service.Review
-            inverseName: product
-            required: false
-            uuid: 968f9ace-ecb9-4045-862a-94b2ceb30095
-          - name: orderItems
-            description: Order items containing this product
-            type: hasMany
-            target: order-service.OrderItem
-            inverseName: product
-            required: false
-            uuid: ffbc305a-23f4-463f-afd9-1fcd5aa6a9ab
-          - name: wishlistItems
-            description: Wishlist entries for this product
-            type: hasMany
-            target: user-service.Wishlist
-            inverseName: product
-            required: false
-            uuid: f199399c-10ff-4610-aad5-f8317075ae3d
     ownedAttributes:
       - id: 014d25be-3b3d-4fe9-a7b1-39c861193ee0
         name: id

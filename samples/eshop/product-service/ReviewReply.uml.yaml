@@ -4,28 +4,6 @@ packagedElements:
     id: 588e9463-ca61-4d76-9e10-279b4a4dc53c
     name: ReviewReply
     description: Reply to a product review
-    appliedStereotypes:
-      dico::Preserved:
-        id: review-reply-1
-        microservice: product-service
-        version: 1.0.0
-        relationships:
-          - name: review
-            description: Review this reply belongs to
-            type: belongsTo
-            target: product-service.Review
-            inverseName: replies
-            required: true
-            foreignKey: reviewId
-            uuid: 5cd75f76-ff3b-43a6-bc7d-e2286fb2256f
-          - name: user
-            description: User who wrote the reply
-            type: belongsTo
-            target: user-service.User
-            inverseName: reviewReplies
-            required: true
-            foreignKey: userId
-            uuid: 5303ad02-038c-465d-80d0-ab7cedd3a082
     ownedAttributes:
       - id: a2a5e00a-a1e3-4784-bbab-edcc3a9ed8d5
         name: id

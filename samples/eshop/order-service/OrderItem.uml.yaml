@@ -4,28 +4,6 @@ packagedElements:
     id: c30df0bf-7c41-4aa8-9b18-91a054384255
     name: OrderItem
     description: Order item representing a product in an order
-    appliedStereotypes:
-      dico::Preserved:
-        id: order-item-1
-        microservice: order-service
-        version: 1.0.0
-        relationships:
-          - name: order
-            description: Order that contains this item
-            type: belongsTo
-            target: order-service.Order
-            inverseName: orderItems
-            required: true
-            foreignKey: orderId
-            uuid: 0a2887f6-db6d-44aa-910a-094f0cdc74cb
-          - name: product
-            description: Product referenced by this order item
-            type: belongsTo
-            target: product-service.Product
-            inverseName: orderItems
-            required: true
-            foreignKey: productId
-            uuid: 20dc19fe-43cf-447f-9cdd-54c9faff0521
     ownedAttributes:
       - id: af6b70a0-0c01-4a20-a320-181769a6715a
         name: id
