@@ -11,7 +11,7 @@ import { shapesByName } from '../../utils/diagramShapes';
 import { KIND_LABEL, VIEW_OF, VIEWS } from '../../utils/system';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
-import { fitPadding, PANEL_WIDTH } from '../CytoscapeGraph/diagramViewport';
+import { fitPadding, PANEL_WIDTH, showAboveSheet } from '../CytoscapeGraph/diagramViewport';
 import { umlBox, type BoxStyle } from '../CytoscapeGraph/umlBox';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
@@ -21,7 +21,9 @@ import SystemPanel from './SystemPanel';
 import { systemGraph, type SystemBox } from './systemGraph';
 
 /** Room for the text on a line, also inside a frame: ELK doesn't pass it on to what a node contains. */
-const SPACING = { 'elk.spacing.nodeNode': 40, 'elk.layered.spacing.nodeNodeBetweenLayers': 150, 'elk.padding': '[top=30,left=20,bottom=20,right=20]' };
+const spacing = (compact: boolean) => ({
+  'elk.spacing.nodeNode': compact ? 24 : 40, 'elk.layered.spacing.nodeNodeBetweenLayers': compact ? 80 : 150, 'elk.padding': '[top=30,left=20,bottom=20,right=20]',
+});
 
 /** More than this can't be read on one diagram: a package is chosen first. */
 const MAX_BOXES = 150;
@@ -110,9 +112,10 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
     if (!cy || cy.destroyed() || !chosen) return;
     const target = cy.nodes().filter((n) => n.data('element') === chosen);
     if (target.empty()) return;
+    if (compact) { showAboveSheet(cy, target, 0.5); return; }
     // Out from under the details.
     const box = target.renderedBoundingBox();
-    const by = { x: Math.min(0, cy.width() - (compact ? 0 : PANEL_WIDTH) - 24 - box.x2), y: Math.min(0, cy.height() * (compact ? 0.5 : 1) - 24 - box.y2) };
+    const by = { x: Math.min(0, cy.width() - PANEL_WIDTH - 24 - box.x2), y: Math.min(0, cy.height() - 24 - box.y2) };
     if (by.x || by.y) cy.panBy(by);
   }, [cy, chosen, compact]);
   refitRef.current = () => {
@@ -126,12 +129,14 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
     if (!cy || cy.destroyed()) return;
     cy.minZoom(0.1);
     cy.one('layoutstop', () => refitRef.current?.());
-    runLayout('elk', 'LR', {
+    // A phone is higher than it is wide.
+    const space = spacing(compact);
+    runLayout('elk', compact ? 'TB' : 'LR', {
       animate: false,
-      elk: { algorithm: 'layered', 'elk.direction': 'RIGHT', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', ...SPACING },
-      nodeLayoutOptions: (n: NodeSingular) => (n.isParent() ? SPACING : {}),
+      elk: { algorithm: 'layered', 'elk.direction': compact ? 'DOWN' : 'RIGHT', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', ...space },
+      nodeLayoutOptions: (n: NodeSingular) => (n.isParent() ? space : {}),
     });
-  }, [cy, runLayout]);
+  }, [cy, runLayout, compact]);
 
   useEffect(() => {
     if (!cy) return;
