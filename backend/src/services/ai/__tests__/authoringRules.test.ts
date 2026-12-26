@@ -27,6 +27,14 @@ describe('AUTHORING_RULES', () => {
     for (const c of CONSTRUCTS) expect(doc).toContain(c);
   });
 
+  it('names what docs/uml-format.md has around the classes', () => {
+    const doc = fs.readFileSync(path.resolve(process.cwd(), '../docs/uml-format.md'), 'utf8');
+    for (const c of ['Actor', 'UseCase', 'includes', 'extends', 'subjects', 'provided', 'realizations', 'manifestations', 'deployments', 'ExecutionEnvironment']) {
+      expect(AUTHORING_RULES).toContain(c);
+      expect(doc).toContain(c);
+    }
+  });
+
   it('does not drift from the authoring skill on the UML constructs', () => {
     const skill = fs.readFileSync(path.resolve(process.cwd(), '../docs/SKILL.md'), 'utf8');
     for (const c of ['kind', 'isAbstract', 'extends', 'implements', 'literals', 'multiplicity', 'aggregation', '.dico/profiles/']) expect(skill).toContain(c);

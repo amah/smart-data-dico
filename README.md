@@ -458,7 +458,7 @@ The `pageContext` placeholder is filled automatically from the current route (en
 
 The MCP server reuses the same backend services as the web app — it's a different **transport** for the same operations, not a duplicate code path. You can run the web UI and the MCP server side-by-side against the same project folder.
 
-**Tools exposed:** `listPackages`, `listEntities`, `getEntityDetails`, `createEntity`, `createRelationship`, `listStereotypes`, `listRoutes`.
+**Tools exposed:** `listPackages`, `listEntities`, `getEntityDetails`, `createEntity`, `createRelationship`, `listStereotypes`, `listRoutes`, tools to read the documentation, and, for actors, use cases, components, artifacts and nodes, `listSystemElements`, `createSystemElement`, `updateSystemElement`, `deleteSystemElement`.
 
 **Launch (from npm):**
 

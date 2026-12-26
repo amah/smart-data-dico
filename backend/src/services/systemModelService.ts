@@ -61,7 +61,7 @@ export async function saveSystemElement(input: SystemElementInput): Promise<stri
   const wanted = elementFrom(input, id);
   await change((model) => {
     const home = model.packages.find((p) => p.path === input.package);
-    if (!home) throw new SystemModelError(`There is no package ${input.package}.`, 404);
+    if (!home) throw new SystemModelError(`There is no package ${input.package}. The project has ${model.packages.map((p) => p.path).join(', ') || 'none yet'}.`, 404);
     const at = home.packagedElements.findIndex((e) => e.id === id);
     const before = home.packagedElements[at];
     if (input.id && !before) throw new SystemModelError('It is no longer in the model. Somebody may have removed it.', 404);

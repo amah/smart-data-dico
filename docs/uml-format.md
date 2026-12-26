@@ -140,6 +140,8 @@ packagedElements:
 
 `generalizations` works for actors and use cases as for classes. An actor may have the name of a class. The checker reports names that lead nowhere or to the wrong kind of element, an `extensionPoint` that the extended case doesn't have, and use cases that include themselves, directly or through others.
 
+The AI chat and the MCP server read and edit them with `listSystemElements`, `createSystemElement`, `updateSystemElement` and `deleteSystemElement`, which use the same key names and refer to elements by name.
+
 A case (`*.case.uml.yaml`) is something else: a selection of classes to look at together.
 
 ## Your metamodel: profiles

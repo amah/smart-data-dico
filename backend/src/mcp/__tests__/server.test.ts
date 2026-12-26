@@ -66,4 +66,41 @@ describe('MCP server (#62)', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000); // loads most of the backend
+
+  it('reads and edits actors and use cases in a UML project', async () => {
+    const before = { dataDir: config.dataDir, autoCommit: config.git.autoCommit };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-mcp-uml-'));
+    fs.writeFileSync(path.join(dir, 'dico.config.json'), JSON.stringify({ version: 1, format: 'uml' }));
+    fs.writeFileSync(path.join(dir, 'model.uml.yaml'), 'model: shop\n');
+    fs.mkdirSync(path.join(dir, 'sales'));
+    fs.writeFileSync(path.join(dir, 'sales', 'package.uml.yaml'), 'package: sales\n');
+    config.git.autoCommit = false;
+    // The file system stays on the first project a process opens; memory is read anew.
+    process.env.STORAGE_BACKEND = 'memory';
+    await openProject(dir);
+    const server = createMcpServer();
+    const client = new Client({ name: 'test-client', version: '0.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const call = async (name: string, args: object) => {
+      const { isError, content } = await client.callTool({ name, arguments: { ...args } });
+      const { text } = (content as Array<{ text: string }>)[0];
+      return isError ? text : JSON.parse(text);
+    };
+    try {
+      expect(await call('createSystemElement', { packageName: 'sales', metaclass: 'Actor', name: 'Buyer' })).toMatchObject({ success: true });
+      await call('createSystemElement', { packageName: 'sales', metaclass: 'UseCase', name: 'Pay', linkedTo: ['Buyer'] });
+      expect(await call('listSystemElements', { metaclass: 'Actor' })).toMatchObject({ total: 1, elements: [{ name: 'Buyer', linkedTo: ['Pay'] }] });
+      expect(await call('createSystemElement', { packageName: 'sales', metaclass: 'UseCase', name: 'X', linkedTo: ['Nobody'] })).toMatch(/there is no actor "Nobody"/);
+    } finally {
+      await client.close();
+      await server.close();
+      delete process.env.STORAGE_BACKEND;
+      storageRegistry.reset();
+      resetProjectionRegistry();
+      config.dataDir = before.dataDir;
+      config.git.autoCommit = before.autoCommit;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

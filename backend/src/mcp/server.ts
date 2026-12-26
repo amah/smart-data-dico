@@ -19,6 +19,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { SYSTEM_TOOLS } from '../services/ai/systemTools.js';
 
 import {
   attributeInputSchema,
@@ -365,6 +366,17 @@ export function createMcpServer(): McpServer {
     } catch (err) { return asErrorContent(`getDocumentationForElement failed: ${err instanceof Error ? err.message : String(err)}`); }
   });
 
+  for (const { name, title, description, shape, category, run } of SYSTEM_TOOLS) {
+    server.registerTool(name, {
+      title, description, inputSchema: shape,
+      annotations: { readOnlyHint: category === 'read', destructiveHint: category === 'modify' || category === 'delete' },
+    }, async (args) => {
+      try {
+        return asJsonContent({ ...(category !== 'read' && { success: true }), ...(await run(args)) });
+      } catch (err) { return asErrorContent(`${name} failed: ${err instanceof Error ? err.message : String(err)}`); }
+    });
+  }
+
   return server;
 }
 
@@ -384,6 +396,10 @@ export const MCP_TOOL_NAMES = [
   'getDocumentationChunk',
   'getDocumentationReviewCoverage',
   'getDocumentationForElement',
+  'listSystemElements',
+  'createSystemElement',
+  'updateSystemElement',
+  'deleteSystemElement',
 ] as const;
 
 /**

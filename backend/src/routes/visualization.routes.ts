@@ -4,6 +4,9 @@ import { deleteSystem, getBehaviors, getChanges, getClassifier, getDiagramModel,
 import { diagramController } from '../controllers/diagramController.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
+import { registerSystemAgentTools } from '../services/ai/systemTools.js';
+
+registerSystemAgentTools(); // the AI chat's tools for the same elements
 
 const router: Router = Router();
 // Graph API for visualization

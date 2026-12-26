@@ -27,7 +27,7 @@ export function registerSearchAgentTools(): void {
     name: 'searchModel',
     category: 'read',
     description:
-      'Full-text search across the whole data dictionary — entities, attributes, packages, relationships, enumeration literals, operations, signals (events), states, rules, constraints, tagged values (metadata) and cases. Ranked prefix matching supports queries such as "iban", "order tot", and "payment". Use this to LOCATE elements when you don\'t already know the exact package/entity name; then call getEntityDetails for the full definition. Returns ranked hits with the owning package and entity.',
+      'Full-text search across the whole data dictionary — entities, attributes, packages, relationships, enumeration literals, operations, actors, use cases, components, artifacts, nodes, signals (events), states, rules, constraints, tagged values (metadata) and cases. Ranked prefix matching supports queries such as "iban", "order tot", and "payment". Use this to LOCATE elements when you don\'t already know the exact package/entity name; then call getEntityDetails (listSystemElements for an actor, use case, component, artifact or node) for the full definition. Returns ranked hits with the owning package and entity.',
     jsonSchema: {
       type: 'object',
       required: ['query'],

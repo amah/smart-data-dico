@@ -254,6 +254,11 @@ const SYSTEM_KINDS: Record<SystemMetaclass, [SearchKind, string]> = {
   Artifact: ['artifact', 'deployment'], Node: ['node', 'deployment'], Device: ['node', 'deployment'], ExecutionEnvironment: ['node', 'deployment'],
 };
 
+/** Where an actor, use case, component, artifact or node is drawn. */
+export function systemRoute(e: { metaclass: SystemMetaclass; id?: string }, packagePath: string): string {
+  return `/diagram/${encodeURIComponent(packagePath)}?view=${SYSTEM_KINDS[e.metaclass][1]}&of=${encodeURIComponent(e.id ?? '')}`;
+}
+
 class PackageDocs {
   private readonly docs: SearchDoc[] = [];
   private readonly path: string;
@@ -342,9 +347,9 @@ class PackageDocs {
   }
 
   private systemElement(e: UmlSystemElement): void {
-    const [kind, view] = SYSTEM_KINDS[e.metaclass];
+    const [kind] = SYSTEM_KINDS[e.metaclass];
     this.add(kind, `${kind}:${e.id}`, e.name, e.description, words(kind.replace('-', ' '), e.metaclass, ...this.stereotypes(e), ...(e.extensionPoints ?? [])),
-      `/diagram/${encodeURIComponent(this.path)}?view=${view}&of=${encodeURIComponent(e.id ?? '')}`);
+      systemRoute(e, this.path));
   }
 
   private association(a: UmlAssociation): void {

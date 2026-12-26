@@ -520,6 +520,7 @@ export async function buildModelOverview(services: any): Promise<{
     services.derivedTypes.list().catch(() => []),
     services.stereotypeService.getAllStereotypes().catch(() => []),
   ]);
+  const systemElements = await countSystemElements();
   return {
     // #tool-summary — concise self-describing line; leads with package NAMES.
     summary: (pkgNames.length ? nameList(pkgNames) : 'empty model')
@@ -531,6 +532,7 @@ export async function buildModelOverview(services: any): Promise<{
       cases: cases.length, rules: rules.length, events: events.length,
       actions: actions.length, stateMachines: stateMachines.length,
       derivedTypes: derivedTypes.length, stereotypes: stereotypes.length,
+      ...(systemElements > 0 && { systemElements }),
     },
     packages,
     stereotypes: stereotypes.map((s: any) => s.id ?? s.name),
@@ -539,13 +541,24 @@ export async function buildModelOverview(services: any): Promise<{
   };
 }
 
+/** Actors, use cases, components, artifacts and nodes. */
+async function countSystemElements(): Promise<number> {
+  try {
+    const { readUmlModel } = await import('../services/umlModelService.js');
+    return (await readUmlModel()).systemElements.length;
+  } catch { return 0; }
+}
+
+const systemElementsText = (totals: Record<string, number>): string =>
+  (totals.systemElements ? `, ${totals.systemElements} actors, use cases, components and nodes (listSystemElements)` : '');
+
 /** Compact human outline of the model for the system prompt. */
 export function formatModelOutline(o: Awaited<ReturnType<typeof buildModelOverview>>): string {
   const t = o.totals;
   if (!t.packages) return 'Current model: empty — no packages yet. Create entities to begin.';
   const head = `Current model snapshot — ${t.packages} package(s), ${t.entities} entities, ${t.relationships} relationships, `
     + `${t.cases} cases, ${t.rules} rules, ${t.events} events, ${t.actions} actions, ${t.stateMachines} state machines, `
-    + `${t.derivedTypes} derived types, ${t.stereotypes} stereotypes.`;
+    + `${t.derivedTypes} derived types, ${t.stereotypes} stereotypes${systemElementsText(t)}.`;
   const pkgLines = o.packages.map(p => `  - ${p.name}: ${p.entities.join(', ') || '(no entities)'}`).join('\n');
   const extra: string[] = [];
   if (o.stereotypes.length) extra.push(`  stereotypes: ${o.stereotypes.join(', ')}`);
@@ -583,7 +596,7 @@ export function formatModelOutlineWithinBudget(
   const t = o.totals;
   const head = `Current model snapshot — ${t.packages} package(s), ${t.entities} entities, ${t.relationships} relationships, `
     + `${t.cases} cases, ${t.rules} rules, ${t.events} events, ${t.actions} actions, ${t.stateMachines} state machines, `
-    + `${t.derivedTypes} derived types, ${t.stereotypes} stereotypes.`;
+    + `${t.derivedTypes} derived types, ${t.stereotypes} stereotypes${systemElementsText(t)}.`;
   const banner = `Entity lists omitted (${t.entities} entities across ${t.packages} packages — too large to inline). `
     + 'You do NOT have the full entity list. To locate any entity, call searchModel with its name or a business term, '
     + 'then getEntityDetails (packageName optional) or getSqlSchema with entityNames. Do NOT guess entity, package, or table names.';
@@ -883,6 +896,7 @@ This system models a RICH domain — not just entities. You can author all of th
 - Events — domain events emitted by aggregates, e.g. OrderPlaced (createEvent)
 - Actions — commands/queries on aggregates with a flow; emitEvent/wait steps wire a saga/process (createAction)
 - State machines — entity lifecycles: states + transitions, e.g. Order PENDING→PAID→SHIPPED (createStateMachine)
+- Actors, use cases, components, artifacts and nodes — who uses the system, for what, what it is built from and where it runs (createSystemElement, updateSystemElement, deleteSystemElement; listSystemElements to read them). Use a use case for what an actor does with the system; a Case is a business view of entities, something else
 - Read/inspect: searchModel (full-text search across the whole dictionary — ALWAYS use it to LOCATE an entity/attribute/rule when you don't know its exact name, then drill in), getSearchIndexStatus (verify index coverage when search results look incomplete), getModelOverview (counts and bounded package summaries; a current snapshot is already shown below), getEntityDetails (one entity in full incl. UML structure, relationships and physical mapping; packageName optional — the name resolves across packages), listEntities (bounded), listStereotypes; navigate with navigateTo (call listRoutes first if unsure)
 - Diagram: generateMermaid converts the model to Mermaid source — diagram: "er" (entity-relationship of a package/all), "class" (class diagram), "state" (an entity's state machine, needs entityName), or "flow" (actions+events saga). Use it when the user asks for a diagram, ERD, or visualization, and present the result in a fenced mermaid code block.
 
