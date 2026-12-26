@@ -65,6 +65,9 @@ export function readUml(files: ProjectFiles): { model: UmlModel; otherFiles: str
   return { model: readUmlDocs(docs), otherFiles: [...files.keys()].filter((p) => !docs.has(p)).sort() };
 }
 
+/** Documents found right before. They don't change: a new text is parsed again. */
+const checked = new WeakSet<Raw>();
+
 /** The model in parsed files. Its elements are the very objects in `docs`. */
 export function readUmlDocs(docs: ReadonlyMap<string, Raw>): UmlModel {
   const settings = { ...docs.get('dico.config.json') };
@@ -84,8 +87,11 @@ export function readUmlDocs(docs: ReadonlyMap<string, Raw>): UmlModel {
     }
     const { packagedElements = [], ownedRules, ...head } = doc;
     if (!Array.isArray(packagedElements)) throw new Error(`${path}: \`packagedElements\` must be a list`);
-    packagedElements.forEach((e: Raw, i: number) => checkShape(e, `${path}: element ${i + 1}`));
-    checkParts(doc, { ownedRules: RULES, profileApplications: TEXTS }, path);
+    if (!checked.has(doc)) {
+      packagedElements.forEach((e: Raw, i: number) => checkShape(e, `${path}: element ${i + 1}`));
+      checkParts(doc, { ownedRules: RULES, profileApplications: TEXTS }, path);
+      checked.add(doc);
+    }
     const allowed = (keys: string[]) => {
       const unknown = Object.keys(head).filter((k) => !keys.includes(k));
       if (unknown.length > 0) throw new Error(`${path}: unknown key ${unknown.join(', ')}`);
@@ -180,7 +186,7 @@ function checkParts(e: Raw, parts: Record<string, Shape>, at: string): void {
   const isMap = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
   for (const [key, shape] of Object.entries(parts)) {
     const value = e[key];
-    if (value === undefined) continue;
+    if (value === undefined || value === null) continue; // a key with nothing after it says nothing
     const bad = (what: string) => new Error(`${at}: \`${key}\` must ${what}`);
     if (shape === 'text') { if (typeof value !== 'string') throw bad('be a text'); continue; }
     if (shape === 'map') { if (!isMap(value)) throw bad('hold names with values'); continue; }

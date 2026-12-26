@@ -155,9 +155,12 @@ export function readDictionaryDocs(allPaths: string[], doc: (path: string) => an
 
 function canonical(p: DictionaryProject, notes: string[]): DictionaryProject {
   const found = p.packages.flatMap((pkg) => pkg.entities.map((e) => ({ pkg, e })));
+  const uuids = new Set(found.map(({ e }) => e.uuid));
+  const byName = new Map<string, typeof found>();
+  for (const x of found) byName.set(x.e.name, [...(byName.get(x.e.name) ?? []), x]);
   const uuidOf = (ref: string, from: DictionaryPackage): string => {
-    if (found.some(({ e }) => e.uuid === ref)) return ref;
-    const named = found.filter(({ e }) => e.name === ref);
+    if (uuids.has(ref)) return ref;
+    const named = byName.get(ref) ?? [];
     return (named.find((n) => n.pkg === from) ?? (named.length === 1 ? named[0] : undefined))?.e.uuid ?? ref;
   };
   return {
@@ -197,7 +200,18 @@ function metadata(raw: unknown): MetadataEntry[] | undefined {
 /** Nothing but a name and a value, so it can be written another way. */
 const isPlain = (m: MetadataEntry): boolean => Object.keys(m).length === 2;
 
+/** By what was read: saving reads the same attributes again and again. Neither side is ever changed. */
+const attributes = new WeakMap<Raw, Raw>();
+
 function attribute(raw: Raw): Raw {
+  const known = attributes.get(raw);
+  if (known) return known;
+  const result = readAttribute(raw);
+  attributes.set(raw, result);
+  return result;
+}
+
+function readAttribute(raw: Raw): Raw {
   const { constraints, unique, primaryKey, required, validation, properties, items, ...rest } = raw;
   const flat = Object.fromEntries(VALIDATION_KEYS.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
   VALIDATION_KEYS.forEach((k) => delete rest[k]);

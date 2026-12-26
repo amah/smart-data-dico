@@ -138,10 +138,12 @@ export class UmlProject {
       else view.set(path, completeDoc(structuredClone(doc)));
     }
     const wanted = this.convert(view, this.known);
-    const { project, files } = latest.become(followNewNames(latest.model, followRenames(latest.model, mergeModel(this.shown, wanted, latest.model))));
+    const isRenaming = [...changes].some(([path, doc]) => losesNames(this.view.get(path), doc));
+    const follow = (before: UmlModel, next: UmlModel) => (isRenaming ? followNewNames(before, next) : next);
+    const { project, files } = latest.become(follow(latest.model, followRenames(latest.model, mergeModel(this.shown, wanted, latest.model))));
 
     // Reading the result back must give what was asked for. The files aren't written otherwise.
-    const missing = latest === this ? shortfalls(followNewNames(this.shown, wanted), project.shown).filter((s) => !isGenerated(project.model, s)) : [];
+    const missing = latest === this ? shortfalls(follow(this.shown, wanted), project.shown).filter((s) => !isGenerated(project.model, s)) : [];
     if (missing.length > 0) {
       throw new UmlEditError(`This change can't be saved from here, because the UML model says more than this screen shows. Edit the UML file instead. ${missing.slice(0, 3).join('; ')}`);
     }
@@ -333,6 +335,16 @@ function changedIds(before: UmlModel, after: UmlModel): Set<string> {
   const changed = new Set<string>();
   visitIdentified(after, (e) => { if (e.id && !same(old.get(e.id), e)) changed.add(e.id); });
   return changed;
+}
+
+/** Whether something with a name in `before` has none or another one in `after`. */
+function losesNames(before: unknown, after: unknown): boolean {
+  const names = (doc: unknown) => new Map(['entities', 'actions', 'events'].flatMap((section) => {
+    const list = (doc as Raw | undefined)?.[section];
+    return Array.isArray(list) ? list.map((x: Raw): [string, string] => [x?.uuid, x?.name]) : [];
+  }));
+  const now = names(after);
+  return [...names(before)].some(([uuid, name]) => now.get(uuid) !== name);
 }
 
 /** So that what is asked for and what is read back can be compared, both go through this. */

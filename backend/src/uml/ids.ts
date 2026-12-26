@@ -10,13 +10,22 @@ import { isClassifier, isSystemElement, type UmlClassifier, type UmlConstraint, 
 
 interface Identified { id?: string }
 
+/** Worked out before: each save asks for the same ones several times. */
+const made = new Map<string, string>();
+const MOST = 200_000;
+
 /** A valid UUID (version 5) made from `key`. */
 export function idFrom(key: string): string {
+  const known = made.get(key);
+  if (known) return known;
   const hex = createHash('sha1').update(`dico ${key}`).digest('hex').split('');
   hex[12] = '5';
   hex[16] = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
   const s = hex.join('');
-  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+  const id = `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+  if (made.size >= MOST) made.clear();
+  made.set(key, id);
+  return id;
 }
 
 /** Calls `visit` for each element the app refers to by id, always in the same order. */
@@ -59,21 +68,26 @@ function setId(element: Identified & { metaclass?: string }, id: string): void {
   Object.assign(element, metaclass === undefined ? {} : { metaclass }, { id }, rest);
 }
 
-/** A copy of the model with an id everywhere, and the ids that were added. */
-export function withIds(model: UmlModel): { model: UmlModel; added: Set<string> } {
-  const copy = structuredClone(model);
+/** Gives `use` the id each element without one gets. */
+function missingIds(model: UmlModel, use: (element: Identified, id: string) => void): Set<string> {
   const added = new Set<string>();
   // One that was written down stays with its element, also when another now has the name it was made from.
   const written = new Set<string>();
-  visitIdentified(copy, ({ id }) => { if (id) written.add(id); });
-  visitIdentified(copy, (element, key) => {
+  visitIdentified(model, ({ id }) => { if (id) written.add(id); });
+  visitIdentified(model, (element, key) => {
     if (element.id) return;
     let id = idFrom(key);
     for (let i = 2; added.has(id) || written.has(id); i++) id = idFrom(`${key} ${i}`);
     added.add(id);
-    setId(element, id);
+    use(element, id);
   });
-  return { model: copy, added };
+  return added;
+}
+
+/** A copy of the model with an id everywhere, and the ids that were added. */
+export function withIds(model: UmlModel): { model: UmlModel; added: Set<string> } {
+  const copy = structuredClone(model);
+  return { model: copy, added: missingIds(copy, setId) };
 }
 
 /**
@@ -88,11 +102,8 @@ export function withoutIds(model: UmlModel, added: Set<string>, changed: Set<str
     removed.push({ element, id: element.id });
     delete element.id;
   });
-  const again: Array<string | undefined> = [];
-  visitIdentified(withIds(copy).model, (element) => again.push(element.id));
-  const same = new Map<Identified, string | undefined>();
-  let i = 0;
-  visitIdentified(copy, (element) => { same.set(element, again[i++]); });
+  const same = new Map<Identified, string>();
+  missingIds(copy, (element, id) => same.set(element, id));
   for (const { element, id } of removed) {
     if (same.get(element) === id) continue;
     setId(element, id);
