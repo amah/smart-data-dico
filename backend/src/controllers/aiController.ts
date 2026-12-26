@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { logger } from '../utils/logger.js';
 import { createMeasuredProviderFetch, getProviderRequestMeasurement, jsonByteLength, utf8ByteLength } from '../utils/aiPayloadMetrics.js';
 import { AI_MAX_STEPS, config } from '../kernel/config.js';
-import { getAgentTools, getAgentTool, jsonSchemaToParamList } from '../services/ai/agentToolRegistry.js';
+import { getAgentTools, getAgentTool, jsonSchemaToParamList, type AgentToolDef } from '../services/ai/agentToolRegistry.js';
 import { AUTHORING_RULES } from '../services/ai/authoringRules.js';
 import { resolveAttributePhysical } from '../services/ai/physicalMapping.js';
 import { getModelOverviewCached, invalidateModelOverviewCache } from '../services/ai/modelOverviewCache.js';
@@ -294,6 +294,12 @@ const GATED_CATEGORIES: ReadonlySet<AIToolCategory> = new Set<AIToolCategory>([
   'modify',
   'delete',
 ]);
+
+type Gate = <T>(category: AIToolCategory, toolCallId: string | undefined, run: () => Promise<T>) => Promise<T | typeof DENIED_RESULT>;
+
+/** Runs a tool a feature added. Like the built-in ones, it waits for approval when it changes something. */
+export const runAgentTool = (tool: AgentToolDef, params: unknown, toolCallId: string | undefined, gate: Gate): Promise<unknown> =>
+  gate(tool.category, toolCallId, async () => tool.execute(params, { dataDir: config.dataDir }));
 
 /** Whether a category must pass through the approval gate before running. */
 /**
@@ -1904,7 +1910,7 @@ export const aiChat = async (req: Request, res: Response) => {
           description: t.description,
           inputSchema: t.inputSchema,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          execute: async (params: any) => t.execute(params, { dataDir: config.dataDir }),
+          execute: async (params: any, opts: any) => runAgentTool(t, params, opts?.toolCallId, gate),
         })])),
         // #178 — MCP tools merged at chat-request time
         ...mcpToolEntries,

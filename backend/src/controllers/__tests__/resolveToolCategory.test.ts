@@ -9,8 +9,8 @@
  * Acceptance criteria 6–9.
  */
 
-import { resolveToolCategory, isGatedCategory } from '../aiController';
-import { registerAgentTool } from '../../services/ai/agentToolRegistry';
+import { resolveToolCategory, isGatedCategory, runAgentTool } from '../aiController.js';
+import { registerAgentTool } from '../../services/ai/agentToolRegistry.js';
 
 const noTrust = new Map<string, 'auto' | 'review'>();
 
@@ -93,4 +93,19 @@ describe('resolveToolCategory + isGatedCategory', () => {
     expect(cat).toBe('read');
     expect(isGatedCategory(cat)).toBe(false);
   });
+});
+
+it('asks for approval, with its own category, before a plugin tool changes anything', async () => {
+  const execute = jest.fn(() => ({ success: true }));
+  const tool = {
+    name: 'testDeleteTool', category: 'delete' as const, description: 'x', jsonSchema: {}, inputSchema: { parse: (v: unknown) => v } as never, execute,
+  };
+  const denied = { success: false, denied: true, message: 'no' } as const;
+  const deny = jest.fn(async () => denied);
+  expect(await runAgentTool(tool, { name: 'A' }, 'call-1', deny as never)).toBe(denied);
+  expect(deny).toHaveBeenCalledWith('delete', 'call-1', expect.any(Function));
+  expect(execute).not.toHaveBeenCalled();
+
+  expect(await runAgentTool(tool, { name: 'A' }, 'call-2', (_category, _id, run) => run())).toEqual({ success: true });
+  expect(execute).toHaveBeenCalledWith({ name: 'A' }, expect.objectContaining({ dataDir: expect.any(String) }));
 });
