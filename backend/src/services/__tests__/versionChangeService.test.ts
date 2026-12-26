@@ -168,10 +168,69 @@ describe.each([['at the root of its repository', ''], ['in a subfolder', 'models
   it('says why something can\'t be done', async () => {
     const first = git('rev-list', '--max-parents=0', 'HEAD');
     await expect(previewChange({ type: 'undo', commit: first })).rejects.toThrow('nothing before it');
+    await expect(previewChange({ type: 'merge', source: 'a\0b' })).rejects.toThrow('no name of a version');
     await expect(previewChange({ type: 'merge', source: 'nowhere' })).rejects.toThrow('"nowhere" can\'t be read');
     let other = '';
     branch('draft', () => { other = save('add invoice', { 'sales/Invoice.model.yaml': entity('i1', 'Invoice') }); });
     await expect(previewChange({ type: 'undo', commit: other })).rejects.toThrow('not part of the current workspace');
+  });
+
+  it.each([['merge', 'A merge'], ['rebase', 'A rebase'], ['cherry-pick', 'A cherry-pick']])('saves nothing while a %s has conflicts', async (command, what) => {
+    branch('draft', () => save('theirs', { 'sales/Order.model.yaml': entity('o1', 'Purchase') }));
+    save('ours', { 'sales/Order.model.yaml': entity('o1', 'Sale') });
+    expect(() => git(command, 'draft')).toThrow();
+    const status = git('status', '--porcelain');
+
+    const reason = new RegExp(`^${what} was not finished: both sides changed sales/Order.model.yaml. .*--abort`);
+    await expect(previewSave()).rejects.toMatchObject({ status: 409, message: expect.stringMatching(reason) });
+    await expect(saveVersion('x')).rejects.toThrow(reason);
+    expect(git('status', '--porcelain')).toBe(status); // still a conflict for git
+
+    git(command, '--abort');
+    expect((await previewSave()).files).toEqual([]);
+  });
+
+  it('does not replace a file that git ignores', async () => {
+    branch('draft', () => save('add notes', { 'sales/notes.txt': 'theirs' }));
+    const head = save('ignore notes', { '.gitignore': 'notes.txt\n' });
+    fs.writeFileSync(at('sales/notes.txt'), 'mine');
+
+    await expect(applyChange({ type: 'merge', source: 'draft' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('notes.txt') });
+    expect(fs.readFileSync(at('sales/notes.txt'), 'utf8')).toBe('mine');
+    expect(git('rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it('leaves a worktree of the user alone whose folder is away', async () => {
+    branch('draft', () => save('add invoice', { 'sales/Invoice.model.yaml': entity('i1', 'Invoice') }));
+    const mine = `${repo}-mine`;
+    git('worktree', 'add', '-q', '-b', 'mine', mine);
+    fs.renameSync(mine, `${mine}-away`);
+    try {
+      await previewChange({ type: 'merge', source: 'draft' });
+    } finally {
+      fs.renameSync(`${mine}-away`, mine);
+    }
+    expect(execFileSync('git', ['status', '--porcelain'], { cwd: mine, encoding: 'utf8' })).toBe('');
+    git('worktree', 'remove', mine);
+  });
+
+  it('does not take another project of the repository for this one', async () => {
+    if (!prefix) return;
+    const root = { 'dico.config.json': '{}', 'other/package.yaml': 'name: other\n', 'other/X.model.yaml': entity('x1', 'X') };
+    git('rm', '-rq', '.');
+    for (const [file, text] of Object.entries(root)) {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), text);
+    }
+    git('add', '-A');
+    git('commit', '-q', '-m', 'only the other');
+    const created = save('this one', { 'dico.config.json': '{}', 'sales/package.yaml': 'name: sales\n' });
+
+    const preview = await previewChange({ type: 'undo', commit: created });
+    expect(preview.problem).toContain('Nothing would be left of this project');
+    await expect(applyChange({ type: 'undo', commit: created }, preview)).rejects.toMatchObject({ status: 409 });
+    expect(fs.existsSync(at('sales/package.yaml'))).toBe(true);
+    await expect(loadModelSnapshot({ type: 'git-ref', ref: `${created}~1` })).rejects.toThrow('was not there yet');
   });
 
   it('tells which files outside the project change', async () => {

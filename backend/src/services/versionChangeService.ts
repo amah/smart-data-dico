@@ -13,6 +13,7 @@ import path from 'path';
 import { EMPTY_TREE, loadModelSnapshot } from './modelSnapshotLoader.js';
 import { git, GitFailure, projectPrefix, resolveVersion, splitZ, unsavedChanges, unsavedFiles, VersionError, type UnsavedFile } from './projectGit.js';
 import { reloadProject } from './projectReload.js';
+import { config } from '../kernel/config.js';
 import { logger } from '../utils/logger.js';
 
 export type VersionChange =
@@ -58,7 +59,8 @@ export async function applyChange(change: VersionChange, expected?: Expected): P
     // The user may have saved something while the result was being made.
     if ((await resolveVersion('HEAD', 'commit')) !== preview.head) throw new VersionError(MOVED, 409);
     // From the top of the repository: a merge concerns all of it.
-    await run(['merge', '--ff-only', '--quiet', commit], undefined, "The files can't be updated");
+    // Files git ignores aren't in `unsaved`, and by default it would replace them.
+    await run(['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', commit], undefined, "The files can't be updated");
     logger.info(`${message}: ${commit}`);
     await reloadProject();
     return { commit };
@@ -67,6 +69,7 @@ export async function applyChange(change: VersionChange, expected?: Expected): P
 
 /** What saving would put in the new version. `head` can be compared with the current files, also before the first version. */
 export async function previewSave(): Promise<{ head: string; files: UnsavedFile[] }> {
+  await requireNothingUnfinished();
   const files = await unsavedChanges();
   const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => '')).trim();
   return { head: head || EMPTY_TREE, files };
@@ -77,12 +80,37 @@ export async function previewSave(): Promise<{ head: string; files: UnsavedFile[
  * deleted files. Changes elsewhere in the repository stay as they are.
  */
 export async function saveVersion(message: string): Promise<{ commit: string; files: string[] }> {
+  await requireNothingUnfinished();
   const files = await unsavedFiles();
   if (files.length === 0) throw new VersionError('There is nothing to save: all changes are already in a version.', 409);
   await run(['add', '--all', '--', '.'], undefined, "The changes can't be saved");
   await run(['commit', '--quiet', '-m', message, '--', '.'], undefined, "The changes can't be saved");
   return { commit: await resolveVersion('HEAD', 'commit'), files };
 }
+
+/**
+ * A merge or the like that git stopped in the middle of, usually for a conflict.
+ * Adding the files would tell git that the conflicts are solved, marks and all.
+ */
+async function requireNothingUnfinished(): Promise<void> {
+  const prefix = await projectPrefix();
+  const conflicts = [...new Set(splitZ(await git(['ls-files', '-u', '-z', '--full-name', ':/'])).map((line) => line.slice(line.indexOf('\t') + 1)))];
+  const paths = (await git(['rev-parse', ...Object.keys(UNFINISHED).flatMap((name) => ['--git-path', name])])).split('\n').map((p) => p.trim());
+  const found = Object.values(UNFINISHED).find((_, i) => fs.existsSync(path.resolve(config.dataDir, paths[i])));
+  if (!found && conflicts.length === 0) return;
+  const names = conflicts.map((f) => (f.startsWith(prefix) ? f.slice(prefix.length) : f));
+  throw new VersionError(`${found ? `${found.what} was not finished` : 'Some conflicts are not solved'}${names.length > 0 ? `: both sides changed ${names.join(', ')}` : ''}. `
+    + `Nothing can be saved until then. Finish it with git, or cancel it${found ? ` with "git ${found.cancel}"` : ''}.`, 409);
+}
+
+/** What git leaves in its folder while it is in the middle of something. */
+const UNFINISHED = {
+  MERGE_HEAD: { what: 'A merge', cancel: 'merge --abort' },
+  'rebase-merge': { what: 'A rebase', cancel: 'rebase --abort' },
+  'rebase-apply': { what: 'A rebase', cancel: 'rebase --abort' },
+  CHERRY_PICK_HEAD: { what: 'A cherry-pick', cancel: 'cherry-pick --abort' },
+  REVERT_HEAD: { what: 'A revert', cancel: 'revert --abort' },
+};
 
 const MOVED = 'The project has changed since this preview. Look at the new preview first.';
 
@@ -133,10 +161,21 @@ async function prepare<T>(
     else if (merged) preview.problem = 'This workspace has nothing new: it is already merged. If that merge was undone, undo the undo in the history.';
     return await then(preview, folder, message);
   } finally {
-    await git(['worktree', 'remove', '--force', folder]).catch((e) => logger.warn(`Temporary copy not removed: ${e}`));
+    await removeCopy(folder).catch((e) => logger.warn(`Temporary copy not removed: ${e}`));
     fs.rmSync(parent, { recursive: true, force: true });
-    await git(['worktree', 'prune']).catch(() => undefined);
   }
+}
+
+/** Never with `git worktree prune`: that also forgets a worktree of the user's whose folder is away for now. */
+async function removeCopy(folder: string): Promise<void> {
+  const link = path.join(folder, '.git');
+  if (!fs.existsSync(link)) return;
+  const record = fs.readFileSync(link, 'utf8').replace(/^gitdir:/, '').trim();
+  await git(['worktree', 'remove', '--force', folder]).catch((e) => {
+    // Only git's record of this copy.
+    if (path.basename(path.dirname(record)) === 'worktrees') fs.rmSync(record, { recursive: true, force: true });
+    throw e;
+  });
 }
 
 /**
@@ -171,7 +210,7 @@ async function combine(change: VersionChange, other: string, folder: string): Pr
 async function problemWith(result: string): Promise<string | undefined> {
   if (result === EMPTY_TREE) return 'Nothing would be left of the project.';
   try {
-    await loadModelSnapshot({ type: 'git-ref', ref: result });
+    await loadModelSnapshot({ type: 'git-ref', ref: result, inPlace: true });
     return undefined;
   } catch (e) {
     return `The resulting model can't be read: ${(e as Error).message.replace(`Version "${result}" can't be read: `, '')}`;

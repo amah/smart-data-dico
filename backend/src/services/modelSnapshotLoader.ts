@@ -19,7 +19,7 @@ import {
   ParsedSections,
 } from '../utils/fileOperations.js';
 import { config } from '../kernel/config.js';
-import { projectPrefix, readFilesAt, resolveVersion, VersionError } from './projectGit.js';
+import { git, projectPrefix, readFilesAt, resolveVersion, VersionError } from './projectGit.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import { wsId } from '../storage/contract/types.js';
 import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
@@ -41,7 +41,7 @@ import path from 'path';
 export type SnapshotSource =
   | { type: 'service'; name: string }
   | { type: 'all-services' }
-  | { type: 'git-ref'; ref: string; service?: string }
+  | { type: 'git-ref'; ref: string; service?: string; /** Only where the project is now, not where it may have been. */ inPlace?: boolean }
   | { type: 'snapshot'; data: ModelSnapshot };
 
 /**
@@ -54,7 +54,7 @@ export async function loadModelSnapshot(source: SnapshotSource): Promise<ModelSn
     case 'all-services':
       return loadAllServicesSnapshot();
     case 'git-ref':
-      return loadGitRefSnapshot(source.ref, source.service);
+      return loadGitRefSnapshot(source.ref, source.service, source.inPlace);
     case 'snapshot':
       return source.data;
   }
@@ -111,9 +111,9 @@ function namesIn(packages: PackageSnapshot[]): Record<string, string> {
  * in the same way. A version that can't be read is an error: as an empty model
  * it would give a comparison that is wrong and looks right.
  */
-async function loadGitRefSnapshot(ref: string, service?: string): Promise<ModelSnapshot> {
+async function loadGitRefSnapshot(ref: string, service?: string, inPlace = false): Promise<ModelSnapshot> {
   if (ref === EMPTY_TREE) return { packages: [], entityNames: {} };
-  const { settings, texts } = await readProjectAt(ref);
+  const { settings, texts } = await readProjectAt(ref, inPlace);
   let read: Array<[string, () => ParsedSections[]]>;
   try {
     const uml = await openUmlAtRef(ref, settings, texts);
@@ -136,17 +136,24 @@ async function loadGitRefSnapshot(ref: string, service?: string): Promise<ModelS
 /**
  * The project's files at a ref. The project is looked for where it is now, then
  * in `data-dictionaries/` (its place before the samples moved), then at the
- * root of the repository.
+ * root of the repository. A place that now has another project says nothing
+ * about this one.
  */
-async function readProjectAt(ref: string): Promise<{ settings: string; texts: Map<string, string> }> {
+async function readProjectAt(ref: string, inPlace = false): Promise<{ settings: string; texts: Map<string, string> }> {
   const tree = await resolveVersion(ref);
-  for (const prefix of new Set([await projectPrefix(), 'data-dictionaries/', ''])) {
+  const own = await projectPrefix();
+  const isAnother = async (prefix: string) => prefix !== own && (await Promise.all([own, prefix].map(isProjectNow))).every(Boolean);
+  for (const prefix of inPlace ? [own] : new Set([own, 'data-dictionaries/', ''])) {
+    if (await isAnother(prefix)) continue;
     const settings = (await readFilesAt(tree, prefix, (p) => p === 'dico.config.json')).get('dico.config.json');
     if (settings === undefined) continue;
     return { settings, texts: await readFilesAt(tree, prefix, (p) => /\.(ya?ml|json)$/.test(p) && !/(^|\/)node_modules\//.test(p)) };
   }
+  if (inPlace) throw new VersionError('Nothing would be left of this project.');
   throw new VersionError(`Version "${ref}" can't be compared: this project was not there yet (no dico.config.json).`);
 }
+
+const isProjectNow = (prefix: string): Promise<boolean> => git(['cat-file', '-e', `HEAD:${prefix}dico.config.json`]).then(() => true, () => false);
 
 function sectionsAt(ref: string, texts: Map<string, string>, packageName: string): ParsedSections[] {
   const reserved = getReservedPackageFiles();

@@ -76,6 +76,7 @@ export async function projectPrefix(): Promise<string> {
 /** The id of a branch, tag, commit or tree. Throws when the project's repository has no such version. */
 export async function resolveVersion(ref: string, kind: 'commit' | 'tree' = 'tree'): Promise<string> {
   await projectPrefix();
+  if (ref.includes('\0')) throw new VersionError('This is no name of a version.');
   try {
     return (await git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{${kind}}`])).trim();
   } catch (e) {
