@@ -12,8 +12,7 @@ import type { UmlClassifier } from '../../types/uml';
 import { urlIn, type BehaviorView, type Place } from '../../utils/areas';
 import { classesInvolved, drawnAs, isIn, pageOf } from '../../utils/behaviors';
 import { errorText } from '../../utils/errorText';
-import FavoriteButton from '../FavoriteButton';
-import { EmptyState, Input } from '../ui';
+import { EmptyState, Input, HeaderSelect, HeaderTools } from '../ui';
 import { BehaviorDiagram, type Behavior } from './BehaviorDiagram';
 import { SequenceDiagram } from './SequenceDiagram';
 
@@ -60,17 +59,16 @@ export default function BehaviorViewer({ service, entity, kind, selected, onSele
   const all = choices.includes(shown) ? choices : [shown, ...choices];
   return (
     <div className="h-full flex" style={{ fontSize: 'var(--fs-sm)' }}>
+      <HeaderTools>
+        <HeaderSelect aria-label={words.one} className="lg:hidden flex-1 max-w-72" value={shown.id} onChange={(e) => onSelect(e.target.value, kind)}>
+          {all.map((b) => <option key={b.id} value={b.id}>{b.owner}: {b.name}</option>)}
+        </HeaderSelect>
+      </HeaderTools>
       <Choices choices={all} shown={shown} words={words} onSelect={(id) => onSelect(id, kind)} />
       <div className="flex-1 min-w-0 flex flex-col">
-        <div className="flex items-center gap-x-5 gap-y-1 flex-wrap px-3 py-2" style={{ background: 'var(--bg-raised)', borderBottom: '1px solid var(--border)' }}>
-          <label className="lg:hidden flex items-center gap-2 min-w-0 max-sm:w-full">
-            {words.one}
-            <select className="select select-bordered select-sm max-sm:h-11 min-w-0 flex-1" value={shown.id} onChange={(e) => onSelect(e.target.value, kind)}>
-              {all.map((b) => <option key={b.id} value={b.id}>{b.owner}: {b.name}</option>)}
-            </select>
-          </label>
+        <div className="flex items-center gap-x-5 flex-wrap px-3 py-0.5 min-h-8" style={{ background: 'var(--bg-raised)', borderBottom: '1px solid var(--border)' }}>
           <h2 className="max-lg:hidden" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 600 }}>{shown.name}</h2>
-          <span>
+          <span className="max-sm:hidden">
             <span style={{ color: 'var(--text-muted)' }}>of </span>
             <Link
               className="link inline-flex items-center min-h-6 max-sm:min-h-11"
@@ -81,7 +79,6 @@ export default function BehaviorViewer({ service, entity, kind, selected, onSele
             </Link>
             <span style={{ color: 'var(--text-muted)' }}> in {shown.package}</span>
           </span>
-          <FavoriteButton target={{ kind: kind === 'state-machine' ? kind : 'activity', id: shown.id, name: shown.name }} />
           <Related list={list} shown={shown} kind={kind} onSelect={onSelect} />
           <Link className="link ml-auto inline-flex items-center min-h-6 max-sm:min-h-11" to={pageOf(shown, kind === 'state-machine' ? 'state-machines' : 'actions')}>
             Edit in {shown.owner}

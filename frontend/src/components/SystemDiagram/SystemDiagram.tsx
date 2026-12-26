@@ -15,7 +15,7 @@ import { fitPadding, PANEL_WIDTH, showAboveSheet } from '../CytoscapeGraph/diagr
 import { umlBox, type BoxStyle } from '../CytoscapeGraph/umlBox';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
-import { Button, EmptyState } from '../ui';
+import { AddMenu, EmptyState, HeaderSelect, HeaderTools } from '../ui';
 import SystemForm from './SystemForm';
 import SystemPanel from './SystemPanel';
 import { systemGraph, type SystemBox } from './systemGraph';
@@ -168,19 +168,14 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
   const drawn = graph.boxes.filter((b) => !b.isFrame || b.kind !== 'Component').length;
   return (
     <div className="h-full flex flex-col">
-      <div className="flex items-center gap-x-4 gap-y-2 flex-wrap px-3 py-2" style={{ background: 'var(--bg-raised)', borderBottom: '1px solid var(--border)', fontSize: 'var(--fs-sm)' }}>
-        <label className="flex items-center gap-2 min-w-0">
-          Show
-          <select className="select select-bordered select-sm max-sm:h-11 min-w-0" value={chosen ?? ''} onChange={(e) => select(e.target.value || undefined)}>
-            <option value="">All {many}</option>
-            {[...new Map(graph.boxes.filter((b) => b.kind !== 'Interface').map((b) => [b.element, b])).values()].sort((a, b) => a.name.localeCompare(b.name))
-              .map((b) => <option key={b.element} value={b.element}>{b.name} ({KIND_LABEL[b.kind as SystemMetaclass].toLowerCase()})</option>)}
-          </select>
-        </label>
-        <span className="flex gap-2 ml-auto">
-          {kinds.map((kind) => <Button key={kind} size="sm" icon="plus" className="max-sm:min-h-11" onClick={() => setAdding(kind)}>Add {KIND_LABEL[kind].toLowerCase()}</Button>)}
-        </span>
-      </div>
+      <HeaderTools>
+        <HeaderSelect aria-label={`Show one of the ${many}`} className="w-48 max-sm:w-auto max-sm:flex-1" value={chosen ?? ''} onChange={(e) => select(e.target.value || undefined)}>
+          <option value="">All {many}</option>
+          {[...new Map(graph.boxes.filter((b) => b.kind !== 'Interface').map((b) => [b.element, b])).values()].sort((a, b) => a.name.localeCompare(b.name))
+            .map((b) => <option key={b.element} value={b.element}>{b.name} ({KIND_LABEL[b.kind as SystemMetaclass].toLowerCase()})</option>)}
+        </HeaderSelect>
+        <AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} />
+      </HeaderTools>
       <div className="relative flex-1 min-h-0">
         {graph.boxes.length === 0 ? (
           <EmptyState inline title={`No ${many}${service ? ` in ${service}` : ' yet'}`} message={<>{what}{service && <> <Link className="link" to={urlIn('diagrams', { view })}>Show those of the whole model</Link></>}</>} />
@@ -188,7 +183,7 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
           <TooMany count={graph.boxes.length} view={view} packages={model.elements.filter((e) => VIEW_OF[e.metaclass] === view).map((e) => e.package)} current={service} />
         ) : (
           <>
-            <div ref={container} className="absolute inset-0" role="img" aria-label={`${title}: ${drawn} elements. The list above and the table have the same ones as text.`} />
+            <div ref={container} className="absolute inset-0" role="img" aria-label={`${title}: ${drawn} elements. The list above it and the table have the same ones as text.`} />
             <DiagramViewportControl cyRef={cyRef} />
           </>
         )}

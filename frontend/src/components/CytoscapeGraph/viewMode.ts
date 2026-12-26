@@ -24,10 +24,17 @@ export const VIEW_MODES: readonly ViewMode[] = [
   'packages', 'structural', 'physical', 'use-case', 'component', 'deployment', 'state-machine', 'activity', 'sequence', 'process',
 ] as const;
 
+/** As they are offered. */
+export const VIEW_GROUPS: Record<string, readonly ViewMode[]> = {
+  Structure: ['packages', 'structural', 'physical'],
+  System: ['use-case', 'component', 'deployment'],
+  Behaviour: ['state-machine', 'activity', 'sequence', 'process'],
+};
+
 export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
 
 /**
- * Human labels for the page tabs. The former "Logical (ORM)" view is merged into
+ * Human labels. The former "Logical (ORM)" view is merged into
  * Structural behind an "ORM mapping" legend toggle, so it is no longer a tab.
  * `process` is the CQRS saga / orchestration map (#201 Phase 3).
  */

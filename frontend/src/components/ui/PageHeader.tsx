@@ -44,6 +44,8 @@ export interface PageHeaderProps {
   breadcrumb: ReactNode;
   meta?: ReactNode;
   tabs?: ReactNode;
+  /** Controls for what the page shows: in the same row when there is room, else below it. */
+  tools?: ReactNode;
   actions?: ReactNode;
   description?: string;
   className?: string;
@@ -53,6 +55,7 @@ const PageHeader = ({
   breadcrumb,
   meta,
   tabs,
+  tools,
   actions,
   description,
   className = '',
@@ -70,10 +73,10 @@ const PageHeader = ({
 
   return (
     <div className={className} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {/* On a phone the title has the first line, and the controls wrap below it. */}
-      <div className="flex items-center gap-2 min-h-7 max-sm:flex-wrap">
-        <div className="flex-1 min-w-0 flex items-center gap-1.5 max-sm:basis-full max-sm:flex-wrap">
-          <div className="flex-1 min-w-0 max-sm:basis-3/4">{breadcrumb}</div>
+      {/* Where it doesn't all fit in one line, the tools go below the title and the switch. */}
+      <div className={`flex items-center gap-2 min-h-7 max-sm:flex-wrap ${tools ? 'flex-wrap !gap-y-1' : ''}`}>
+        <div className={`${tools ? 'flex-auto max-xl:flex-1 max-xl:basis-1/2' : 'flex-1 max-sm:basis-full'} min-w-0 flex items-center gap-1.5`}>
+          <div className={`${tools ? '' : 'flex-1'} min-w-0`}>{breadcrumb}</div>
           {description && (
             <button
               type="button"
@@ -117,6 +120,7 @@ const PageHeader = ({
             </div>
           )}
         </div>
+        {tools && <div className="flex items-center gap-1.5 min-w-0 max-xl:order-last max-xl:basis-full">{tools}</div>}
         <AreaSwitch />
         {tabs && (
           <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">

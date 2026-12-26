@@ -1,5 +1,5 @@
 /**
- * DiagramViewer — the tabs and the canvas of the diagram page.
+ * DiagramViewer — the kind of diagram and the canvas of the diagram page.
  *
  * `?view=` says what is drawn; without it, the last choice (`sdd-diagram-view`).
  * `?of=` is the activity, sequence or state machine shown.
@@ -7,7 +7,8 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import CytoscapeGraph from './CytoscapeGraph';
-import DiagramViewTabs from './DiagramViewTabs';
+import DiagramViewSelect from './DiagramViewSelect';
+import { HeaderTools } from '../ui';
 import { DEFAULT_VIEW_MODE, VIEW_MODES, isViewMode, type ViewMode } from './viewMode';
 import { usePlace } from '../../hooks/usePlace';
 import { useStoredState } from '../../hooks/useStoredState';
@@ -54,10 +55,10 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <DiagramViewTabs value={viewMode} onChange={(next) => show(next)} modes={modes} />
+      <HeaderTools><DiagramViewSelect value={viewMode} onChange={(next) => show(next)} modes={modes} /></HeaderTools>
       <div
         className="flex-1 min-h-0 border border-base-300 overflow-hidden"
-        style={{ borderRadius: '0 0 var(--radius-md) var(--radius-md)' }}
+        style={{ borderRadius: 'var(--radius-md)' }}
       >
         {viewMode === 'packages' ? (
           <PackageDiagram />

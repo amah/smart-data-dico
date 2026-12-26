@@ -10,6 +10,7 @@ import {
   setMetadataValue,
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
+import TableHeader from './TableHeader';
 import {
   Button,
   Chip,
@@ -19,9 +20,7 @@ import {
   Field,
   fieldStyle,
   fieldStyleMono,
-  Input,
   MetadataField,
-  Toolbar,
 } from './ui';
 import type { ColumnDef } from './ui';
 
@@ -248,32 +247,7 @@ const PackageFlatTable = () => {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--fs-lg)',
-            fontWeight: 600,
-            color: 'var(--text)',
-          }}
-        >
-          Packages
-        </h1>
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
-        >
-          {filtered.length} of {packages.length}
-        </span>
-        <Toolbar.Spacer />
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Search packages…"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.currentTarget.value)}
-          width={240}
-        />
+      <TableHeader title="Packages" shown={filtered.length} total={packages.length} search={searchTerm} onSearch={setSearchTerm}>
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}
@@ -282,14 +256,13 @@ const PackageFlatTable = () => {
             label={`Metadata (${activeMetaCols.length})`}
           />
         )}
-      </Toolbar>
+      </TableHeader>
 
       {loading ? (
-        <EmptyState kind="loading" attached message="Loading packages…" />
+        <EmptyState kind="loading" message="Loading packages…" />
       ) : error ? (
         <EmptyState
           kind="error"
-          attached
           title="Failed to load packages"
           message={error}
           action={{ label: 'Retry', icon: 'sparkle', onClick: fetchPackages }}
@@ -304,7 +277,7 @@ const PackageFlatTable = () => {
           onRowClick={(p) => setEditing(p)}
           resizeKey="package-flat"
           stickyHeader
-          attached
+          maxHeight="none"
           emptyMessage={
             <EmptyState
               inline

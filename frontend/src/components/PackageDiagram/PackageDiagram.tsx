@@ -15,7 +15,7 @@ import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { PANEL_WIDTH, fitPadding } from '../CytoscapeGraph/diagramViewport';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
-import { EmptyState } from '../ui';
+import { EmptyState, HeaderSelect, HeaderTools } from '../ui';
 import PackageDetails from './PackageDetails';
 import { entitiesOf, packageGraph, type PackageGraph } from './packageGraph';
 
@@ -161,18 +161,17 @@ export default function PackageDiagram() {
   const node = graph.packages.find((p) => p.name === chosen);
   return (
     <div className="h-full flex flex-col">
-      <div className="flex items-center gap-x-4 gap-y-1 flex-wrap px-3 py-2" style={{ background: 'var(--bg-raised)', fontSize: 'var(--fs-sm)' }}>
-        <label className="flex items-center gap-2">
-          Package
-          <select className="select select-bordered select-sm max-sm:h-11" value={node?.name ?? ''} onChange={(e) => choose(e.target.value || null)}>
-            <option value="">All ({graph.packages.length})</option>
-            {graph.packages.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
-          </select>
-        </label>
-        <span className="max-sm:hidden" style={{ color: 'var(--text-muted)' }}>{isDense(graph) ? 'Click a package to see what it depends on.' : 'An arrow points to a package that is needed.'} Double-click a package to open it.</span>
-      </div>
+      <HeaderTools>
+        <HeaderSelect aria-label="Package" className="w-48 max-sm:w-auto max-sm:flex-1" value={node?.name ?? ''} onChange={(e) => choose(e.target.value || null)}>
+          <option value="">All packages ({graph.packages.length})</option>
+          {graph.packages.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+        </HeaderSelect>
+      </HeaderTools>
       <div className="relative flex-1 min-h-0">
         <div ref={containerRef} className="absolute inset-0" />
+        <p className="absolute left-3 bottom-2 m-0 max-sm:hidden pointer-events-none" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
+          {isDense(graph) ? 'Click a package to see what it depends on.' : 'An arrow points to a package that is needed.'} Double-click a package to open it.
+        </p>
         <DiagramViewportControl cyRef={cyRef} />
         {node && <PackageDetails key={node.name} node={node} graph={graph} openDependency={openDependency} onSelect={choose} onClose={() => choose(null)} compact={compact} />}
       </div>

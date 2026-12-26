@@ -26,6 +26,7 @@ import { stereotypesById } from '../utils/uml';
 import { entityKey } from '../utils/areas';
 import { useEntityParam } from '../hooks/useEntityParam';
 import ElementLinks from './ElementLinks';
+import TableHeader from './TableHeader';
 import PackageFilter, { usePackageParam } from './PackageFilter';
 import {
   BatchActionBar,
@@ -37,11 +38,11 @@ import {
   Field,
   fieldStyle,
   fieldStyleMono,
-  Input,
+  AddMenu,
+  TOOL_BUTTON,
   MetadataField,
   Modal,
   PiiChip,
-  Toolbar,
 } from './ui';
 import type { ColumnDef } from './ui';
 
@@ -398,37 +399,8 @@ const EntityFlatTable = () => {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--fs-lg)',
-            fontWeight: 600,
-            color: 'var(--text)',
-          }}
-        >
-          Entities
-        </h1>
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
-        >
-          {filtered.length} of {rows.length}
-        </span>
-        <Toolbar.Spacer />
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Search entities…"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.currentTarget.value)}
-          width={220}
-        />
-        <PackageFilter
-          value={pkgFilter}
-          packages={packages}
-          onChange={setPkgFilter}
-        />
+      <TableHeader title="Entities" shown={filtered.length} total={rows.length} search={searchTerm} onSearch={setSearchTerm}>
+        <PackageFilter value={pkgFilter} packages={packages} onChange={setPkgFilter} />
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}
@@ -438,31 +410,24 @@ const EntityFlatTable = () => {
           />
         )}
         <Button
-          size="sm"
           variant={showHidden ? 'soft' : 'ghost'}
           icon={showHidden ? 'eye' : 'eyeOff'}
+          className={TOOL_BUTTON}
           onClick={() => setShowHidden(v => !v)}
           aria-pressed={showHidden}
-          title={showHidden ? 'Hiding filtered model data' : 'Show hidden model data'}
+          aria-label={hiddenCount > 0 ? `Show hidden (${hiddenCount})` : 'Show hidden'}
+          title={showHidden ? 'Hidden model data is shown' : 'Show hidden model data'}
         >
-          {hiddenCount > 0 ? `Show hidden (${hiddenCount})` : 'Show hidden'}
+          {hiddenCount > 0 && hiddenCount}
         </Button>
-        <Button
-          size="md"
-          variant="primary"
-          icon="plus"
-          onClick={() => setCreateOpen(true)}
-        >
-          Add Entity
-        </Button>
-      </Toolbar>
+        <AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} />
+      </TableHeader>
 
       {loading ? (
-        <EmptyState kind="loading" attached message="Loading entities…" />
+        <EmptyState kind="loading" message="Loading entities…" />
       ) : error ? (
         <EmptyState
           kind="error"
-          attached
           title="Failed to load entities"
           message={error}
           action={{ label: 'Retry', icon: 'sparkle', onClick: fetchEntities }}
@@ -479,6 +444,7 @@ const EntityFlatTable = () => {
           onSelectionChange={setSelection}
           resizeKey="entity-flat"
           stickyHeader
+          maxHeight="none"
           stickyFirstColumn
           pageSize={200}
           rowActionsWidth={96}
@@ -506,7 +472,6 @@ const EntityFlatTable = () => {
               </span>
             );
           }}
-          attached
           emptyMessage={
             <EmptyState
               inline

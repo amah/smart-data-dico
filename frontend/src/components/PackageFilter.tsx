@@ -25,13 +25,14 @@ interface PackageFilterProps {
 
 export default function PackageFilter({ value, packages, onChange }: PackageFilterProps) {
   return (
-    <label className="inline-flex items-center gap-1.5" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
+    <label className="relative inline-flex items-center gap-1.5 shrink-0 max-sm:w-11 max-sm:h-11 max-sm:justify-center max-sm:rounded-token-sm max-sm:border max-sm:border-[var(--border-strong)] max-sm:focus-within:outline max-sm:focus-within:outline-2" style={{ fontSize: 'var(--fs-sm)', color: value ? 'var(--accent)' : 'var(--text-muted)' }} title={value ? `Only ${value}` : undefined}>
       <Icon name="filter" size={12} />
       <select
         value={value}
         aria-label="Filter by package"
         onChange={(e) => onChange(e.target.value)}
-        className="h-7 max-sm:h-11"
+        // On a phone the icon stands for it, tinted when a package is chosen.
+        className="h-7 max-w-36 max-sm:absolute max-sm:inset-0 max-sm:w-full max-sm:h-full max-sm:opacity-0"
         style={{
           padding: '0 6px',
           fontSize: 'var(--fs-sm)',

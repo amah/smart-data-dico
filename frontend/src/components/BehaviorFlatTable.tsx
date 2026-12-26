@@ -10,8 +10,9 @@ import { usePackageOverview } from '../hooks/usePackageOverview';
 import type { ActivitySummary, BehaviorList, EventSummary, StateMachineSummary } from '../types/behaviors';
 import { urlIn, type BehaviorView } from '../utils/areas';
 import { isIn, pageOf } from '../utils/behaviors';
+import TableHeader from './TableHeader';
 import PackageFilter, { usePackageParam } from './PackageFilter';
-import { DataTable, EmptyState, Input, Toolbar, type ColumnDef } from './ui';
+import { DataTable, EmptyState, type ColumnDef } from './ui';
 
 export type BehaviorTableKind = 'state-machines' | 'activities' | 'events';
 type Row = StateMachineSummary | ActivitySummary | EventSummary;
@@ -107,15 +108,11 @@ export default function BehaviorFlatTable({ kind }: { kind: BehaviorTableKind })
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1 style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 600, color: 'var(--text)' }}>{title}</h1>
-        <span role="status" className="whitespace-nowrap" style={{ fontSize: 'var(--fs-sm)', ...muted }}>{list && `${rows.length} of ${all.length}`}</span>
-        <Toolbar.Spacer />
-        <Input icon="search" size="sm" placeholder={`Search ${lower}…`} aria-label={`Search ${lower}`} value={text} onChange={(e) => search(e.currentTarget.value)} width={220} />
+      <TableHeader title={title} shown={list && rows.length} total={list && all.length} search={text} onSearch={search}>
         <PackageFilter value={packageName} packages={packages} onChange={setPackageName} />
-      </Toolbar>
-      {error ? <EmptyState kind="error" attached title="The model could not be read" message={error} action={{ label: 'Try again', onClick: load }} />
-        : !list ? <EmptyState kind="loading" attached message={`Loading ${lower}…`} />
+      </TableHeader>
+      {error ? <EmptyState kind="error" title="The model could not be read" message={error} action={{ label: 'Try again', onClick: load }} />
+        : !list ? <EmptyState kind="loading" message={`Loading ${lower}…`} />
           : (
             <DataTable<Row>
               key={kind}
@@ -125,7 +122,7 @@ export default function BehaviorFlatTable({ kind }: { kind: BehaviorTableKind })
               selectedRow={params.get('of')}
               resizeKey={`flat-${kind}`}
               stickyHeader
-              attached
+              maxHeight="none"
               showFilterRow
               pageSize={100}
               emptyMessage={(

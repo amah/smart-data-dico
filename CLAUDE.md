@@ -79,6 +79,8 @@ The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered
 ### Diagrams and Tables
 The two main areas (`utils/areas.ts`). The address says where you are: `/diagram[/<package>]` and `/flat/*?package=`, both with `?entity=<package>/<name>` for the open details, and `?view=` and `?of=<id>` for a behaviour, use case, component or node; `/packages/*` pages belong to Tables. `AreaSwitch` (rendered by `PageHeader`, or by the shell on pages without one) and `within()` rely on it, so keep selections in the address instead of component state. `AreaSwitch` also shows the star for what the address is about (`utils/bookmarks.ts`, `targetAt`). Favorites and recent items are kept per project and user in `~/.dico-app/storage/bookmarks/` (`services/bookmarkService.ts`), by element id. The menu is `components/Sidebar.tsx`, the package list `PackageExplorer.tsx`.
 
+A page has one row above its content: `PageHeader` with the path and, in `tools`, the controls. Tables use `TableHeader`; what is drawn on the diagram page puts its controls there with `HeaderTools`. Don't add a title or toolbar row below it. On a phone, tools show only their icon (`TOOL_BUTTON`, `max-sm:sr-only` on the text).
+
 ### Frontend organization
 - **Kernel** (`src/kernel/`): `bootstrap.ts` (Host + plugin registration), `tokens.ts` (DI tokens)
 - **Plugins** (`src/plugins/`): One directory per plugin with plugin factory, services, hooks

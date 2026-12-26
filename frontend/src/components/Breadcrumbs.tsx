@@ -69,11 +69,9 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
       const place = placeAt(location.pathname, location.search)!;
       const table = place.area === 'tables' ? pathSegments[1] : undefined;
       items.push(table ? { label: 'Tables', path: '/flat/packages' } : { label: 'Diagrams', path: '/diagram' });
-      const views = { 'use-case': 'Use cases', component: 'Components', deployment: 'Deployment', 'state-machine': 'State machines', activity: 'Activities', sequence: 'Sequences' };
-      if (!table && place.view) items.push({ label: views[place.view], path: urlIn('diagrams', { view: place.view }) });
       if (place.package) items.push({ label: place.package, path: urlIn(place.area, { package: place.package, view: place.view }) });
       if (place.entity) items.push({ label: place.entity.name, path: urlIn(place.area, place) });
-      else if (table && (!place.package || table !== 'entities')) items.push({ label: table.charAt(0).toUpperCase() + table.slice(1).replace(/-/g, ' '), path: location.pathname });
+      else if (table) items.push({ label: table.charAt(0).toUpperCase() + table.slice(1).replace(/-/g, ' '), path: location.pathname });
     } else {
       // Default: capitalize each segment
       let currentPath = '';
@@ -95,7 +93,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
           const isLast = index === breadcrumbs.length - 1;
           return (
             // A phone only has room for the last two.
-            <li key={index} className={index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : undefined}>
+            <li key={index} className={index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : index === breadcrumbs.length - 2 ? 'max-sm:before:!hidden' : undefined}>
               {!isLast ? (
                 <Link to={breadcrumb.path}>{breadcrumb.label}</Link>
               ) : (

@@ -59,7 +59,7 @@ describe('PackageFlatTable', () => {
     expect(screen.getByText('Order microservice')).toBeInTheDocument();
     expect(screen.getByText('microservice')).toBeInTheDocument();
     // user-service has 2 entities, order-service has 0 (rendered as em-dash).
-    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
   });
 
   it('renders the error state on API failure', async () => {

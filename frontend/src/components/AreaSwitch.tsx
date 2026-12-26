@@ -31,14 +31,14 @@ export default function AreaSwitch() {
     >
       {AREAS.map(({ area, label, icon }) => {
         const style = { borderRadius: 'var(--radius-sm)', fontSize: 'var(--fs-sm)', textDecoration: 'none' };
-        const className = 'inline-flex items-center gap-1.5 px-2.5 h-6 max-sm:h-10';
+        const className = 'inline-flex items-center gap-1.5 px-2.5 h-6 max-sm:h-10 max-sm:w-10 max-sm:justify-center';
         return area === place.area ? (
           <span key={area} aria-current="true" className={className} style={{ ...style, background: 'var(--bg-active)', color: 'var(--text)', fontWeight: 600 }}>
-            <Icon name={icon} size={13} />{label}
+            <Icon name={icon} size={13} /><span className="max-sm:sr-only">{label}</span>
           </span>
         ) : (
           <Link key={area} to={urlIn(area, place)} title={`Show ${about} as a ${label.toLowerCase()}`} className={`${className} hover:bg-[var(--bg-hover)]`} style={{ ...style, color: 'var(--text-muted)' }}>
-            <Icon name={icon} size={13} />{label}
+            <Icon name={icon} size={13} /><span className="max-sm:sr-only">{label}</span>
           </Link>
         );
       })}

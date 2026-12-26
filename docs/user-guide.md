@@ -291,8 +291,7 @@ The visualization feature helps you understand the relationships between entitie
 
 ### UML Diagrams of Behaviour
 
-The diagram page has a tab for each kind. Choose the behaviour to show in the list above the
-diagram. The links next to it lead to the activities it uses and to what uses it.
+Choose the kind of diagram in the list above it, or in the menu, and then the behaviour to show. The links next to it lead to the activities it uses and to what uses it.
 
 - **State machines**: the states of an entity and the transitions between them, written as
   `trigger [guard] / actions`. Transitions from any state leave the frame around these states.
@@ -309,7 +308,7 @@ All three are edited in the State Machines and Actions tabs of the entity.
 
 ### Customizing the Visualization
 
-1. Click on "Settings" in the visualization toolbar
+1. Click on "Options" above the diagram
 2. Adjust the display options:
    - Layout: How entities are arranged (hierarchical, force-directed, etc.)
    - Show Attributes: Whether to display entity attributes
@@ -319,7 +318,7 @@ All three are edited in the State Machines and Actions tabs of the entity.
 
 ### Exporting the Visualization
 
-1. Click on "Export" in the visualization toolbar
+1. Click on "Options" above the diagram
 2. Select the export format (PNG, SVG, or PDF)
 3. Click "Export" to download the visualization
 
@@ -352,7 +351,7 @@ Two non-destructive view features keep large models readable — nothing is dele
 - **Hide in bulk** with rules: add patterns (e.g. `*_bak`, `tmp_*`) so matching tables are hidden everywhere at once — useful right after a reverse-engineering run. An explicit Un-hide always wins over a rule. See `hide-model-data.md`.
 
 ### Style elements by role
-- Classes are drawn as in UML. Their boxes show only the name, so that the relations stand out: click one for its attributes and other details. **Attributes** in the toolbar (on a phone, in **Options**) shows attributes and operations in the boxes. The choice is remembered, but diagrams with more than 60 classes start with them hidden.
+- Classes are drawn as in UML. Their boxes show only the name, so that the relations stand out: click one for its attributes and other details. **Attributes** above the diagram (on a phone, in **Options**) shows attributes and operations in the boxes. The choice is remembered, but diagrams with more than 60 classes start with them hidden.
 - A style can use another UML symbol, or a shape of your own from **Element Styles** or a UML profile.
 - Open **Element Styles** (`/element-styles`) to define named styles (colors, border, shape, icon, badge, emphasis) and rules that bind them to a **stereotype**, a detected **role** (aggregate root, relation/junction table, reference/lookup, remote reference), or a name pattern.
 - Styled elements stand out in the diagrams (e.g. aggregate roots emphasized) and carry a colored badge in the entity list. The AI assistant can also define styles and apply them on request. See `element-style.md`.

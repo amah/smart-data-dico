@@ -5,7 +5,7 @@ import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
-import { recenterDiagram, zoomDiagram } from './diagramViewport';
+import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
 import { exportSvg } from './exportSvg';
 
 interface CytoscapeToolbarProps {
@@ -35,8 +35,8 @@ interface CytoscapeToolbarProps {
   styles?: ElementStyle[];
 }
 
-/** One labelled row of the phone options. */
-function PhoneGroup({ label, children }: { label: string; children: React.ReactNode }) {
+/** One labelled row of the options. */
+function OptionGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div role="group" aria-label={label}>
       <div className="mb-1 text-sm font-medium" aria-hidden="true">{label}</div>
@@ -71,7 +71,7 @@ export default function CytoscapeToolbar({
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
-  // The phone options close on Esc or a press outside them.
+  // The options close on Esc or a press outside them.
   useEffect(() => {
     if (!optionsOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -106,18 +106,6 @@ export default function CytoscapeToolbar({
       setLayoutNameInput('');
       setShowSaveDialog(false);
     }
-  };
-
-  const handleZoomIn = () => {
-    zoomDiagram(cyRef.current, 1.2);
-  };
-
-  const handleZoomOut = () => {
-    zoomDiagram(cyRef.current, 1 / 1.2);
-  };
-
-  const handleFit = () => {
-    recenterDiagram(cyRef.current);
   };
 
   const filenameBase = (exportFilenameBase || 'diagram').replace(/[^a-z0-9-_]/gi, '_');
@@ -191,15 +179,15 @@ export default function CytoscapeToolbar({
       // 16px text on phones: iOS zooms the page into smaller inputs.
       className={compact
         ? 'input input-bordered h-11 flex-1 min-w-0 px-3 text-base'
-        : 'input input-xs input-bordered w-40'}
-      placeholder={compact ? 'Search' : 'Search nodes...'}
+        : 'input input-bordered h-7 min-h-0 w-36 min-w-0 px-2 text-sm'}
+      placeholder="Search"
       aria-label="Search nodes"
       value={searchQuery}
       onChange={(e) => handleSearch(e.target.value)}
     />
   );
 
-  // Commands that act on the canvas close the phone options so the result shows.
+  // Commands that act on the canvas close the options so the result shows.
   const andClose = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
     if (optionsOpen) optionsButtonRef.current?.focus();
     setOptionsOpen(false);
@@ -230,153 +218,12 @@ export default function CytoscapeToolbar({
     </>
   );
 
-  const controls = (
-    <>
-      {/* Layout */}
-      <div className="join">
-        <button
-          className={`join-item btn btn-xs ${layoutName === 'dagre' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={andClose(() => onLayoutChange('dagre'))}
-          title="Hierarchical layout (Dagre)"
-        >
-          Dagre
-        </button>
-        <button
-          className={`join-item btn btn-xs ${layoutName === 'elk' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={andClose(() => onLayoutChange('elk'))}
-          title="Structured layout with orthogonal edges (ELK)"
-        >
-          ELK
-        </button>
-        <button
-          className={`join-item btn btn-xs ${layoutName === 'fcose' ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={andClose(() => onLayoutChange('fcose'))}
-          title="Force-directed layout"
-        >
-          Force
-        </button>
-      </div>
-
-      {/* Direction */}
-      {(layoutName === 'dagre' || layoutName === 'elk') && (
-        <div className="join">
-          {(['TB', 'LR', 'BT', 'RL'] as LayoutDirection[]).map((dir) => (
-            <button
-              key={dir}
-              className={`join-item btn btn-xs ${layoutDirection === dir ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={andClose(() => onDirectionChange(dir))}
-            >
-              {dir}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <button className="btn btn-xs btn-ghost" onClick={andClose(onRunLayout)} title="Re-run layout">
-        Re-layout
-      </button>
-
-      {onToggleMembers && (
-        <button
-          className={`btn btn-xs ${members ? 'btn-primary' : 'btn-ghost'}`}
-          aria-pressed={!!members}
-          onClick={onToggleMembers}
-          title="Show attributes and operations in the boxes"
-        >
-          Attributes
-        </button>
-      )}
-
-      {onAddEntity && (
-        <button
-          className="btn btn-xs btn-primary"
-          onClick={andClose(onAddEntity)}
-          title="Add entity (or right-click empty canvas)"
-        >
-          + Entity
-        </button>
-      )}
-
-      {painterControls}
-
-      <div className="divider divider-horizontal mx-0 h-6" />
-
-      {/* Zoom */}
-      <div className="join">
-        <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomIn} title="Zoom in">+</button>
-        <button className="join-item btn btn-xs btn-ghost" onClick={handleZoomOut} title="Zoom out">-</button>
-        <button className="join-item btn btn-xs btn-ghost" onClick={handleFit} title="Recenter and fit the model">Recenter</button>
-      </div>
-
-      <div className="divider divider-horizontal mx-0 h-6" />
-
-      {/* Search */}
-      {searchInput}
-      <div className="divider divider-horizontal mx-0 h-6" />
-
-      {/* Save / Load */}
-      <div className="dropdown dropdown-end">
-        <label tabIndex={0} className="btn btn-xs btn-ghost">
-          Layouts ({layouts.length})
-        </label>
-        <div
-          tabIndex={0}
-          className="dropdown-content z-50 menu p-2 shadow bg-base-100 rounded-box w-52"
-        >
-          {layoutList}
-        </div>
-      </div>
-
-      {showSaveDialog ? (
-        <div className="flex items-center gap-1">
-          <input
-            type="text"
-            className="input input-xs input-bordered w-28"
-            placeholder="Layout name"
-            value={layoutNameInput}
-            onChange={(e) => setLayoutNameInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSave()}
-            autoFocus
-          />
-          <button className="btn btn-xs btn-primary" onClick={handleSave}>Save</button>
-          <button className="btn btn-xs btn-ghost" onClick={() => setShowSaveDialog(false)}>Cancel</button>
-        </div>
-      ) : (
-        <button className="btn btn-xs btn-ghost" onClick={() => setShowSaveDialog(true)}>
-          Save Layout
-        </button>
-      )}
-
-      {/* Export */}
-      <div className="dropdown dropdown-end ml-auto">
-        <label tabIndex={0} className="btn btn-xs btn-ghost" title="Export diagram">
-          Export
-        </label>
-        <ul
-          tabIndex={0}
-          className="dropdown-content z-50 menu p-1 shadow bg-base-100 rounded-box w-36 text-sm"
-        >
-          <li>
-            <button className="justify-start" onClick={handleExportPng}>
-              PNG
-            </button>
-          </li>
-          <li>
-            <button className="justify-start" onClick={handleExportSvg}>
-              SVG
-            </button>
-          </li>
-        </ul>
-      </div>
-    </>
-  );
-
-  // Phones: the same commands in labelled rows. A selected choice is tinted, so
-  // the solid colour is left to the main action.
+  // Commands in labelled rows. A selected choice is tinted, so the solid colour is
+  // left to the main action.
   const chosen = (on: boolean) => (on
     ? 'border-primary bg-primary/10 hover:bg-primary/10 hover:border-primary'
     : 'border-base-300 bg-base-100');
-  const phoneChoice = (label: string, on: boolean, onChoose: () => void, title?: string) => (
+  const choice = (label: string, on: boolean, onChoose: () => void, title?: string) => (
     <button
       key={label}
       type="button"
@@ -388,32 +235,32 @@ export default function CytoscapeToolbar({
       {label}
     </button>
   );
-  const phoneButton = 'btn btn-sm border-base-300 bg-base-100';
+  const plainButton = 'btn btn-sm border-base-300 bg-base-100';
 
-  const phoneControls = (
+  const optionControls = (
     <>
-      <PhoneGroup label="Arrange">
+      <OptionGroup label="Arrange">
         <div className="join flex-1">
-          {phoneChoice('Dagre', layoutName === 'dagre', () => onLayoutChange('dagre'), 'Hierarchical layout (Dagre)')}
-          {phoneChoice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
-          {phoneChoice('Force', layoutName === 'fcose', () => onLayoutChange('fcose'), 'Force-directed layout')}
+          {choice('Dagre', layoutName === 'dagre', () => onLayoutChange('dagre'), 'Hierarchical layout (Dagre)')}
+          {choice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
+          {choice('Force', layoutName === 'fcose', () => onLayoutChange('fcose'), 'Force-directed layout')}
         </div>
-        <button type="button" className={phoneButton} onClick={andClose(onRunLayout)} title="Re-run layout">
+        <button type="button" className={plainButton} onClick={andClose(onRunLayout)} title="Re-run layout">
           Re-layout
         </button>
-      </PhoneGroup>
+      </OptionGroup>
 
       {(layoutName === 'dagre' || layoutName === 'elk') && (
-        <PhoneGroup label="Direction">
+        <OptionGroup label="Direction">
           <div className="join flex-1">
             {(['TB', 'LR', 'BT', 'RL'] as LayoutDirection[]).map((dir) => (
-              phoneChoice(dir, layoutDirection === dir, () => onDirectionChange(dir))
+              choice(dir, layoutDirection === dir, () => onDirectionChange(dir))
             ))}
           </div>
-        </PhoneGroup>
+        </OptionGroup>
       )}
 
-      <PhoneGroup label="Saved layouts">
+      <OptionGroup label="Saved layouts">
         {showSaveDialog ? (
           <>
             <input
@@ -432,72 +279,71 @@ export default function CytoscapeToolbar({
         ) : (
           <>
             <div className="dropdown flex-1">
-              <label tabIndex={0} className={`${phoneButton} w-full`}>Layouts ({layouts.length})</label>
+              <label tabIndex={0} className={`${plainButton} w-full`}>Layouts ({layouts.length})</label>
               <div tabIndex={0} className="dropdown-content z-50 menu p-2 shadow bg-base-100 rounded-box w-64">
                 {layoutList}
               </div>
             </div>
-            <button type="button" className={`${phoneButton} flex-1`} onClick={() => setShowSaveDialog(true)}>
+            <button type="button" className={`${plainButton} flex-1`} onClick={() => setShowSaveDialog(true)}>
               Save layout
             </button>
           </>
         )}
-      </PhoneGroup>
+      </OptionGroup>
 
-      <PhoneGroup label="Export">
-        <button type="button" className={`${phoneButton} flex-1`} onClick={andClose(handleExportPng)}>PNG</button>
-        <button type="button" className={`${phoneButton} flex-1`} onClick={andClose(handleExportSvg)}>SVG</button>
-      </PhoneGroup>
+      <OptionGroup label="Export">
+        <button type="button" className={`${plainButton} flex-1`} onClick={andClose(handleExportPng)}>PNG</button>
+        <button type="button" className={`${plainButton} flex-1`} onClick={andClose(handleExportSvg)}>SVG</button>
+      </OptionGroup>
 
-      {onToggleMembers && (
-        <PhoneGroup label="Show">
+      {onToggleMembers && compact && (
+        <OptionGroup label="Show">
           <button type="button" className={`btn btn-sm flex-1 ${chosen(!!members)}`} aria-pressed={!!members} onClick={andClose(onToggleMembers)}>
             Attributes and operations
           </button>
-        </PhoneGroup>
+        </OptionGroup>
       )}
 
       {/* Nothing to paint with until a style has been copied. */}
-      {painter && painter.clipboard !== null && (
-        <PhoneGroup label="Copied style">{painterControls}</PhoneGroup>
+      {painter && compact && painter.clipboard !== null && (
+        <OptionGroup label="Copied style">{painterControls}</OptionGroup>
       )}
     </>
   );
 
-  if (compact) {
-    return (
-      <div ref={toolbarRef} className="relative bg-base-200 rounded-t-lg border-b border-base-300">
-        <div className="flex items-center gap-2 p-2 [&_.btn]:h-11">
-          {searchInput}
-          {painter?.armed && !optionsOpen && painterControls}
-          {onAddEntity && !painter?.armed && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={andClose(onAddEntity)}>
-              + Entity
-            </button>
-          )}
-          <button
-            ref={optionsButtonRef}
-            type="button"
-            className={`btn btn-sm ${chosen(optionsOpen)}`}
-            aria-expanded={optionsOpen}
-            onClick={() => setOptionsOpen((v) => !v)}
-          >
-            Options
-          </button>
-        </div>
+  return (
+    <HeaderTools>
+      <div ref={toolbarRef} className="relative flex items-center gap-1.5 min-w-0 max-sm:flex-1">
+        {searchInput}
+        {painter && (painter.armed || !compact) && painter.clipboard !== null && !optionsOpen && painterControls}
+        {onToggleMembers && !compact && (
+          <Button variant={members ? 'soft' : 'secondary'} className="shrink-0" aria-pressed={!!members} onClick={onToggleMembers} title="Show attributes and operations in the boxes">
+            Attributes
+          </Button>
+        )}
+        {onAddEntity && !(compact && painter?.armed) && (
+          <Button variant="primary" icon="plus" className={TOOL_BUTTON} onClick={andClose(onAddEntity)} aria-label="Add entity" title="Add entity (or right-click empty canvas)">
+            <span className="max-sm:hidden">Entity</span>
+          </Button>
+        )}
+        <button
+          ref={optionsButtonRef}
+          type="button"
+          className="inline-flex items-center gap-1.5 px-2.5 h-7 shrink-0 max-sm:h-11 max-sm:w-11 max-sm:justify-center"
+          style={{ fontSize: 'var(--fs-sm)', background: optionsOpen ? 'var(--bg-active)' : 'var(--bg-raised)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)' }}
+          aria-expanded={optionsOpen}
+          title="Layout, export and other options"
+          onClick={() => setOptionsOpen((v) => !v)}
+        >
+          <Icon name="gear" size={13} /><span className="max-sm:sr-only">Options</span>
+        </button>
         {optionsOpen && (
           // Overlays the canvas: pushing it down would resize and re-fit the diagram.
-          <div className="absolute inset-x-0 top-full z-50 flex flex-col gap-4 p-3 bg-base-200 border-b border-base-300 shadow-lg [&_.btn]:h-11 [&_.btn]:min-w-11 [&_.input]:h-11 [&_.input]:text-base">
-            {phoneControls}
+          <div className="absolute right-0 top-full mt-1 z-50 w-[calc(100vw-2rem)] max-w-sm flex flex-col gap-4 p-3 bg-base-100 border border-base-300 rounded-lg shadow-lg max-sm:[&_.btn]:h-11 [&_.btn]:min-w-11 max-sm:[&_.input]:h-11 max-sm:[&_.input]:text-base">
+            {optionControls}
           </div>
         )}
       </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 p-2 bg-base-200 rounded-t-lg border-b border-base-300">
-      {controls}
-    </div>
+    </HeaderTools>
   );
 }

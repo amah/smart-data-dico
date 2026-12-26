@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { UmlClassifier, UmlOperation } from '../../types/uml';
 import { operationText } from '../../utils/umlElement';
-import { Button } from '../ui';
+import { HeaderSelect, HeaderTools } from '../ui';
 import { BOX_HEIGHT, layoutCommunication, LINE_HEIGHT } from './communication';
 import { DiagramFrame } from './DiagramFrame';
 import { HEAD, layoutSequence, TOP, type Shape } from './sequenceLayout';
@@ -75,19 +75,19 @@ export function SequenceDiagram({ owner, operation, model }: SequenceDiagramProp
     setByParticipant(value);
   };
   return (
-    <div className="h-full flex flex-col">
-      <div role="group" aria-label="Show messages" className="flex items-center gap-1 px-3 py-1.5">
-        <Button size="sm" className="max-sm:min-h-11" pressed={!byParticipant} aria-pressed={!byParticipant} onClick={() => choose(false)}>In order</Button>
-        <Button size="sm" className="max-sm:min-h-11" pressed={byParticipant} aria-pressed={byParticipant} title="UML communication diagram" onClick={() => choose(true)}>By participant</Button>
-      </div>
-      <div className="flex-1 min-h-0">
-        <DiagramFrame kind="sd" title={`${owner.name}::${operationText(operation)}`}>
-          {/* Scrolls rather than shrinks, so the text keeps its size. */}
-          <div className="w-full h-full overflow-auto" tabIndex={0} role="group" aria-label={byParticipant ? 'Messages by participant' : 'Messages in order'}>
-            {byParticipant ? <ByParticipant sequence={sequence} /> : <InOrder sequence={sequence} />}
-          </div>
-        </DiagramFrame>
-      </div>
+    <div className="h-full">
+      <HeaderTools>
+        <HeaderSelect aria-label="Show messages" className="shrink-0 max-sm:w-28" value={byParticipant ? 'participant' : 'time'} onChange={(e) => choose(e.target.value === 'participant')}>
+          <option value="time">In order</option>
+          <option value="participant">By participant</option>
+        </HeaderSelect>
+      </HeaderTools>
+      <DiagramFrame kind="sd" title={`${owner.name}::${operationText(operation)}`}>
+        {/* Scrolls rather than shrinks, so the text keeps its size. */}
+        <div className="w-full h-full overflow-auto" tabIndex={0} role="group" aria-label={byParticipant ? 'Messages by participant' : 'Messages in order'}>
+          {byParticipant ? <ByParticipant sequence={sequence} /> : <InOrder sequence={sequence} />}
+        </div>
+      </DiagramFrame>
     </div>
   );
 }

@@ -7,12 +7,12 @@ import type { SystemElement, SystemListKey, SystemMetaclass, SystemModel } from 
 import { urlIn, type SystemView } from '../utils/areas';
 import { isIn } from '../utils/behaviors';
 import { KIND_LABEL, linkedTo, VIEW_OF, VIEWS } from '../utils/system';
+import TableHeader from './TableHeader';
 import PackageFilter, { usePackageParam } from './PackageFilter';
 import SystemForm from './SystemDiagram/SystemForm';
 import SystemPanel from './SystemDiagram/SystemPanel';
-import { Button, DataTable, EmptyState, Input, Toolbar, type ColumnDef } from './ui';
+import { AddMenu, DataTable, EmptyState, type ColumnDef } from './ui';
 
-const muted = { color: 'var(--text-muted)' } as const;
 const linkClass = 'inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline';
 type Column = ColumnDef<SystemElement>;
 
@@ -60,16 +60,12 @@ export default function SystemFlatTable({ view }: { view: SystemView }) {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached className="max-sm:flex-wrap">
-        <h1 style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 600, color: 'var(--text)' }}>{title}</h1>
-        <span role="status" className="whitespace-nowrap" style={{ fontSize: 'var(--fs-sm)', ...muted }}>{model && `${rows.length} of ${all.length}`}</span>
-        <Toolbar.Spacer />
-        <Input icon="search" size="sm" placeholder={`Search ${many}…`} aria-label={`Search ${many}`} value={text} onChange={(e) => setText(e.currentTarget.value)} width={200} />
+      <TableHeader title={title} shown={model && rows.length} total={model && all.length} search={text} onSearch={setText}>
         <PackageFilter value={packageName} packages={packages} onChange={setPackageName} />
-        {model?.canHold && kinds.map((kind) => <Button key={kind} size="sm" icon="plus" className="max-sm:min-h-11" onClick={() => setAdding(kind)}>Add {KIND_LABEL[kind].toLowerCase()}</Button>)}
-      </Toolbar>
-      {error ? <EmptyState kind="error" attached title="The model could not be read" message={error} action={{ label: 'Try again', onClick: () => void load() }} />
-        : !model ? <EmptyState kind="loading" attached message={`Loading ${many}…`} />
+        {model?.canHold && <AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} />}
+      </TableHeader>
+      {error ? <EmptyState kind="error" title="The model could not be read" message={error} action={{ label: 'Try again', onClick: () => void load() }} />
+        : !model ? <EmptyState kind="loading" message={`Loading ${many}…`} />
           : (
             <div className="flex flex-1 min-h-0">
               <div className="flex flex-col flex-1 min-w-0 min-h-0">
@@ -80,7 +76,7 @@ export default function SystemFlatTable({ view }: { view: SystemView }) {
                   selectedRow={element?.id}
                   resizeKey={`flat-${view}`}
                   stickyHeader
-                  attached
+                  maxHeight="none"
                   showFilterRow
                   pageSize={100}
                   emptyMessage={(
