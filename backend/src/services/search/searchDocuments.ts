@@ -11,8 +11,9 @@ import { metadataOfTag } from '../../uml/library.js';
 import { joinName, packageScope } from '../../uml/names.js';
 import type { ModelReader } from '../../uml/reader.js';
 import { BUILT_IN_PROFILES } from '../../uml/stereotypes.js';
+import { isSystemLink } from '../../uml/system.js';
 import {
-  isClassifier, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlPackage, type UmlProfile, type UmlStateMachine, type UmlVertex,
+  isClassifier, isSystemElement, type SystemMetaclass, type UmlSystemElement, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlPackage, type UmlProfile, type UmlStateMachine, type UmlVertex,
 } from '../../uml/types.js';
 
 export type SearchKind =
@@ -29,6 +30,11 @@ export type SearchKind =
   | 'operation'
   | 'signal'
   | 'state-machine'
+  | 'actor'
+  | 'use-case'
+  | 'component'
+  | 'artifact'
+  | 'node'
   | 'state'
   | 'constraint'
   | 'document'
@@ -79,6 +85,11 @@ export const KIND_TIER: Record<SearchKind, number> = {
   operation: 3,
   signal: 3,
   'state-machine': 3,
+  actor: 2,
+  'use-case': 2,
+  component: 2,
+  artifact: 3,
+  node: 3,
   literal: 3,
   state: 4,
   constraint: 4,
@@ -237,6 +248,12 @@ function profilesInUse(model: UmlModel): UmlProfile[] {
   return [...BUILT_IN_PROFILES.map(profileToUml).filter((p) => wanted.has(p.name)), ...model.profiles.filter((p) => p.origin !== 'metadata')];
 }
 
+/** What each is called here, and the diagram it is on. */
+const SYSTEM_KINDS: Record<SystemMetaclass, [SearchKind, string]> = {
+  Actor: ['actor', 'use-case'], UseCase: ['use-case', 'use-case'], Component: ['component', 'component'],
+  Artifact: ['artifact', 'deployment'], Node: ['node', 'deployment'], Device: ['node', 'deployment'], ExecutionEnvironment: ['node', 'deployment'],
+};
+
 class PackageDocs {
   private readonly docs: SearchDoc[] = [];
   private readonly path: string;
@@ -254,7 +271,9 @@ class PackageDocs {
     this.add('package', `package:${path}`, path, pkg.description, words('package', unit as string | undefined), route);
     this.rules(pkg.ownedRules, '', route);
     for (const e of pkg.packagedElements) {
-      if (e.metaclass === 'Association') this.association(e);
+      if (isSystemElement(e)) this.systemElement(e);
+      else if (isSystemLink(e, this.scope, this.reader.index)) continue; // found by what it links
+      else if (e.metaclass === 'Association') this.association(e);
       else if (e.metaclass === 'Package') {
         const at = `/cases/${e.id}`;
         this.add('case', `case:${e.id}`, e.name, e.description, words('case', ...(e.elementImports ?? [])), at);
@@ -320,6 +339,12 @@ class PackageDocs {
       const name = r.name ?? kind;
       this.add(kind, `${kind}:${this.path}:${r.id ?? `${owner}:${i}:${name}`}`, name, textOf(r), words(kind, owner, ...tagTexts(r)), kind === 'rule' ? tab(route, 'rules') : route, owner);
     });
+  }
+
+  private systemElement(e: UmlSystemElement): void {
+    const [kind, view] = SYSTEM_KINDS[e.metaclass];
+    this.add(kind, `${kind}:${e.id}`, e.name, e.description, words(kind.replace('-', ' '), e.metaclass, ...this.stereotypes(e), ...(e.extensionPoints ?? [])),
+      `/diagram/${encodeURIComponent(this.path)}?view=${view}&of=${encodeURIComponent(e.id ?? '')}`);
   }
 
   private association(a: UmlAssociation): void {

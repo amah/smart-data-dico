@@ -5,12 +5,21 @@ import { profileToUml } from './fromDictionary.js';
 import { LIBRARY_PROFILES } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
 import { BUILT_IN_PROFILES } from './stereotypes.js';
-import type { UmlAction, UmlClassifier, UmlConstraint, UmlElement, UmlModel, UmlProperty, UmlStateMachine, UmlStereotype, UmlVertex } from './types.js';
+import { isSystemLink, linked, mapReferences, REFERENCES } from './system.js';
+import {
+  isSystemElement, type UmlAction, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlProperty, type UmlStateMachine,
+  type UmlStereotype, type UmlSystemElement, type UmlVertex,
+} from './types.js';
 
 export interface Problem { severity: 'error' | 'warning'; at: string; message: string }
 
 /** Kept as they were found, so there is nothing to check in them. */
 const OPEN = new Set(['dico::Preserved']);
+
+const SAYS: Record<string, string> = {
+  generalizations: 'specializes', subjects: 'is about', includes: 'includes', extends: 'extends', provided: 'provides', required: 'requires',
+  realizations: 'is realized by', manifestations: 'contains', deployments: 'has deployed',
+};
 
 export function checkModel(model: UmlModel): Problem[] {
   const problems: Problem[] = [];
@@ -117,6 +126,28 @@ export function checkModel(model: UmlModel): Problem[] {
     c.nestedClassifiers?.forEach((n) => classifier(n, at));
   };
 
+  const system = (e: UmlSystemElement, scope: string) => {
+    const at = joinName(scope, e.name);
+    element(e, e.metaclass, at);
+    mapReferences(e, (ref, wanted, what) => refers(ref, scope, wanted, at, SAYS[what]));
+    e.extends?.forEach((x) => {
+      const extended = index.resolve(x.extendedCase, scope, ofMetaclass('UseCase'))?.element as UmlSystemElement | undefined;
+      if (extended && x.extensionPoint && !extended.extensionPoints?.includes(x.extensionPoint)) add('error', at, `extends ${extended.name} at '${x.extensionPoint}', which isn't one of its extension points`);
+    });
+    // UML forbids both going round in a circle.
+    for (const key of ['includes', 'generalizations'] as const) {
+      const wanted = REFERENCES[e.metaclass][key];
+      const seen = new Set<unknown>();
+      const reaches = (from: UmlSystemElement, where: string): boolean => (from[key] ?? []).some((ref) => {
+        const found = wanted && index.resolve(ref, where, wanted);
+        if (!found || seen.has(found)) return false;
+        seen.add(found);
+        return found.element === e || reaches(found.element as UmlSystemElement, packageScope(found.packagePath!));
+      });
+      if (reaches(e, scope)) add('error', at, `${SAYS[key]} itself`);
+    }
+  };
+
   // ── The whole model
   model.packagedElements.forEach((t) => classifier(t, ''));
   model.ownedRules?.forEach((r) => constraint(r, '', `constraint ${r.name}`));
@@ -125,7 +156,11 @@ export function checkModel(model: UmlModel): Problem[] {
     element(p, 'Package', scope);
     p.ownedRules?.forEach((r) => constraint(r, scope, `${scope}, constraint ${r.name}`));
     for (const e of p.packagedElements) {
-      if (e.metaclass === 'Association') {
+      if ('memberEnds' in e && isSystemLink(e, scope, index)) {
+        const at = `${scope}, ${e.metaclass === 'Association' ? 'association' : 'communication path'} ${e.name ?? e.id}`;
+        element(e, e.metaclass, at);
+        e.memberEnds.forEach((end) => { multiplicity(end.multiplicity, at); refers(end.type, scope, linked(e), at, 'links'); });
+      } else if ('memberEnds' in e) {
         const at = `${scope}, association ${e.name ?? e.id}`;
         element(e, 'Association', at);
         e.memberEnds.forEach((end) => property(end, scope, at));
@@ -135,7 +170,8 @@ export function checkModel(model: UmlModel): Problem[] {
         element(e, 'Package', at);
         e.elementImports?.forEach((r) => refers(r, scope, aClassifier, at, 'imports'));
         e.ownedRules?.forEach((r) => constraint(r, scope, `${at}, constraint ${r.name}`));
-      } else classifier(e, scope);
+      } else if (isSystemElement(e)) system(e, scope);
+      else classifier(e, scope);
     }
   }
 
@@ -143,7 +179,7 @@ export function checkModel(model: UmlModel): Problem[] {
   const ids = new Map<string, string>();
   for (const n of index.all) {
     if (n.metaclass !== 'View' && n.qualified) {
-      const kind = n.metaclass === 'Property' || n.metaclass === 'Operation' || n.metaclass === 'Package' ? n.metaclass : 'type';
+      const kind = n.metaclass === 'Property' || n.metaclass === 'Operation' || n.metaclass === 'Package' || isSystemElement(n) ? n.metaclass : 'type';
       const key = `${kind} ${n.qualified}`;
       names.set(key, (names.get(key) ?? 0) + 1);
     }

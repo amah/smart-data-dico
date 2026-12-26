@@ -5,7 +5,7 @@
  * stereotypes give it, so a new kind can't be forgotten: what isn't known here
  * comes out as a property.
  */
-import type { LinkedAction, LinkedClassifier, ModelReader, TypeRef } from './reader.js';
+import type { LinkedAction, LinkedClassifier, LinkedSystemElement, ModelReader, TypeRef } from './reader.js';
 import type { UmlConstraint, UmlPackage } from './types.js';
 
 export type ChangeStatus = 'added' | 'removed' | 'changed' | 'moved' | 'unchanged';
@@ -99,13 +99,21 @@ function packagesOf(reader: ModelReader): Raw[] {
     const linked = reader.association(a);
     return { ...linked, memberEnds: linked.memberEnds.map((e) => linkTypes(e as unknown as Raw)) } as unknown as Raw;
   }]));
+  const systems = new Map<object, () => Raw>([
+    ...reader.systemElements.map((e) => [e.element, () => linkNames(reader.systemElement(e))] as const),
+    ...reader.systemLinks.map((a) => [a.element, () => {
+      const linked = reader.systemLink(a);
+      return { ...linked, memberEnds: linked.memberEnds.map((x) => linkTypes(x as unknown as Raw)) } as unknown as Raw;
+    }] as const),
+  ]);
   return reader.model.packages.map((p) => {
     const scope = p.path.split('/').join('::');
     const element = (e: UmlPackage['packagedElements'][number]): Raw => {
       const known = classifiers.get(e) ?? associations.get(e);
       if (known) return known();
       if (e.metaclass === 'Package') return { ...e, metaclass: 'View', elementImports: e.elementImports?.map((n) => refTo(reader, n, scope)), ownedRules: rules(reader, e.ownedRules, scope) };
-      return e as unknown as Raw;
+      const system = systems.get(e);
+      return system ? system() : (e as unknown as Raw);
     };
     return { ...p, name: p.path, metaclass: 'Package', ownedRules: rules(reader, p.ownedRules, scope), packagedElements: p.packagedElements.map(element) } as unknown as Raw;
   });
@@ -125,6 +133,15 @@ const refTo = (reader: ModelReader, name: string, scope: string): Ref => link(re
 const link = (r: TypeRef): Ref => new Ref(r.name, r.id, r.package, !r.metaclass);
 const rules = (reader: ModelReader, list: UmlConstraint[] | undefined, scope: string) =>
   list?.map((r) => ({ ...r, constrainedElements: r.constrainedElements?.map((n) => refTo(reader, n, scope)) }));
+
+/** An actor, a component… with what it refers to by id. */
+function linkNames(e: LinkedSystemElement): Raw {
+  const isRef = (x: unknown): x is TypeRef => !!x && typeof x === 'object' && 'name' in x;
+  return Object.fromEntries(Object.entries(e).map(([key, v]) => {
+    if (key === 'extends') return [key, e.extends?.map((x) => ({ ...x, extendedCase: link(x.extendedCase) }))];
+    return [key, Array.isArray(v) && v.every(isRef) ? v.map(link) : v];
+  }));
+}
 
 const linkTypes = (e: Raw): Raw => (e.type ? { ...e, type: link(e.type as TypeRef) } : e);
 

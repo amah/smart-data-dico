@@ -29,6 +29,9 @@ my-project/
     ├── package.uml.yaml              # the package itself, and its rules
     ├── Order.uml.yaml                # one class, with its operations and state machines
     ├── associations.uml.yaml
+    ├── use-cases.uml.yaml            # actors and use cases
+    ├── components.uml.yaml
+    ├── deployment.uml.yaml           # artifacts, nodes and connections between them
     └── Ordering.case.uml.yaml        # a business view
 ```
 
@@ -93,6 +96,51 @@ An end is a property **typed by the class it leads to**. The first line reads "a
 - **Operations** (`ownedOperations`): `ownedParameters` (`direction: return` for the result), `visibility`, `isQuery` (`true` query, `false` command). `method` lists UML actions in order: `AddStructuralFeatureValueAction`, `SendSignalAction`, `AcceptEventAction`, `CallOperationAction`, `CallBehaviorAction`, `ConditionalNode`.
 - **Signals**: the events. One nested in a class is sent by that class.
 - **State machines** (`ownedBehaviors`): `subvertices` (`State`, `FinalState`, and a `Pseudostate` of kind `initial`) and `transitions` (`source`, `target`, `trigger`, `guard`, `effect`). A transition from any state leaves a composite state, `AnyState`, that groups all states that aren't final.
+
+## Use cases, components and deployment
+
+These say what is around the classes. They are optional, and exist only in this format.
+
+```yaml
+package: order-service
+packagedElements:
+  - metaclass: Actor
+    name: Customer
+  - metaclass: UseCase
+    name: Place an order
+    subjects: [ Shop ]                # the component that offers it
+    includes: [ Sign in ]
+    extensionPoints: [ payment ]
+  - metaclass: UseCase
+    name: Apply a voucher
+    extends:
+      - { extendedCase: Place an order, extensionPoint: payment, condition: the customer has one }
+  - metaclass: Association            # who takes part
+    memberEnds:
+      - { type: Customer }
+      - { type: Place an order }
+
+  - metaclass: Component
+    name: Shop
+    provided: [ Ordering ]            # interfaces
+    required: [ Payments ]
+    realizations: [ Order, Quote ]    # classes that implement it
+
+  - metaclass: Artifact
+    name: shop.war
+    manifestations: [ Shop ]          # what it contains
+  - metaclass: ExecutionEnvironment   # or Node, or Device
+    name: Tomcat
+    deployments: [ shop.war ]
+  - metaclass: CommunicationPath
+    memberEnds:
+      - { type: Tomcat }
+      - { type: Database server }
+```
+
+`generalizations` works for actors and use cases as for classes. An actor may have the name of a class. The checker reports names that lead nowhere or to the wrong kind of element, an `extensionPoint` that the extended case doesn't have, and use cases that include themselves, directly or through others.
+
+A case (`*.case.uml.yaml`) is something else: a selection of classes to look at together.
 
 ## Your metamodel: profiles
 
@@ -174,6 +222,8 @@ The model diff reads commits from before the conversion through the same convert
 | `validation`, `constraints`, `rules` | `validation::…`; `ownedRules` with `persistence::…` or `governance::BusinessRule` |
 | `dico.config.json` `types[]` | shared types |
 | actions, events, cases | operations, signals, packages with `dico::Case` |
+
+The earlier format has no room for use cases, actors, components, artifacts and nodes, so `--back` refuses to convert a project that has them, and names them.
 
 Keys without a UML meaning are kept under `dico::Preserved` and reported.
 

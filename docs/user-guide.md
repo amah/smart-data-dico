@@ -226,6 +226,20 @@ own address, so you can send a link to it.
 receives each. A name opens it on the page of its class; **Activity**, **Sequence** and **State
 machine** open the diagram.
 
+### Use cases, components and deployment
+
+**Diagrams** and **Tables** both list these three. They need a project in the UML format: use **Convert to
+UML…** in the project menu for an older one.
+
+- **Use cases**: who does what with the system. Actors are linked to use cases, which can include,
+  extend or specialize others, and are drawn inside the component they belong to.
+- **Components**: the parts of the system. Two are connected when one provides an interface that the
+  other needs. An interface is an entity with the kind **Interface**, set in its Definition tab.
+- **Deployment**: the machines and servers (nodes), and the artifacts installed on them.
+
+Use the **Add** buttons above the diagram or table. Click an element for its details, where you can also
+edit or delete it. Deleting one removes its relations and leaves the others in the model.
+
 ## Version Control
 
 The system includes version control to track changes to your data dictionaries.
@@ -287,6 +301,9 @@ diagram. The links next to it lead to the activities it uses and to what uses it
 - **Sequences**: who takes part when an action is called, and the messages between them. It is
   worked out from the steps of the actions, so there is nothing more to model. An external system
   has a dashed box, and a signal ends in a dot when nothing in the model waits for it.
+
+  **By participant** shows the same messages as a communication diagram: who talks to whom, numbered
+  in order, `1.2` being part of `1`.
 
 All three are edited in the State Machines and Actions tabs of the entity.
 

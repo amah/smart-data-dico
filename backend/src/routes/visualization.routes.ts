@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getGraphData, getImpactAnalysis, getLineage } from '../controllers/serviceController.js';
-import { getBehaviors, getChanges, getClassifier, getDiagramModel, getPackageOverview } from '../controllers/umlController.js';
+import { deleteSystem, getBehaviors, getChanges, getClassifier, getDiagramModel, getPackageOverview, getSystemModel, postSystemElement } from '../controllers/umlController.js';
 import { diagramController } from '../controllers/diagramController.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
@@ -14,6 +14,9 @@ router.get('/api/uml/packages', getPackageOverview);
 router.get('/api/uml/behaviors', getBehaviors);
 router.get('/api/uml/classifier', getClassifier);
 router.get('/api/uml/changes', getChanges);
+router.get('/api/uml/system', getSystemModel);
+router.post('/api/uml/system', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), postSystemElement);
+router.delete('/api/uml/system/:id', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), deleteSystem);
 // Impact analysis & lineage
 router.get('/api/entities/:uuid/impact', getImpactAnalysis);
 router.get('/api/entities/:uuid/lineage', getLineage);

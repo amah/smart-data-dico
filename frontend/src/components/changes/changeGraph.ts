@@ -17,8 +17,9 @@ export interface ChangeBox {
 export interface ChangeLine { key: string; from: string; to: string; kind: 'association' | 'generalization' | 'realization'; status: ChangeNode['status']; label: string }
 export interface ChangeGraph { boxes: ChangeBox[]; lines: ChangeLine[]; /** Changes that a class diagram can't show, such as those of cases. */ others: ChangeNode[] }
 
-const CLASSIFIERS = new Set(['Class', 'Interface', 'DataType', 'Enumeration']);
-const KEYWORDS: Record<string, string> = { Interface: 'interface', DataType: 'dataType', Enumeration: 'enumeration' };
+const CLASSIFIERS = new Set(['Class', 'Interface', 'DataType', 'Enumeration', 'Actor', 'UseCase', 'Component', 'Artifact', 'Node', 'Device', 'ExecutionEnvironment']);
+const KEYWORDS: Record<string, string> = { Interface: 'interface', DataType: 'dataType', Enumeration: 'enumeration', Actor: 'actor', UseCase: 'use case', Component: 'component', Artifact: 'artifact', Node: 'node', Device: 'device', ExecutionEnvironment: 'executionEnvironment' };
+const LINKS = new Set(['Association', 'CommunicationPath']);
 const RELATIONS = { generalizations: 'generalization', interfaceRealizations: 'realization' } as const;
 
 export function memberText(node: ChangeNode, parent?: ChangeNode): string {
@@ -46,7 +47,7 @@ export function changeGraph(packages: ChangeNode[]): ChangeGraph {
   for (const p of packages) {
     const rest: ChangeNode[] = [];
     for (const n of p.children) {
-      if (n.metaclass === 'Association') continue;
+      if (LINKS.has(n.metaclass)) continue;
       if (p.metaclass !== 'Package' || !CLASSIFIERS.has(n.metaclass)) { rest.push(n); continue; }
       const own = n.status === 'added' || n.status === 'removed' ? [] : n.properties.filter((x) => !(x.name in RELATIONS) && x.name !== 'name');
       const rows = [...own.map((x) => `~ ${propertyLabel(x)}`), ...n.children.map((c) => memberText(c, n))];
@@ -73,7 +74,7 @@ export function changeGraph(packages: ChangeNode[]): ChangeGraph {
 
   for (const p of packages) {
     for (const n of p.children) {
-      if (n.metaclass === 'Association' && n.ends?.length === 2) {
+      if (LINKS.has(n.metaclass) && n.ends?.length === 2) {
         const isWhole = n.status === 'added' || n.status === 'removed';
         lines.push({
           key: n.key, from: boxOf(n.ends[0], p.name), to: boxOf(n.ends[1], p.name), kind: 'association', status: isWhole || n.status === 'moved' ? n.status : 'changed',

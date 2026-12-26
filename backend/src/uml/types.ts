@@ -117,7 +117,8 @@ export interface UmlClassifier extends UmlElement {
 }
 
 export interface UmlAssociation extends UmlElement {
-  metaclass: 'Association';
+  /** A communication path is an association between nodes. */
+  metaclass: 'Association' | 'CommunicationPath';
   /** Each end is typed by the classifier it leads to; the first belongs to the second's type. */
   memberEnds: [UmlProperty, UmlProperty];
 }
@@ -130,7 +131,34 @@ export interface UmlView extends UmlElement {
   ownedRules?: UmlConstraint[];
 }
 
-export type PackagedElement = UmlClassifier | UmlAssociation | UmlView;
+export const SYSTEM_METACLASSES = ['Actor', 'UseCase', 'Component', 'Artifact', 'Node', 'Device', 'ExecutionEnvironment'] as const;
+export type SystemMetaclass = (typeof SYSTEM_METACLASSES)[number];
+
+/** The use case it is in adds to `extendedCase`, at that point of it and when the condition is met. */
+export interface UmlExtend { extendedCase: string; extensionPoint?: string; condition?: string }
+
+/** What is around the classes. `system.ts` says which of these keys each metaclass has. */
+export interface UmlSystemElement extends UmlElement {
+  metaclass: SystemMetaclass;
+  name: string;
+  isAbstract?: boolean;
+  generalizations?: string[];
+  /** Of a use case: the components it is about, what it always does as well, and what it adds to. */
+  subjects?: string[];
+  includes?: string[];
+  extends?: UmlExtend[];
+  extensionPoints?: string[];
+  /** Of a component: interfaces, and the classes that implement it. */
+  provided?: string[];
+  required?: string[];
+  realizations?: string[];
+  /** Of an artifact: the components in it. */
+  manifestations?: string[];
+  /** Of a node: the artifacts on it. */
+  deployments?: string[];
+}
+
+export type PackagedElement = UmlClassifier | UmlAssociation | UmlView | UmlSystemElement;
 
 export interface UmlPackage extends UmlElement {
   /** Folder of the package: `order-service`, `order-service/archive`. */
@@ -188,3 +216,6 @@ export interface UmlModel {
 
 export const isClassifier = (e: { metaclass?: string }): e is UmlClassifier =>
   (CLASSIFIERS as readonly string[]).includes(e.metaclass ?? '');
+
+export const isSystemElement = (e: { metaclass?: string }): e is UmlSystemElement =>
+  (SYSTEM_METACLASSES as readonly string[]).includes(e.metaclass ?? '');

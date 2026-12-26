@@ -17,7 +17,7 @@ import {
   type WorkspaceHandle, type WorkspaceId, type WriteOpts, type WriteResult,
 } from '../contract/types.js';
 import { SECTIONS, isObject } from '../../uml/dictionaryFormat.js';
-import { CONFIG, UmlEditError, UmlProject } from '../../uml/project.js';
+import { CONFIG, UmlEditError, UmlProject, type UmlEdit } from '../../uml/project.js';
 import type { UmlModel } from '../../uml/types.js';
 import { isUmlFile } from '../../uml/umlFiles.js';
 import { logger } from '../../utils/logger.js';
@@ -215,20 +215,31 @@ export class UmlStorageBackend implements IStorageBackend {
     if (!open.project.view.has(file)) await this.files.delete(ws, path).catch(ignoreMissing);
   }
 
-  /** One change at a time: each starts from the result of the one before. */
   private change(ws: WorkspaceId, changes: (project: UmlProject) => Map<string, unknown>): Promise<void> {
+    return this.inTurn(ws, (project) => {
+      const edits = changes(project);
+      return (latest) => this.edit(() => project.edit(edits, latest));
+    });
+  }
+
+  /** Changes the UML model itself, for what the files of the earlier format can't show. */
+  async changeModel(ws: WorkspaceId, change: (model: UmlModel) => UmlModel): Promise<void> {
+    await this.inTurn(ws, () => (project) => this.edit(() => project.editModel(change)));
+  }
+
+  /** One change at a time: each starts from the result of the one before. */
+  private inTurn(ws: WorkspaceId, prepare: (project: UmlProject) => (latest: UmlProject) => UmlEdit): Promise<void> {
     const run = this.queue.then(async () => {
       const open = await this.uml(ws);
       if (!open) throw new BackendError('The project is no longer in the UML format', 'conflict');
-      const edits = changes(open.project);
-      let edit = this.edit(open.project, edits);
+      const editOf = prepare(open.project);
+      let edit = editOf(open.project);
       if (await this.hasChanged(ws, open, edit.files)) {
         // Edited outside the app meanwhile: keep that, and apply this change on top.
-        const { project } = open;
         this.recheck();
         const latest = await this.uml(ws);
         if (!latest) throw new BackendError('The project is no longer in the UML format', 'conflict');
-        edit = this.edit(project, edits, latest.project);
+        edit = editOf(latest.project);
       }
       await this.save(ws, edit);
     });
@@ -236,9 +247,9 @@ export class UmlStorageBackend implements IStorageBackend {
     return run;
   }
 
-  private edit(project: UmlProject, changes: Map<string, unknown>, latest?: UmlProject) {
+  private edit(make: () => UmlEdit): UmlEdit {
     try {
-      return project.edit(changes, latest);
+      return make();
     } catch (e) {
       throw e instanceof UmlEditError ? new BackendError(e.message, 'invalid-argument', e) : e;
     }
@@ -255,7 +266,7 @@ export class UmlStorageBackend implements IStorageBackend {
     return false;
   }
 
-  private async save(ws: WorkspaceId, { project, files }: ReturnType<UmlProject['edit']>): Promise<void> {
+  private async save(ws: WorkspaceId, { project, files }: UmlEdit): Promise<void> {
     const before = this.open!;
     const stamps = new Map(before.stamps);
     try {

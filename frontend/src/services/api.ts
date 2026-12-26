@@ -1,5 +1,6 @@
 import type { ClassifierDetail, DiagramModel, PackageOverview } from '../types/uml';
 import type { BehaviorList } from '../types/behaviors';
+import type { SystemElementInput, SystemModel } from '../types/system';
 import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
 import type { SearchKind } from '../plugins/search/kinds';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
@@ -47,6 +48,10 @@ export const umlApi = {
     (await api.get('/uml/diagram', { params: scope })).data.data,
   getPackages: async (): Promise<PackageOverview> => (await api.get('/uml/packages')).data.data,
   getBehaviors: async (): Promise<BehaviorList> => (await api.get('/uml/behaviors')).data.data,
+  getSystem: async (): Promise<SystemModel> => (await api.get('/uml/system')).data.data,
+  /** Adds the element, or replaces the one with its id. Gives the id. */
+  saveSystemElement: async (element: SystemElementInput): Promise<string> => (await api.post('/uml/system', element)).data.data.id,
+  deleteSystemElement: async (id: string): Promise<void> => { await api.delete(`/uml/system/${encodeURIComponent(id)}`); },
   getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
     (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
 };

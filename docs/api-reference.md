@@ -600,6 +600,26 @@ what refers to it (`data.specializations`, `data.usedBy`).
 
 Both answer `404` when the package or classifier doesn't exist.
 
+```http
+GET /uml/system
+POST /uml/system
+DELETE /uml/system/{id}
+```
+
+What is around the classes: `data.elements` (actors, use cases, components, artifacts and nodes) and
+`data.links` between them, with the `interfaces` and `classes` they can refer to. `canHold` is false for
+a project in the earlier format, which can only be read.
+
+`POST` adds an element, or replaces the one with the `id` given, and answers with its `id`. It refers to
+others by id, and `linked` lists those it is linked to:
+
+```json
+{ "metaclass": "UseCase", "package": "orders", "name": "Place an order", "includes": ["<id>"], "linked": ["<id of an actor>"] }
+```
+
+A change the model can't hold is refused with the reason in `message`, and nothing is written. `DELETE`
+also removes what refers to the element. Both are for editors and administrators.
+
 ### Graph Data
 
 #### Get Graph Data

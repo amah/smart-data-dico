@@ -9,7 +9,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { usePlace } from '../hooks/usePlace';
-import { isBehaviorView, urlIn } from '../utils/areas';
+import { isBehaviorView, isSystemView, urlIn } from '../utils/areas';
 import { Icon, type IconName } from './ui';
 import BookmarkMenu, { useVisits } from './BookmarkMenu';
 import PackageExplorer from './PackageExplorer';
@@ -37,6 +37,9 @@ const SECTIONS: Section[] = [
     to: '/diagram', label: 'Diagrams', icon: 'diagram', under: ['/diagram'],
     pages: [
       { to: '/diagram', label: 'Packages and classes', icon: 'diagram', view: 'classes' },
+      { to: '/diagram?view=use-case', label: 'Use cases', icon: 'eye', view: 'use-case' },
+      { to: '/diagram?view=component', label: 'Components', icon: 'columns', view: 'component' },
+      { to: '/diagram?view=deployment', label: 'Deployment', icon: 'layers', view: 'deployment' },
       { to: '/diagram?view=state-machine', label: 'State machines', icon: 'branch', view: 'state-machine' },
       { to: '/diagram?view=activity', label: 'Activities', icon: 'compare', view: 'activity' },
       { to: '/diagram?view=sequence', label: 'Sequences', icon: 'rows', view: 'sequence' },
@@ -48,6 +51,9 @@ const SECTIONS: Section[] = [
       { to: '/flat/packages', label: 'Packages', icon: 'folder' },
       { to: '/flat/entities', label: 'Entities', icon: 'layers' },
       { to: '/flat/attributes', label: 'Attributes', icon: 'rows' },
+      { to: '/flat/use-cases', label: 'Use cases', icon: 'eye' },
+      { to: '/flat/components', label: 'Components', icon: 'columns' },
+      { to: '/flat/deployment', label: 'Deployment', icon: 'layers' },
       { to: '/flat/state-machines', label: 'State machines', icon: 'branch' },
       { to: '/flat/activities', label: 'Activities', icon: 'compare' },
       { to: '/flat/events', label: 'Events', icon: 'sparkle' },
@@ -99,7 +105,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
   // The pages of one package stay on that package.
   const pageUrl = ({ to, view }: Page) => {
     if (!place?.package) return to;
-    if (view) return urlIn('diagrams', { package: place.package, view: isBehaviorView(view) ? view : undefined });
+    if (view) return urlIn('diagrams', { package: place.package, view: isBehaviorView(view) || isSystemView(view) ? view : undefined });
     return to.startsWith('/flat/') && to !== '/flat/packages' ? `${to}?package=${encodeURIComponent(place.package)}` : to;
   };
   const isCurrent = ({ to, view }: Page) => (view ? view === (place?.view ?? 'classes') : isUnder(pathname, to));

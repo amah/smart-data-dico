@@ -7,7 +7,7 @@
 import { LIBRARY_NAMES, metadataOfTag, type MetadataScope } from './library.js';
 import { aClassifier, joinName, NameIndex, packageScope, type Named } from './names.js';
 import { stereotypeId } from './stereotypes.js';
-import type { AppliedStereotypes, UmlClassifier, UmlLiteral, UmlModel, UmlProperty, UmlStateMachine, UmlTransition } from './types.js';
+import { isClassifier, type AppliedStereotypes, type UmlClassifier, type UmlLiteral, type UmlModel, type UmlProperty, type UmlStateMachine, type UmlTransition } from './types.js';
 
 export interface KnownTags {
   /** Metadata name → where its value is kept. */
@@ -34,7 +34,7 @@ export class Known {
         } else if (e.metaclass === 'Package') {
           this.add(e.id, e.appliedStereotypes, 'package');
           e.ownedRules?.forEach((r) => this.add(r.id, r.appliedStereotypes, 'rule'));
-        } else this.classifier(e, scope, index);
+        } else if (isClassifier(e)) this.classifier(e, scope, index);
       });
     });
     model.ownedRules?.forEach((r) => this.add(r.id, r.appliedStereotypes, 'rule'));

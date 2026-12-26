@@ -7,10 +7,11 @@ import { stereotypesOf } from '../models/umlStructure.js';
 import { profileToUml } from './fromDictionary.js';
 import { LIBRARY_NAMES } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Named } from './names.js';
+import { isSystemLink, linked, mapReferences } from './system.js';
 import { BUILT_IN_PROFILES, stereotypeId } from './stereotypes.js';
 import {
-  isClassifier, type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlModel, type UmlOperation,
-  type UmlParameter, type UmlProperty, type UmlStateMachine, type UmlTransition,
+  isClassifier, isSystemElement, type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlModel, type UmlOperation,
+  type UmlParameter, type UmlProperty, type UmlStateMachine, type UmlTransition, type UmlExtend, type UmlSystemElement,
 } from './types.js';
 
 /** What a name stands for. Only `name` is there when nothing has that name. */
@@ -59,6 +60,13 @@ export interface LinkedAssociation extends Omit<UmlAssociation, 'memberEnds'> {
   memberEnds: [LinkedProperty, LinkedProperty];
 }
 
+type Lists = 'generalizations' | 'subjects' | 'includes' | 'provided' | 'required' | 'realizations' | 'manifestations' | 'deployments';
+export type LinkedSystemElement = Omit<UmlSystemElement, Lists | 'extends'> & Partial<Record<Lists, TypeRef[]>> & {
+  package: string;
+  stereotypes?: string[];
+  extends?: Array<Omit<UmlExtend, 'extendedCase'> & { extendedCase: TypeRef }>;
+};
+
 export interface Located<T> { element: T; package: string; scope: string }
 
 /** Ids of the stereotypes applied to an element, leaving out the library ones and custom data. */
@@ -103,6 +111,9 @@ export class ModelReader {
   /** Classes, interfaces, data types and enumerations directly in a package. */
   readonly classifiers: Array<Located<UmlClassifier>> = [];
   readonly associations: Array<Located<UmlAssociation>> = [];
+  /** Actors, use cases, components, artifacts and nodes, and the links between them. */
+  readonly systemElements: Array<Located<UmlSystemElement>> = [];
+  readonly systemLinks: Array<Located<UmlAssociation>> = [];
 
   constructor(readonly model: UmlModel) {
     this.index = NameIndex.of(model);
@@ -110,7 +121,9 @@ export class ModelReader {
     for (const p of model.packages) {
       const at = { package: p.path, scope: packageScope(p.path) };
       for (const element of p.packagedElements) {
-        if (element.metaclass === 'Association') this.associations.push({ element, ...at });
+        if (isSystemElement(element)) this.systemElements.push({ element, ...at });
+        else if (isSystemLink(element, at.scope, this.index)) this.systemLinks.push({ element: element as UmlAssociation, ...at });
+        else if (element.metaclass === 'Association') this.associations.push({ element, ...at });
         else if (isClassifier(element) && element.metaclass !== 'Signal') this.classifiers.push({ element, ...at });
       }
     }
@@ -150,6 +163,16 @@ export class ModelReader {
   association({ element: a, package: path, scope }: Located<UmlAssociation>): LinkedAssociation {
     const [first, second] = a.memberEnds;
     return defined({ ...a, package: path, stereotypes: this.stereotypesOf(a.appliedStereotypes), memberEnds: [this.typed(first, scope), this.typed(second, scope)] });
+  }
+
+  systemElement({ element: e, package: path, scope }: Located<UmlSystemElement>): LinkedSystemElement {
+    const linkedNames = mapReferences(e, (ref, wanted) => this.ref(ref, scope, wanted));
+    return defined({ ...linkedNames, package: path, stereotypes: this.stereotypesOf(e.appliedStereotypes) } as unknown as LinkedSystemElement);
+  }
+
+  systemLink({ element: a, package: path, scope }: Located<UmlAssociation>): LinkedAssociation {
+    const [first, second] = a.memberEnds.map(({ type, ...end }): LinkedProperty => (type === undefined ? end : { ...end, type: this.ref(type, scope, linked(a)) }));
+    return defined({ ...a, package: path, stereotypes: this.stereotypesOf(a.appliedStereotypes), memberEnds: [first, second] });
   }
 
   /** The elements a constraint is about. */

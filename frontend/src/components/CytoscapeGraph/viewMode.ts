@@ -10,6 +10,7 @@
  *     legend toggle overlays the ORM class model derived from `orm.*` (#184/#185).
  *   - `physical`   — DB table model derived from `physical.*` + `constraints[]` (#186/#187).
  *   - `state-machine`, `activity`, `sequence` — UML diagrams of one behaviour of a class at a time.
+ *   - `use-case`, `component`, `deployment` — UML diagrams of what is around the classes.
  *   - `process`    — how the actions and events of a package trigger each other.
  *
  * This module is the single source of truth for the mode list, labels and the
@@ -17,9 +18,11 @@
  * unit-tested in isolation and reused by both the page and the element builder.
  */
 
-export type ViewMode = 'packages' | 'structural' | 'physical' | 'state-machine' | 'activity' | 'sequence' | 'process';
+export type ViewMode = 'packages' | 'structural' | 'physical' | 'use-case' | 'component' | 'deployment' | 'state-machine' | 'activity' | 'sequence' | 'process';
 
-export const VIEW_MODES: readonly ViewMode[] = ['packages', 'structural', 'physical', 'state-machine', 'activity', 'sequence', 'process'] as const;
+export const VIEW_MODES: readonly ViewMode[] = [
+  'packages', 'structural', 'physical', 'use-case', 'component', 'deployment', 'state-machine', 'activity', 'sequence', 'process',
+] as const;
 
 export const DEFAULT_VIEW_MODE: ViewMode = 'structural';
 
@@ -32,6 +35,9 @@ export const VIEW_MODE_LABELS: Record<ViewMode, string> = {
   packages: 'Packages',
   structural: 'Classes',
   physical: 'Physical',
+  'use-case': 'Use cases',
+  component: 'Components',
+  deployment: 'Deployment',
   'state-machine': 'State machines',
   activity: 'Activities',
   sequence: 'Sequences',

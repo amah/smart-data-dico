@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { dictionaryToUml, type Conversion } from './convert.js';
 import { CONFIG, UmlProject } from './project.js';
+import { isClassifier } from './types.js';
 import { isUmlFile, UML_VERSION } from './umlFiles.js';
 
 const TEXT = /\.(ya?ml|json|md)$/i;
@@ -88,7 +89,7 @@ function plan(root: string): { summary: ConversionPlan; files: Map<string, strin
     summary: {
       name: model.name,
       packages: model.packages.length,
-      classes: elements.filter((e) => e.metaclass !== 'Association' && e.metaclass !== 'Package').length,
+      classes: elements.filter(isClassifier).length,
       associations: elements.filter((e) => e.metaclass === 'Association').length,
       added: [...files.keys()].filter((f) => !replaced.includes(f)).sort(),
       replaced: replaced.sort(),

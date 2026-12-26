@@ -69,7 +69,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
       const place = placeAt(location.pathname, location.search)!;
       const table = place.area === 'tables' ? pathSegments[1] : undefined;
       items.push(table ? { label: 'Tables', path: '/flat/packages' } : { label: 'Diagrams', path: '/diagram' });
-      const views = { 'state-machine': 'State machines', activity: 'Activities', sequence: 'Sequences' };
+      const views = { 'use-case': 'Use cases', component: 'Components', deployment: 'Deployment', 'state-machine': 'State machines', activity: 'Activities', sequence: 'Sequences' };
       if (!table && place.view) items.push({ label: views[place.view], path: urlIn('diagrams', { view: place.view }) });
       if (place.package) items.push({ label: place.package, path: urlIn(place.area, { package: place.package, view: place.view }) });
       if (place.entity) items.push({ label: place.entity.name, path: urlIn(place.area, place) });

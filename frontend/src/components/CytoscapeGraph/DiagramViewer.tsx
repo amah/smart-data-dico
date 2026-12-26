@@ -11,9 +11,10 @@ import DiagramViewTabs from './DiagramViewTabs';
 import { DEFAULT_VIEW_MODE, VIEW_MODES, isViewMode, type ViewMode } from './viewMode';
 import { usePlace } from '../../hooks/usePlace';
 import { useStoredState } from '../../hooks/useStoredState';
-import { isBehaviorView } from '../../utils/areas';
+import { isBehaviorView, isSystemView } from '../../utils/areas';
 import type { GraphMode } from './CytoscapeGraph.types';
 import PackageDiagram from '../PackageDiagram/PackageDiagram';
+import SystemDiagram from '../SystemDiagram/SystemDiagram';
 import BehaviorViewer from '../BehaviorDiagram/BehaviorViewer';
 import { SagaDiagram } from '../../plugins/data-dictionary/components/saga/SagaDiagram';
 
@@ -33,12 +34,12 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
   const modes = service ? VIEW_MODES.filter((m) => m !== 'packages') : VIEW_MODES;
   const initial = service ? storedView : isAboutClasses ? DEFAULT_VIEW_MODE : 'packages';
   const asked = modes.find((m) => m === urlView);
-  const viewMode: ViewMode = asked ?? modes.find((m) => m === initial && !isBehaviorView(m)) ?? DEFAULT_VIEW_MODE;
+  const viewMode: ViewMode = asked ?? modes.find((m) => m === initial && !isBehaviorView(m) && !isSystemView(m)) ?? DEFAULT_VIEW_MODE;
   const place = usePlace();
 
   const show = useCallback((next: ViewMode, of?: string) => {
     // Behaviours have their own entries in the menu: a package opens on its classes.
-    if (service && !isBehaviorView(next)) setStoredView(next);
+    if (service && !isBehaviorView(next) && !isSystemView(next)) setStoredView(next);
     setSearchParams((current) => {
       const params = new URLSearchParams(current);
       if (next === (service ? DEFAULT_VIEW_MODE : 'packages')) params.delete('view');
@@ -62,6 +63,8 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
           <PackageDiagram />
         ) : viewMode === 'process' ? (
           <SagaDiagram service={service} />
+        ) : isSystemView(viewMode) ? (
+          <SystemDiagram key={viewMode} service={service} view={viewMode} selected={searchParams.get('of') ?? undefined} />
         ) : isBehaviorView(viewMode) ? (
           <BehaviorViewer
             service={service}

@@ -3,6 +3,7 @@ import { differences, readDictionary, sorted, writeDictionary, type ProjectFiles
 import { checkModel, type Problem } from './checkModel.js';
 import { toUml } from './fromDictionary.js';
 import { toDictionary } from './toDictionary.js';
+import { ModelReader } from './reader.js';
 import type { UmlModel } from './types.js';
 import { readUml, writeUml } from './umlFiles.js';
 
@@ -34,5 +35,14 @@ export function dictionaryToUml(input: ProjectFiles, name: string): Conversion {
 export function umlToDictionary(input: ProjectFiles): Conversion {
   const { model, otherFiles } = readUml(input);
   const { project, limits } = toDictionary(model);
-  return { files: writeDictionary(project), model, otherFiles, notes: limits, losses: [], problems: checkModel(model) };
+  return { files: writeDictionary(project), model, otherFiles, notes: limits, losses: lostGoingBack(model), problems: checkModel(model) };
+}
+
+/** Elements the earlier format can't hold at all. */
+function lostGoingBack(model: UmlModel): string[] {
+  const { systemElements, systemLinks } = new ModelReader(model);
+  return [
+    ...systemElements.map(({ element: e, package: path }) => `${e.metaclass} ${e.name} in ${path}`),
+    ...(systemLinks.length > 0 ? [`${systemLinks.length} links of actors, use cases and nodes`] : []),
+  ];
 }

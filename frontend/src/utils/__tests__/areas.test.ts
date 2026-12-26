@@ -77,3 +77,10 @@ describe('within', () => {
     expect(within(undefined, '/packages/orders')).toBe('/packages/orders');
   });
 });
+
+it('goes between the diagram and the table of use cases, components and nodes', () => {
+  expect(placeAt('/diagram/sales', '?view=use-case&of=u1')).toMatchObject({ area: 'diagrams', package: 'sales', view: 'use-case', of: 'u1' });
+  expect(urlIn('tables', { package: 'sales', view: 'use-case', of: 'u1' })).toBe('/flat/use-cases?package=sales&of=u1');
+  expect(placeAt('/flat/deployment', '?of=n1')).toMatchObject({ area: 'tables', view: 'deployment', of: 'n1' });
+  expect(urlIn('diagrams', { view: 'deployment', of: 'n1' })).toBe('/diagram?view=deployment&of=n1');
+});

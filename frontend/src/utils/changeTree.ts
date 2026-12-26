@@ -10,18 +10,18 @@ const KINDS: Record<string, string> = {
   Model: 'project', Package: 'package', Class: 'class', Interface: 'interface', DataType: 'data type', Enumeration: 'enumeration', Signal: 'event',
   Association: 'association', View: 'case', Property: 'attribute', End: 'association end', EnumerationLiteral: 'value', Operation: 'operation', Parameter: 'parameter',
   StateMachine: 'state machine', State: 'state', FinalState: 'final state', Pseudostate: 'start', Transition: 'transition', Constraint: 'rule', Comment: 'comment',
-  Profile: 'profile', Stereotype: 'stereotype',
+  Profile: 'profile', Stereotype: 'stereotype', UseCase: 'use case', CommunicationPath: 'connection',
 };
 /** UML's name for a kind of element, in the words the app uses. */
 export const kindOf = (node: ChangeNode, parent?: ChangeNode): string => {
-  const key = node.metaclass === 'Property' && parent?.metaclass === 'Association' ? 'End' : node.metaclass;
+  const key = filterKind(node, parent);
   return KINDS[key] ?? words(key);
 };
 
 const PROPERTIES: Record<string, string> = {
   isID: 'identifier', isAbstract: 'abstract', isQuery: 'only reads', generalizations: 'extends', interfaceRealizations: 'implements', defaultValue: 'default value',
   method: 'activity', specification: 'rule', constrainedElements: 'applies to', elementImports: 'contains', effect: 'calls', body: 'text', metaclass: 'kind',
-  profileApplications: 'built-in profiles',
+  profileApplications: 'built-in profiles', subjects: 'system', required: 'needs', provided: 'provides', realizations: 'implemented by', manifestations: 'contains', deployments: 'installed on it',
 };
 const words = (name: string): string => (/[\s_-]/.test(name) ? name : name.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase());
 export const propertyLabel = ({ name }: Pick<PropertyChange, 'name'>): string => PROPERTIES[name] ?? words(name);
@@ -89,7 +89,7 @@ export function filterChanges(nodes: ChangeNode[], { package: only, status, kind
   return nodes.filter((n) => !only || n.name === only).flatMap((n) => visit(n, undefined, !needle));
 }
 
-const filterKind = (node: ChangeNode, parent?: ChangeNode): string => (node.metaclass === 'Property' && parent?.metaclass === 'Association' ? 'End' : node.metaclass);
+const filterKind = (node: ChangeNode, parent?: ChangeNode): string => (node.metaclass === 'Property' && (parent?.metaclass === 'Association' || parent?.metaclass === 'CommunicationPath') ? 'End' : node.metaclass);
 
 /** Kinds of element that changed, with their label, for the filter. */
 export function kindsIn(nodes: ChangeNode[]): Array<{ value: string; label: string }> {

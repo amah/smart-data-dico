@@ -6,7 +6,7 @@
  */
 import { createHash } from 'crypto';
 import { joinName, packageScope } from './names.js';
-import { isClassifier, type UmlClassifier, type UmlConstraint, type UmlModel } from './types.js';
+import { isClassifier, isSystemElement, type UmlClassifier, type UmlConstraint, type UmlModel } from './types.js';
 
 interface Identified { id?: string }
 
@@ -42,7 +42,8 @@ export function visitIdentified(model: UmlModel, visit: (element: Identified, ke
     rules(p.ownedRules, scope);
     for (const e of p.packagedElements) {
       if (isClassifier(e)) classifier(e, scope);
-      else if (e.metaclass === 'Association') visit(e, `${scope} association ${e.name ?? ''} ${e.memberEnds.map((x) => `${x.type} ${x.name ?? ''}`).join(' ')}`);
+      else if ('memberEnds' in e) visit(e, `${scope} ${e.metaclass === 'Association' ? 'association' : 'path'} ${e.name ?? ''} ${e.memberEnds.map((x) => `${x.type} ${x.name ?? ''}`).join(' ')}`);
+      else if (isSystemElement(e)) visit(e, `${scope} ${e.metaclass} ${e.name}`);
       else {
         visit(e, `${scope} view ${e.name}`);
         rules(e.ownedRules, `${scope} view ${e.name}`);

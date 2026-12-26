@@ -13,8 +13,9 @@ import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope } from './n
 import { literalValue } from './known.js';
 import { StereotypeIds } from './reader.js';
 import { stereotypeId } from './stereotypes.js';
+import { isSystemLink } from './system.js';
 import {
-  type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlExpression,
+  isSystemElement, type AppliedStereotypes, type UmlAction, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlExpression,
   type UmlModel, type UmlOperation, type UmlProfile, type UmlProperty, type UmlStateMachine, type UmlStereotype, type UmlVertex, type UmlView,
 } from './types.js';
 
@@ -170,7 +171,8 @@ class Converter {
       rules: (p.ownedRules ?? []).map((r) => this.rule(r, scope)),
     };
     for (const e of p.packagedElements) {
-      if (e.metaclass === 'Association') result.relationships.push(this.association(e, scope));
+      if (isSystemElement(e) || isSystemLink(e, scope, this.index)) continue; // no room for them: see `system.ts`
+      if ('memberEnds' in e) result.relationships.push(this.association(e, scope));
       else if (e.metaclass === 'Package') result.cases.push(this.view(e, scope));
       else if (e.metaclass === 'Signal') result.events.push(this.event(e, scope));
       else {

@@ -6,7 +6,8 @@
 import YAML from 'yaml';
 import { compact, uniquePath, type ProjectFiles, type Raw } from './dictionaryFormat.js';
 import { matching, same } from './merge.js';
-import { CLASSIFIERS, isClassifier, type PackagedElement, type UmlClassifier, type UmlModel, type UmlPackage, type UmlProfile } from './types.js';
+import { sharedFile } from './system.js';
+import { CLASSIFIERS, isClassifier, SYSTEM_METACLASSES, type PackagedElement, type UmlClassifier, type UmlModel, type UmlPackage, type UmlProfile } from './types.js';
 
 export const UML_VERSION = '2.5.1';
 const SUFFIX = '.uml.yaml';
@@ -52,8 +53,7 @@ export function umlDocs(model: UmlModel): Map<string, Raw> {
       if (elements.length > 0) files.set(uniquePath(files, `${path}/${name.replace(/[^\w.-]+/g, '_')}${SUFFIX}`), { package: path, packagedElements: elements });
     };
     packagedElements.filter(isClassifier).filter((e) => e.metaclass !== 'Signal').forEach((e) => put(e.name, [e]));
-    put('associations', packagedElements.filter((e) => e.metaclass === 'Association'));
-    put('signals', packagedElements.filter((e) => e.metaclass === 'Signal'));
+    for (const name of new Set(packagedElements.map(sharedFile))) if (name) put(name, packagedElements.filter((e) => sharedFile(e) === name));
     packagedElements.forEach((e) => { if (e.metaclass === 'Package') put(`${e.name}.case`, [e]); });
   }
   return files;
@@ -134,12 +134,12 @@ export function parseUmlDoc(text: string, path: string): Raw {
   return visit(doc) as Raw;
 }
 
-const METACLASSES: readonly string[] = [...CLASSIFIERS, 'Association', 'Package'];
+const METACLASSES: readonly string[] = [...CLASSIFIERS, 'Association', 'Package', ...SYSTEM_METACLASSES, 'CommunicationPath'];
 
 function checkShape(e: Raw, at: string): void {
   if (!METACLASSES.includes(e?.metaclass)) throw new Error(`${at}: \`metaclass\` must be one of ${METACLASSES.join(', ')}`);
-  if (e.metaclass === 'Association') {
-    if (!Array.isArray(e.memberEnds) || e.memberEnds.length !== 2) throw new Error(`${at}: an Association needs two \`memberEnds\``);
+  if (e.metaclass === 'Association' || e.metaclass === 'CommunicationPath') {
+    if (!Array.isArray(e.memberEnds) || e.memberEnds.length !== 2) throw new Error(`${at}: ${e.metaclass === 'Association' ? 'an Association' : 'a CommunicationPath'} needs two \`memberEnds\``);
   } else if (typeof e.name !== 'string' || !e.name) throw new Error(`${at}: a ${e.metaclass} needs a \`name\``);
 }
 

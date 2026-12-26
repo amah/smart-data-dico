@@ -1,11 +1,15 @@
 import type { Bookmark, BookmarkTarget } from '../types/bookmarks';
-import { placeAt, urlIn, within, type Place } from './areas';
+import { isBehaviorView, placeAt, urlIn, within, type Place } from './areas';
 import { isIn, pageOf } from './behaviors';
 
 const TABLES: Record<string, string> = {
   packages: 'Packages', entities: 'Entities', attributes: 'Attributes', 'state-machines': 'State machines', activities: 'Activities', events: 'Events',
+  'use-cases': 'Use cases', components: 'Components', deployment: 'Deployment',
 };
-const DIAGRAMS = { 'state-machine': 'State machine diagrams', activity: 'Activity diagrams', sequence: 'Sequence diagrams' };
+const DIAGRAMS = {
+  'use-case': 'Use case diagram', component: 'Component diagram', deployment: 'Deployment diagram',
+  'state-machine': 'State machine diagrams', activity: 'Activity diagrams', sequence: 'Sequence diagrams',
+};
 
 /** What the page at an address is about: an element, or else the table or kind of diagram. */
 export function targetAt(pathname: string, search: string): BookmarkTarget | undefined {
@@ -33,7 +37,7 @@ export function targetAt(pathname: string, search: string): BookmarkTarget | und
 /** The element looked at, for the recent items. Tables and lists are one click away anyway. */
 export function visitedAt(pathname: string, search: string): BookmarkTarget | undefined {
   const place = placeAt(pathname, search);
-  if (place?.area === 'diagrams' && place.view && place.of) return { kind: place.view === 'state-machine' ? 'state-machine' : 'activity', id: place.of, name: '' };
+  if (place?.area === 'diagrams' && isBehaviorView(place.view) && place.of) return { kind: place.view === 'state-machine' ? 'state-machine' : 'activity', id: place.of, name: '' };
   const target = targetAt(pathname, search);
   return target?.kind === 'page' ? undefined : target;
 }

@@ -3,6 +3,7 @@ import { listBehaviors } from '../services/behaviorListService.js';
 import { classifierDetail, diagramModel } from '../services/diagramModelService.js';
 import { packageOverview } from '../services/packageOverviewService.js';
 import { loadUmlModel } from '../services/modelSnapshotLoader.js';
+import { deleteSystemElement, readSystemModel, saveSystemElement, SystemModelError } from '../services/systemModelService.js';
 import { VersionError } from '../services/projectGit.js';
 import { compareModels, countChanges } from '../uml/compare.js';
 import { logger } from '../utils/logger.js';
@@ -98,3 +99,36 @@ export const getChanges = async (req: Request, res: Response) => {
     res.status(500).json({ message: 'The versions could not be compared', error: (error as Error).message });
   }
 };
+
+const systemAnswer = async (res: Response, work: () => Promise<unknown>) => {
+  try {
+    res.json({ data: await work() });
+  } catch (error) {
+    if (error instanceof SystemModelError) return res.status(error.status).json({ message: error.message });
+    logger.error(`Actors, components or nodes: ${error}`);
+    res.status(500).json({ message: 'The model could not be read or saved', error: (error as Error).message });
+  }
+};
+
+/**
+ * @swagger
+ * /api/uml/system:
+ *   get:
+ *     summary: Actors, use cases, components, artifacts and nodes, with their links
+ *     tags: [Visualization]
+ *   post:
+ *     summary: Add one of them, or replace the one with the same `id`
+ *     description: Names what it refers to by id. `linked` are the ids of the actors, use cases or nodes it is linked to. For the UML format only (409).
+ *     tags: [Visualization]
+ */
+export const getSystemModel = (_req: Request, res: Response) => systemAnswer(res, readSystemModel);
+export const postSystemElement = (req: Request, res: Response) => systemAnswer(res, async () => ({ id: await saveSystemElement(req.body ?? {}) }));
+
+/**
+ * @swagger
+ * /api/uml/system/{id}:
+ *   delete:
+ *     summary: Remove an element, its links, and what others say about it
+ *     tags: [Visualization]
+ */
+export const deleteSystem = (req: Request, res: Response) => systemAnswer(res, () => deleteSystemElement(req.params.id));

@@ -9,6 +9,7 @@ import { toUml } from './fromDictionary.js';
 import { idFrom, visitIdentified, withIds, withoutIds } from './ids.js';
 import { Known } from './known.js';
 import { mergeModel, same, shortfalls } from './merge.js';
+import { followRenames, sharedFile } from './system.js';
 import { toDictionary } from './toDictionary.js';
 import { isClassifier, type PackagedElement, type UmlConstraint, type UmlModel, type UmlPackage } from './types.js';
 import { isUmlFile, parseUmlDoc, readUmlDocs, umlDocs, UML_VERSION, writeDoc } from './umlFiles.js';
@@ -113,14 +114,7 @@ export class UmlProject {
       else view.set(path, doc);
     }
     const wanted = this.convert(view, this.known);
-    const merged = mergeModel(this.shown, wanted, latest.model);
-    const files = latest.filesFor(withoutIds(merged, latest.addedIds, changedIds(latest.model, merged)));
-    const contents = new Map<string, UmlFile>(latest.files);
-    files.forEach((text, path) => {
-      if (text === undefined) contents.delete(path);
-      else contents.set(path, { text, doc: path === CONFIG ? JSON.parse(text) : parseUmlDoc(text, path) });
-    });
-    const project = new UmlProject(contents, [], latest);
+    const { project, files } = latest.become(followRenames(latest.model, mergeModel(this.shown, wanted, latest.model)));
 
     // Reading the result back must give what was asked for. The files aren't written otherwise.
     const missing = latest === this ? shortfalls(wanted, project.shown).filter((s) => !isGenerated(project.model, s)) : [];
@@ -128,6 +122,27 @@ export class UmlProject {
       throw new UmlEditError(`This change can't be saved from here, because the UML model says more than this screen shows. Edit the UML file instead. ${missing.slice(0, 3).join('; ')}`);
     }
     return { project, files };
+  }
+
+  /** Writes a changed model, for what the view doesn't show. Its elements must have ids. */
+  editModel(change: (model: UmlModel) => UmlModel): UmlEdit {
+    if (this.problems.length > 0) throw new UmlEditError(`Nothing can be saved until this is fixed: ${this.problems.join('; ')}`);
+    const wanted = change(structuredClone(this.model));
+    const edit = this.become(wanted);
+    const missing = shortfalls(wanted, edit.project.model);
+    if (missing.length > 0) throw new UmlEditError(`This change can't be saved: ${missing.slice(0, 3).join('; ')}`);
+    return edit;
+  }
+
+  /** This project with `next` as its model, and the files that change with it. */
+  private become(next: UmlModel): UmlEdit {
+    const files = this.filesFor(withoutIds(next, this.addedIds, changedIds(this.model, next)));
+    const contents = new Map<string, UmlFile>(this.files);
+    files.forEach((text, path) => {
+      if (text === undefined) contents.delete(path);
+      else contents.set(path, { text, doc: path === CONFIG ? JSON.parse(text) : parseUmlDoc(text, path) });
+    });
+    return { project: new UmlProject(contents, [], this), files };
   }
 
   /** The UML model in the files, with an id on every element. */
@@ -205,9 +220,10 @@ export class UmlProject {
         let path = originals.get(originKey(kind, name, key, item));
         if (!path && key !== 'packagedElements') path = holder ?? home;
         if (!path && kind === 'model') path = holder ?? `types.uml.yaml`;
-        if (!path && (e.metaclass === 'Association' || e.metaclass === 'Signal')) {
-          path = paths.find((p) => this.files.get(p)!.doc.packagedElements?.length > 1 && this.files.get(p)!.doc.packagedElements.every((x: PackagedElement) => x.metaclass === e.metaclass))
-            ?? `${folder}${e.metaclass === 'Association' ? 'associations' : 'signals'}.uml.yaml`;
+        const shared = sharedFile(e);
+        if (!path && shared) {
+          path = paths.find((p) => this.files.get(p)!.doc.packagedElements?.length > 1 && this.files.get(p)!.doc.packagedElements.every((x: PackagedElement) => sharedFile(x) === shared))
+            ?? `${folder}${shared}.uml.yaml`;
           if (docs.has(path) && !parts.has(path) && !paths.includes(path)) path = uniquePath(docs, path);
         }
         if (!path) path = uniquePath(new Map([...docs, ...parts]), usual?.get(originKey(kind, name, key, item)) ?? `${folder}${e.name}.uml.yaml`);
