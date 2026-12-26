@@ -186,7 +186,12 @@ export async function saveProfile(name: string, content: string): Promise<Result
 
   const isJson = /^\s*\{/.test(content);
   const keep = existing && /\.json$/i.test(existing.file) === isJson;
-  const file = keep ? existing.file : `${name}.${isJson ? 'json' : 'yaml'}`;
+  const usual = (n: number) => `${name}${n > 1 ? `-${n}` : ''}.${isJson ? 'json' : 'yaml'}`;
+  // A file can be called after another profile than the one it holds.
+  const isTaken = (path: string) => files.some((f) => f !== existing && f.file.toLowerCase() === path.toLowerCase());
+  let n = 1;
+  while (isTaken(usual(n))) n++;
+  const file = keep ? existing.file : usual(n);
   const storage = storageRegistry.getBackend();
   await storage.write(WS, pathOf(`${PROFILES_DIR}/${file}`), content, { createParents: true });
   if (existing && existing.file !== file) await storage.delete(WS, pathOf(`${PROFILES_DIR}/${existing.file}`));

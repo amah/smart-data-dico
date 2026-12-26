@@ -161,6 +161,7 @@ it.each([['Address', 'Place'], ['Order', 'Purchase']])('follows the new name of 
 
 it('saves an event with a payload that has no descriptions', async () => {
   const event = await eventService.create({ name: 'Sent', ownerRef: ID, payload: [{ name: 'orderId', type: 'string' }] } as never);
+  if ('errors' in event) throw new Error('not created');
   await eventService.update(event.uuid, { ...event, description: 'Gone', payload: [{ name: 'orderId', type: 'string' }, { name: 'at', type: 'date' }] } as never);
   const sent = (await find('Order')).element.nestedClassifiers!.find((n) => n.name === 'Sent')!;
   expect(sent).toMatchObject({ description: 'Gone', ownedAttributes: [{ name: 'orderId' }, { name: 'at' }] });

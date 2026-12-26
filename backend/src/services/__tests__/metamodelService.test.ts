@@ -44,6 +44,14 @@ describe('metamodelService, on disk', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('does not write over a file that holds another profile', async () => {
+    fs.mkdirSync(path.dirname(file('x')), { recursive: true });
+    fs.writeFileSync(file('shop.yaml'), 'name: other\n');
+    expect(await saveProfile('shop', SHOP)).toEqual({ success: true });
+    expect(fs.readFileSync(file('shop.yaml'), 'utf8')).toBe('name: other\n');
+    expect(fs.readFileSync(file('shop-2.yaml'), 'utf8')).toBe(SHOP);
+  });
+
   it('changes nothing until a profile is applied', async () => {
     expect(await ids()).toEqual([]);
     expect(await listEffectiveElementStyles()).toEqual([]);

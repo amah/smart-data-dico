@@ -290,6 +290,8 @@ export class StereotypeService {
       const entity = fromLegacyStereotypeView(updated);
       // Preserve the original uuid (not regenerated) for stable file references
       entity.uuid = existingSchemaEntity.uuid;
+      const before = new Map((existingSchemaEntity.attributes ?? []).map((a) => [a.name, a.uuid]));
+      entity.attributes = entity.attributes.map((a) => ({ ...a, uuid: before.get(a.name) ?? a.uuid }));
       await writeSchemaEntity(entity);
       return { success: true, stereotype: updated };
     }

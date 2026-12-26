@@ -85,7 +85,7 @@ export const getClassifier = async (req: Request, res: Response) => {
  * /api/uml/changes:
  *   get:
  *     summary: What changed between two versions of the model, as a tree
- *     description: `before` and `after` are branches, tags or commits. Without one, the current files.
+ *     description: The parameters before and after are branches, tags or commits. Without one, the current files.
  *     tags: [Visualization]
  */
 export const getChanges = async (req: Request, res: Response) => {

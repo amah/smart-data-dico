@@ -42,7 +42,7 @@ const url = (path: string, params: Record<string, string | undefined>): string =
   return query ? `${path}?${query}` : path;
 };
 
-const safeDecode = (segment: string): string => {
+export const safeDecode = (segment: string): string => {
   try { return decodeURIComponent(segment); } catch { return segment; }
 };
 

@@ -47,3 +47,12 @@ it('warns about a stereotype of another kind and shows why a save failed', async
   expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Two literals have the same name');
   expect(screen.getByLabelText('Literal 1')).toHaveValue('PAID');
 });
+
+it('keeps what is not saved when the entity changes elsewhere, and takes over the rest', () => {
+  const props = { all, stereotypes: [root], onSave: vi.fn() };
+  const { rerender } = render(<EntityDefinitionEditor {...props} entity={invoice} />);
+  fireEvent.click(screen.getByLabelText('Abstract'));
+  rerender(<EntityDefinitionEditor {...props} entity={{ ...invoice, extends: ['u-Document'], updatedAt: '2026-01-01' }} />);
+  expect(screen.getByLabelText('Abstract')).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Remove Document' })).toBeInTheDocument();
+});

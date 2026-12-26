@@ -1,4 +1,5 @@
 import { isIn } from '../utils/behaviors';
+import { flatPackages } from '../utils/packages';
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { entityApi, servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
@@ -113,7 +114,7 @@ const AttributeFlatTable = () => {
     setLoading(true);
     setError(null);
     try {
-      const pkgs: Package[] = await entityApi.getAllPackages();
+      const pkgs: Package[] = flatPackages(await entityApi.getAllPackages());
       setPackages(pkgs);
       const next: FlatAttribute[] = [];
       for (const pkg of pkgs) {

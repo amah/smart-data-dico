@@ -2,7 +2,7 @@
  * What an entity is, in UML terms: its kind, stereotypes, supertypes, interfaces
  * and literals, with its metadata. Nothing is written until Save.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Entity, Stereotype } from '../types';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
 import {
@@ -21,12 +21,25 @@ interface Props {
   onSave: (next: Entity) => Promise<void>;
 }
 
+function withLater(draft: EntityDefinition, before: EntityDefinition, now: EntityDefinition): EntityDefinition {
+  const isUntouched = (key: string) => JSON.stringify(draft[key as keyof EntityDefinition]) === JSON.stringify(before[key as keyof EntityDefinition]);
+  return Object.fromEntries(Object.keys(now).map((key) => [key, (isUntouched(key) ? now : draft)[key as keyof EntityDefinition]])) as unknown as EntityDefinition;
+}
+
 const hint = { fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' } as const;
 
 export default function EntityDefinitionEditor({ entity, all, stereotypes, onSave }: Props) {
   const saved = useMemo(() => definitionOf(entity), [entity]);
   const [draft, setDraft] = useState<EntityDefinition>(saved);
   const [saving, setSaving] = useState(false);
+  // When the entity changes elsewhere, what isn't saved here stays and the rest follows.
+  const [basis, setBasis] = useState(saved);
+  const isOwnSave = useRef(false);
+  if (basis !== saved) {
+    setBasis(saved);
+    setDraft(isOwnSave.current ? saved : withLater(draft, basis, saved));
+    isOwnSave.current = false;
+  }
   const [error, setError] = useState<string | null>(null);
 
   const resolve = useMemo(() => entityResolver(all), [all]);
@@ -44,9 +57,11 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
   const save = async () => {
     setSaving(true);
     setError(null);
+    isOwnSave.current = true;
     try {
       await onSave(applyDefinition(entity, draft, resolve));
     } catch (err) {
+      isOwnSave.current = false;
       setError(apiErrorDetail(err) ?? 'The server could not be reached. Check that it is running, then try again.');
     } finally {
       setSaving(false);

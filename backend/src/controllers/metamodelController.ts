@@ -2,13 +2,14 @@ import { Request, Response } from 'express';
 import * as YAML from 'yaml';
 import { applyProfiles, deleteProfile, getMetamodel, listEffectiveElementStyles, listEffectiveShapes, saveProfile, type Result } from '../services/metamodelService.js';
 import { logger } from '../utils/logger.js';
+import { sendFailure } from '../utils/sendFailure.js';
 
 const guarded = (what: string, handler: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
   try {
     await handler(req, res);
   } catch (error) {
     logger.error(`Error ${what}`, error);
-    res.status(500).json({ message: `Error ${what}` });
+    sendFailure(res, `Error ${what}`, error);
   }
 };
 

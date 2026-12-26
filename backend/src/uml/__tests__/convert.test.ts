@@ -116,3 +116,15 @@ describe('dictionary to UML', () => {
     expect(sample.problems.filter((p) => p.severity === 'error')).toEqual([]);
   });
 });
+
+it('says what the conversion leaves out', () => {
+  const end = (extra: object) => ({ entity: 'a', cardinality: 'one', ...extra });
+  const { notes } = readDictionary(asFiles({
+    'dico.config.json': { version: 1 },
+    'shop/package.yaml': { name: 'shop' },
+    'shop/a.yaml': { entities: [{ uuid: 'a', name: 'A', attributes: [] }], rules: { r1: {} }, cases: [], perspectives: [] },
+    'shop/r.yaml': { relationships: [{ uuid: 'r', ends: [end({ role: 'x', name: 'y' }), end({ multiplicity: '0..n' }), end({})] }] },
+  } as never));
+  const text = notes.join('\n');
+  for (const part of ["`rules` isn't a list", "`perspectives` isn't read", 'only its first two ends', "the name 'y'", "'0..n' is no multiplicity"]) expect(text).toContain(part);
+});

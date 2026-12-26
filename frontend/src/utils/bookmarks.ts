@@ -1,5 +1,5 @@
 import type { Bookmark, BookmarkTarget } from '../types/bookmarks';
-import { isBehaviorView, placeAt, urlIn, within, type Place } from './areas';
+import { isBehaviorView, placeAt, urlIn, within, type Place, safeDecode } from './areas';
 import { isIn, pageOf } from './behaviors';
 
 const TABLES: Record<string, string> = {
@@ -15,13 +15,8 @@ const DIAGRAMS = {
 export function targetAt(pathname: string, search: string): BookmarkTarget | undefined {
   const place = placeAt(pathname, search);
   if (!place || place.case) return undefined;
-  const segments = pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  if (segments[0] === 'packages') {
-    // The place names only the outermost package.
-    const at = segments.indexOf('entities');
-    const path = segments.slice(1, at > 0 ? at : undefined).join('/');
-    return place.entity ? { kind: 'class', package: path, name: place.entity.name } : path ? { kind: 'package', package: path } : undefined;
-  }
+  const segments = pathname.split('/').filter(Boolean).map(safeDecode);
+  if (segments[0] === 'packages' && !place.entity) return place.package ? { kind: 'package', package: place.package } : undefined;
   if (place.entity) return { kind: 'class', package: place.entity.package, name: place.entity.name };
   const named = (title: string) => (place.package ? `${title} in ${place.package}` : title);
   if (place.area === 'diagrams') {

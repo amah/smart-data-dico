@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flatPackages } from '../utils/packages';
 import { Link } from 'react-router-dom';
 import { entityApi, packageApi } from '../services/api';
 import { Package } from '../types';
@@ -63,7 +64,7 @@ const PackageFlatTable = () => {
     setLoading(true);
     setError(null);
     try {
-      const pkgs: Package[] = await entityApi.getAllPackages();
+      const pkgs: Package[] = flatPackages(await entityApi.getAllPackages());
       setPackages(pkgs);
     } catch {
       setError('Failed to load packages. Please try again.');
@@ -105,7 +106,10 @@ const PackageFlatTable = () => {
     pkg: Package,
     patch: Partial<Package>,
   ) => {
-    await packageApi.updatePackage(pkg.name, [], patch);
+    const { name, ...others } = patch;
+    const [root, ...path] = pkg.name.split('/');
+    // The list shows a package inside another one by its path; only the last part is its name.
+    await packageApi.updatePackage(root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) });
     setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, ...patch } : p)));
   }, []);
 
@@ -115,7 +119,8 @@ const PackageFlatTable = () => {
     value: string | number | boolean,
   ) => {
     const nextMetadata = setMetadataValue(pkg.metadata, metaName, value);
-    await packageApi.updatePackage(pkg.name, [], { metadata: nextMetadata });
+    const [root, ...path] = pkg.name.split('/');
+    await packageApi.updatePackage(root, path, { metadata: nextMetadata });
     setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, metadata: nextMetadata } : p)));
   }, []);
 

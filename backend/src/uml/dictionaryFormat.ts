@@ -6,7 +6,7 @@
  */
 import YAML from 'yaml';
 import type { MetadataEntry, Relationship } from '../models/EntitySchema.js';
-import { aggregationOf, multiplicityOf } from '../models/umlStructure.js';
+import { aggregationOf, multiplicityOf, parseMultiplicity } from '../models/umlStructure.js';
 import type { Profile } from '../metamodel/types.js';
 import type { DerivedType } from '../services/dicoConfigService.js';
 import { mergePackageSections, sectionsOf, type SectionsFile } from '../utils/fileOperations.js';
@@ -78,6 +78,16 @@ export function readDictionary(files: ProjectFiles): ReadResult {
   });
 }
 
+/** What the app has never read, and the conversion can't keep. */
+function unreadIn(content: unknown): string[] {
+  if (!isObject(content) || content.uuid) return [];
+  const notLists = [...SECTIONS, 'perspectives'].filter((s) => content[s] !== undefined && content[s] !== null && !Array.isArray(content[s]));
+  return [
+    ...notLists.map((s) => `\`${s}\` isn't a list, so the app doesn't read it. Left out`),
+    ...(Array.isArray(content.cases) && Array.isArray(content.perspectives) ? ['`perspectives` isn\'t read next to `cases`. Left out'] : []),
+  ];
+}
+
 /** `doc` gives the parsed content of a file. It is only called for files that can hold model content. */
 export function readDictionaryDocs(allPaths: string[], doc: (path: string) => any): ReadResult {
   const notes: string[] = [];
@@ -102,6 +112,7 @@ export function readDictionaryDocs(allPaths: string[], doc: (path: string) => an
       if (name === 'package.yaml') continue;
       const content = doc(file);
       const sections = sectionsOf(content, file, name);
+      notes.push(...unreadIn(content).map((what) => `${file}: ${what}`));
       if (name === 'metadata.yaml' || SECTIONS.every((s) => sections[s].length === 0)) {
         notes.push(`${file}: holds no model content the app reads. Copied unchanged`);
         continue;
@@ -270,6 +281,11 @@ function relationship(raw: Raw, notes: string[]): Raw {
     });
   };
   const sides = ends?.length >= 2 ? ends : [source, target];
+  if (sides.length > 2) notes.push(`Relationship ${raw.uuid}: only its first two ends are used. The others are left out`);
+  for (const side of sides.slice(0, 2)) {
+    if (side?.role && side.name && side.role !== side.name) notes.push(`Relationship ${raw.uuid}: an end has the role '${side.role}' and the name '${side.name}'. The name is left out`);
+    if (side?.multiplicity !== undefined && !parseMultiplicity(side.multiplicity)) notes.push(`Relationship ${raw.uuid}: '${side.multiplicity}' is no multiplicity. It becomes ${multiplicityOf(side)}`);
+  }
   if (!sides[0] || !sides[1]) return compact({ ...rest, ends, source, target }); // broken; reported later
   const result = sides.slice(0, 2).map(end);
   if (sides === ends && source && target && differences(result, [end(source), end(target)]).length > 0) {

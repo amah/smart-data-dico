@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { flatPackages } from '../utils/packages';
 import { entityApi, servicesApi, configApi } from '../services/api';
 import type { HideRule } from '../services/api';
 import { Entity, Package } from '../types';
@@ -115,7 +116,7 @@ const EntityFlatTable = () => {
     setError(null);
     try {
       const [pkgs, rules, styles, styleRules] = await Promise.all([
-        entityApi.getAllPackages(),
+        entityApi.getAllPackages().then(flatPackages),
         configApi.getHideRules().catch((): HideRule[] => []),
         configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
         configApi.getStyleRules().catch((): StyleRule[] => []),
@@ -310,7 +311,8 @@ const EntityFlatTable = () => {
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, opacity: hidden ? 0.45 : 1 }}
             >
               {resolved.styleName && <StyleBadge style={resolved.style} />}
-              {r.entity.name}
+              {/* The click goes on to the row, which opens the details. */}
+              <button type="button" className="inline-flex items-center min-h-6 hover:underline" title={`Show details of ${r.entity.name}`}>{r.entity.name}</button>
               {hidden && <Chip tone="neutral" soft>hidden</Chip>}
             </span>
           );

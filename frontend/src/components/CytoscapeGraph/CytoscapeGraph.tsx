@@ -18,6 +18,7 @@ import { stereotypesById, type StereotypesById } from '../../utils/uml';
 import { useCytoscapeInstance } from './useCytoscapeInstance';
 import { useCytoscapeLayout } from './useCytoscapeLayout';
 import { useCytoscapeStyles } from './useCytoscapeStyles';
+import { withEdits, type NodeEdit } from './nodeEdits';
 import { useCytoscapeInteractions } from './useCytoscapeInteractions';
 import { useEntityInUrl } from './useEntityInUrl';
 import { useFormatPainter, CLEAR_STYLE } from './useFormatPainter';
@@ -98,6 +99,14 @@ export default function CytoscapeGraph({
     nodes.filter(isEmbeddable).map((n) => [n.id, n.data?.ownedAttributes ?? []]),
   ), [nodes]);
 
+  // What was styled, hidden or moved away since the data was fetched, for when the diagram is built again.
+  const edits = useRef({ since: nodes, byNode: new Map<string, NodeEdit>() });
+  if (edits.current.since !== nodes) edits.current = { since: nodes, byNode: new Map() };
+  const remember = useCallback((packageName: string, name: string, edit: NodeEdit) => {
+    const key = `${packageName}/${name}`;
+    edits.current.byNode.set(key, { ...edits.current.byNode.get(key), ...edit });
+  }, []);
+
   // Build Cytoscape elements
   const elements = useMemo<ElementDefinition[]>(() => {
     const { nodes, edges } = withCreated();
@@ -129,7 +138,7 @@ export default function CytoscapeGraph({
       stereotypes,
       members,
     });
-    return [...compoundNodes, ...entityElements];
+    return [...compoundNodes, ...withEdits(entityElements, edits.current.byNode, elementStyles)];
   }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypes, members]);
 
   // Styles (theme-aware)
@@ -168,7 +177,7 @@ export default function CytoscapeGraph({
 
   // Format painter (#element-style) — style entities from the diagram: copy a
   // format from an entity or the list, then paint targets. Persists system.style.
-  const painter = useFormatPainter(cy, elementStyles, service);
+  const painter = useFormatPainter(cy, elementStyles, service, (svc, name, styleName) => remember(svc, name, { styleName }));
 
   // Interactions — default tap navigates; Alt/Option click opens info panel.
   // Pass `cy` (state) so the hook re-runs when the instance is created.
@@ -231,6 +240,7 @@ export default function CytoscapeGraph({
       if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !cyRef.current) return;
       try {
         await servicesApi.moveEntity(infoPanel.service, infoPanel.label, targetPackage);
+        remember(infoPanel.service, infoPanel.label, { isGone: true });
       } catch {
         return;
       }
@@ -251,6 +261,7 @@ export default function CytoscapeGraph({
       const next = !infoPanel.hidden;
       try {
         await servicesApi.setEntityHidden(infoPanel.service, infoPanel.label, next);
+        remember(infoPanel.service, infoPanel.label, { hidden: next });
       } catch {
         return; // leave the panel state untouched on failure
       }

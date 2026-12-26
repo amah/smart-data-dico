@@ -121,7 +121,7 @@ docker-compose up -d
 ### Characteristics
 
 - **Login required**: Users must authenticate via login page
-- **Role-based access**: Admin (full), Editor (create/update), Viewer (read-only)
+- **Role-based access**: Admin (full), Editor (create/update), Viewer (read-only). It applies to every request that writes, and to the AI chat, file (`/fs`) and git (`/api/git`) routes, so scripts that call them must send a token. Reading the model stays open
 - **Server-side storage**: Preferences and AI conversations stored per-user on server
 - **Shared data**: All users see the same data directory
 - **Centralized AI config**: AI provider/keys managed by admin via env vars

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import { usePlace } from '../hooks/usePlace';
-import { within } from '../utils/areas';
+import { within, safeDecode } from '../utils/areas';
 import type { PackageOverview } from '../types/uml';
 import { Icon, Input, type IconName } from './ui';
 
@@ -85,7 +85,7 @@ function everythingIn(packages: Package[]): Row[] {
 
 /** The package path in a package or entity page's address. */
 function pathInPage(pathname: string): string[] | undefined {
-  const [root, ...rest] = pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const [root, ...rest] = pathname.split('/').filter(Boolean).map(safeDecode);
   if (root !== 'packages') return undefined;
   const at = rest.indexOf('entities');
   return at >= 0 ? rest.slice(0, at) : rest;

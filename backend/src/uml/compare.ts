@@ -199,12 +199,20 @@ function pairs(before: Raw[] = [], after: Raw[] = []): Array<[Raw | undefined, R
   const left = new Set(before);
   const partner = new Map<Raw, Raw>();
   for (const by of [(e: Raw) => e.id as string | undefined, (e: Raw) => `${e.metaclass ?? ''} ${nameOf(e)}`]) {
-    const found = new Map<string, Raw>();
-    left.forEach((e) => { const k = by(e); if (k !== undefined && !found.has(k)) found.set(k, e); });
+    // Several can have the same name: those that didn't change belong together, the others go in order.
+    const found = new Map<string, Raw[]>();
+    left.forEach((e) => { const k = by(e); if (k !== undefined) found.set(k, [...(found.get(k) ?? []), e]); });
+    for (const e of after) {
+      const same = partner.has(e) ? undefined : found.get(by(e) ?? '');
+      const match = same && same.length > 1 ? same.find((x) => left.has(x) && canonical(x) === canonical(e)) : undefined;
+      if (!match) continue;
+      partner.set(e, match);
+      left.delete(match);
+    }
     for (const e of after) {
       const k = partner.has(e) ? undefined : by(e);
-      const match = k === undefined ? undefined : found.get(k);
-      if (!match || !left.has(match)) continue;
+      const match = k === undefined ? undefined : found.get(k)?.find((x) => left.has(x));
+      if (!match) continue;
       partner.set(e, match);
       left.delete(match);
     }
@@ -246,7 +254,8 @@ function compare(a: Raw | undefined, b: Raw | undefined, parentKey: string, meta
 function propertiesOf(a: Raw | undefined, b: Raw | undefined): PropertyChange[] {
   const result: PropertyChange[] = [];
   const add = (name: string, x: unknown, y: unknown, stereotype?: string) => {
-    if (canonical(x) === canonical(y)) return;
+    // An id that was added, or worked out from a name, still means the same element.
+    if (canonical(x) === canonical(y) || canonical(x, true) === canonical(y, true)) return;
     const [before, after] = [x, y].map((v) => (v === undefined || v === null ? undefined : show(v)));
     result.push({ name, ...(before !== undefined && { before }), ...(after !== undefined && { after }), ...(stereotype && { stereotype }) });
   };
@@ -276,9 +285,9 @@ function omitted(e: Raw | undefined, key: string): unknown {
   return v;
 }
 
-function canonical(v: unknown): string {
+function canonical(v: unknown, byName = false): string {
   const plain = (x: unknown): unknown => {
-    if (x instanceof Ref) return x.id ?? x.name;
+    if (x instanceof Ref) return (byName ? undefined : x.id) ?? `${x.pkg ?? ''}::${x.name}`;
     if (x instanceof Date) return x.toISOString();
     if (Array.isArray(x)) return x.map(plain);
     if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined).sort(([p], [q]) => (p < q ? -1 : 1)).map(([k, y]) => [k, plain(y)]));

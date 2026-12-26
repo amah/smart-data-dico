@@ -16,6 +16,7 @@ describe('what a page is about', () => {
     ['/diagram/a', { kind: 'package', package: 'a' }],
     ['/diagram/a?view=sequence&of=1', { kind: 'page', address: '/diagram/a?view=sequence', name: 'Sequence diagrams in a' }],
     ['/quality', undefined],
+    ['/packages/a%2', { kind: 'package', package: 'a%2' }],
   ])('%s', (address, target) => {
     expect(targetAt(...at(address))).toEqual(target);
   });

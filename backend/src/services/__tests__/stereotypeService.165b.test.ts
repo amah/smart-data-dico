@@ -414,6 +414,14 @@ describe('AC#9: write path routes to .dico/schemas/ when legacy YAML is empty', 
     const schemaBytes = await backend.read(TEST_WS, pathOf('.dico/schemas/audit-log.entity.yaml'));
     expect(schemaBytes.length).toBeGreaterThan(0);
 
+    // A property keeps its uuid when the stereotype is edited.
+    const uuids = async () => YAML.parse(await backend.read(TEST_WS, pathOf('.dico/schemas/audit-log.entity.yaml'))).entities[0].attributes.map((a: { uuid: string }) => a.uuid);
+    const level = { name: 'level', type: 'string', required: false };
+    await svc.updateStereotype('audit-log', { metadataDefinitions: [level] } as never);
+    const [first] = await uuids();
+    await svc.updateStereotype('audit-log', { metadataDefinitions: [{ name: 'by', type: 'string', required: false }, level] } as never);
+    expect((await uuids())[1]).toBe(first);
+
     // Assert stereotypes.yaml in backend remains empty
     const legacyBytes = await backend.read(TEST_WS, pathOf('.dico/stereotypes.yaml'));
     const parsed = YAML.parse(legacyBytes);

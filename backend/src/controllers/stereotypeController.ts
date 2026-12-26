@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { stereotypeService } from '../services/stereotypeService.js';
 import { StereotypeTarget } from '../models/EntitySchema.js';
 import { logger } from '../utils/logger.js';
+import { sendFailure } from '../utils/sendFailure.js';
 
 export const getAllStereotypes = async (req: Request, res: Response) => {
   try {
@@ -10,7 +11,7 @@ export const getAllStereotypes = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: stereotypes });
   } catch (error) {
     logger.error('Error fetching stereotypes', error);
-    res.status(500).json({ message: 'Error fetching stereotypes', error });
+    sendFailure(res, 'Error fetching stereotypes', error);
   }
 };
 
@@ -21,7 +22,7 @@ export const getStereotype = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: stereotype });
   } catch (error) {
     logger.error('Error fetching stereotype', error);
-    res.status(500).json({ message: 'Error fetching stereotype', error });
+    sendFailure(res, 'Error fetching stereotype', error);
   }
 };
 
@@ -32,7 +33,7 @@ export const createStereotype = async (req: Request, res: Response) => {
     res.status(201).json({ message: 'Stereotype created successfully', data: result.stereotype });
   } catch (error) {
     logger.error('Error creating stereotype', error);
-    res.status(500).json({ message: 'Error creating stereotype', error });
+    sendFailure(res, 'Error creating stereotype', error);
   }
 };
 
@@ -43,7 +44,7 @@ export const updateStereotype = async (req: Request, res: Response) => {
     res.json({ message: 'Stereotype updated successfully', data: result.stereotype });
   } catch (error) {
     logger.error('Error updating stereotype', error);
-    res.status(500).json({ message: 'Error updating stereotype', error });
+    sendFailure(res, 'Error updating stereotype', error);
   }
 };
 
@@ -54,6 +55,6 @@ export const deleteStereotype = async (req: Request, res: Response) => {
     res.json({ message: 'Stereotype deleted successfully' });
   } catch (error) {
     logger.error('Error deleting stereotype', error);
-    res.status(500).json({ message: 'Error deleting stereotype', error });
+    sendFailure(res, 'Error deleting stereotype', error);
   }
 };

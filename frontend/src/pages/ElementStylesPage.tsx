@@ -22,6 +22,7 @@ import {
 } from '../services/api';
 import { emphasisLevel } from '../utils/elementStyle';
 import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 import {
   Button,
   Chip,
@@ -86,15 +87,19 @@ const ElementStylesPage = () => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
 
+  // Without what is stored, saving here would replace it with nothing.
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailure(null);
     setStylesErrors([]);
     setRulesErrors([]);
     try {
       const [s, r, own, all] = await Promise.all([
-        configApi.getElementStyles().catch((): ElementStyle[] => []),
-        configApi.getStyleRules().catch((): StyleRule[] => []),
-        configApi.getShapes().catch((): DiagramShape[] => []),
+        configApi.getElementStyles(),
+        configApi.getStyleRules(),
+        configApi.getShapes(),
         configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
       ]);
       setStyles(s);
@@ -104,6 +109,8 @@ const ElementStylesPage = () => {
       setShapesStatus({});
       setStylesDirty(false);
       setRulesDirty(false);
+    } catch (e) {
+      setLoadFailure(apiErrorDetail(e) ?? 'The server could not be reached.');
     } finally {
       setLoading(false);
     }
@@ -250,6 +257,15 @@ const ElementStylesPage = () => {
   };
 
   // ──────────────── Render ────────────────
+
+  if (loadFailure) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-3" style={{ padding: 12 }}>
+        <p style={{ margin: 0 }}>The element styles could not be loaded. {loadFailure}</p>
+        <Button onClick={load}>Try again</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3" style={{ padding: 12, height: '100%', overflow: 'auto' }}>

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { flatPackages } from '../utils/packages';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi } from '../services/api';
-import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine, type Package } from '../types';
+import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine } from '../types';
 import OrmMappingSection from './OrmMappingSection';
 import OrmInheritancePanel, { type EntityRef } from './OrmInheritancePanel';
 import EntityPhysicalSection from './EntityPhysicalSection';
@@ -294,13 +295,7 @@ const EntityDetail = (props: EntityDetailProps) => {
     entityApi.getAllPackages().then((pkgs) => {
       if (cancelled) return;
       const refs: EntityRef[] = [];
-      const walk = (list: Package[]) => {
-        for (const p of list || []) {
-          for (const e of p.entities || []) refs.push({ entity: e, service: p.name });
-          if (p.subPackages?.length) walk(p.subPackages);
-        }
-      };
-      walk(pkgs);
+      for (const p of flatPackages(pkgs)) for (const e of p.entities || []) refs.push({ entity: e, service: p.name });
       setOrmEntities(refs);
     }).catch(() => { /* best effort */ });
     return () => { cancelled = true; };
@@ -598,17 +593,18 @@ const EntityDetail = (props: EntityDetailProps) => {
           />
         )}
 
-        {activeTab === 'metadata' && entityData && (
-          <>
+        {/* Stays while other tabs are open, with what isn't saved yet. */}
+        {entityData && (
+          <div hidden={activeTab !== 'metadata'}>
             <EntityDefinitionEditor
-              key={`${entityData.uuid} ${entityData.updatedAt}`} // start over from what was saved
+              key={entityData.uuid}
               entity={entityData}
               all={ormEntities.map((r) => r.entity)}
               stereotypes={stereotypes}
               onSave={saveChanges}
             />
             {uml && <UmlSummary detail={uml} />}
-          </>
+          </div>
         )}
 
         {activeTab === 'orm' && entityData && (

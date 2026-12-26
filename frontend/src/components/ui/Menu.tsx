@@ -40,7 +40,10 @@ const Menu = ({ trigger, children, align = 'start', width = 240, className = '',
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      // Focus was in what closes now: back to the button that opened it.
+      if (bodyRef.current?.contains(document.activeElement)) rootRef.current?.querySelector('button')?.focus();
+      setOpen(false);
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);

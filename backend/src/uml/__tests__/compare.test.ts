@@ -92,3 +92,18 @@ it('leaves out the times the app writes at each save', () => {
   expect(changes({ sales: stamped('2026-01-01') }, { sales: stamped('2026-01-02') })).toEqual([]);
   expect(changes({ sales: USER }, { sales: stamped('2026-01-02') })).toEqual([]);
 });
+
+it('matches elements with the same name and no id by what is in them', () => {
+  const rules = (...bodies: string[]) => `  - { metaclass: Class, id: a, name: A, ownedRules: [${bodies.map((b) => `{ name: rule, specification: { body: ${b} } }`).join(', ')}] }\n`;
+  const [project] = [changes({ sales: rules('one', 'two') }, { sales: rules('two') })];
+  const removed = JSON.stringify(project);
+  expect(removed).toContain('"status":"removed"');
+  expect(removed).toContain('one');
+  expect(removed).not.toContain('"status":"changed"');
+});
+
+it('sees no change in what refers to a class that got an id', () => {
+  const order = '  - { metaclass: Class, id: order, name: Order, ownedAttributes: [{ id: by, name: by, type: User }] }\n';
+  const result = changes({ sales: '  - { metaclass: Class, name: User }\n' + order }, { sales: USER + order });
+  expect(JSON.stringify(result)).not.toContain('"by"');
+});
