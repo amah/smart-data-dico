@@ -240,6 +240,26 @@ UML…** in the project menu for an older one.
 Use the **Add** buttons above the diagram or table. Click an element for its details, where you can also
 edit or delete it. Deleting one removes its relations and leaves the others in the model.
 
+## Cases
+
+A **case** shows the part of the model that one business activity needs. It starts from one or more root
+entities, such as the root of an aggregate, and takes the parts they are made of (composition, and
+attributes whose type is another class). Whatever else they are linked to is listed as well, marked
+**Linked**, but is not in the case until you add it.
+
+- **To extend a case**, choose **Add** on the row of a linked entity, or **Add to case** in the header for
+  the list of all of them. What the added entity is linked to then appears below it, ready to be added too.
+- **To reduce it**, choose **Remove** on the row. A part that is removed stays listed as linked. **Hide**, in
+  the **Add to case** list, takes an entity out of sight; the same list shows it again.
+- An entity that several others lead to is in the case once. The other rows say **Already in the case** and
+  lead to it.
+- **Fields** shows the fields of every entity; the number of fields on a row shows those of that entity.
+- **Diagram** and **Table** switch between the two views of the same case.
+- With the keyboard, the up and down arrows go from row to row, right opens a row and left closes it.
+
+Choose **Edit the case** in the **…** menu to change the root entities, or how many levels of parts come
+along by themselves.
+
 ## Version Control
 
 The system includes version control to track changes to your data dictionaries.

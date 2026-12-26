@@ -21,6 +21,8 @@ export interface Place {
   /** Only this package is shown. All of them when absent. */
   package?: string;
   entity?: { package: string; name: string };
+  /** Id of the case shown. */
+  case?: string;
   /** Behaviours, or what is around the classes, are shown rather than classes. */
   view?: BehaviorView | SystemView;
   /** Id of the one shown. */
@@ -64,11 +66,13 @@ export function placeAt(pathname: string, search = ''): Place | null {
   const [root, ...rest] = pathname.split('/').filter(Boolean).map(safeDecode);
   const params = new URLSearchParams(search);
   const entity = parseEntityKey(params.get('entity'));
+  const caseId = params.get('case');
 
   if (root === 'diagram') {
     const [pkg, name] = rest;
-    return { area: 'diagrams', package: pkg ?? params.get('package') ?? undefined, entity: entity ?? (name ? { package: pkg, name } : undefined), ...viewAt(params.get('view'), params) };
+    return { area: 'diagrams', package: pkg ?? params.get('package') ?? undefined, entity: entity ?? (name ? { package: pkg, name } : undefined), ...viewAt(params.get('view'), params), ...(caseId && { case: caseId }) };
   }
+  if (root === 'cases' && rest.length === 1 && rest[0] !== 'create') return { area: 'tables', case: rest[0] };
   if (root === 'packages') {
     // Sub-packages are part of their root package, for diagrams and tables.
     const at = rest.indexOf('entities');
@@ -89,11 +93,12 @@ export function placeAt(pathname: string, search = ''): Place | null {
 export function urlIn(area: Area, place: Omit<Place, 'area'>): string {
   const entity = place.entity && entityKey(place.entity.package, place.entity.name);
   const { view, of } = place;
+  if (place.case && area === 'tables') return `/cases/${encodeURIComponent(place.case)}`;
   if (area === 'tables' && view) return url(`/flat/${TABLES[view]}`, { package: place.package, entity, of });
   if (area === 'tables') return url(place.package || entity ? '/flat/entities' : '/flat/packages', { package: place.package, entity });
   // One package is much quicker to draw, and to read, than all of them.
   const pkg = place.package ?? place.entity?.package;
-  return url(pkg ? `/diagram/${encodeURIComponent(pkg)}` : '/diagram', { view, entity, of });
+  return url(pkg ? `/diagram/${encodeURIComponent(pkg)}` : '/diagram', { view, case: place.case, entity, of });
 }
 
 /**

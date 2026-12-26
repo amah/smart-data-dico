@@ -7,11 +7,10 @@
  *     hop — an earlier version of this component stripped *two* trailing
  *     segments on parent lookup, which broke nesting entirely.)
  *
- *   - The inline nav prefix (`navName (1..*) → EntityName`) on non-root
- *     entity rows, and its absence on roots.
+ *   - The role an entity has for the one above it (`items [*]`), and its
+ *     absence on roots.
  *
- *   - Attribute expansion: clicking an entity reveals its ResolvedAttribute
- *     leaves, with type + PK/required markers.
+ *   - Fields: left out until asked for, with type + PK/required markers.
  */
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
@@ -19,7 +18,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import CaseTreeTable from '../CaseTreeTable';
 import type { ResolvedNode } from '../../../../../types';
-import { Cardinality } from '../../../../../types';
 
 const wrap = (ui: React.ReactElement) => <MemoryRouter>{ui}</MemoryRouter>;
 
@@ -34,6 +32,7 @@ const node = (overrides: Partial<ResolvedNode>): ResolvedNode => ({
   isManualInclusion: overrides.isManualInclusion ?? false,
   navName: overrides.navName,
   navCardinality: overrides.navCardinality,
+  multiplicity: overrides.multiplicity,
   attributes: overrides.attributes,
 });
 
@@ -53,7 +52,7 @@ describe('CaseTreeTable — hierarchy', () => {
         path: 'Order/items',
         hopDistance: 1,
         navName: 'items',
-        navCardinality: { from: Cardinality.ONE, to: Cardinality.MANY },
+        multiplicity: '1..*',
       }),
       node({
         entityUuid: 'quote',
@@ -61,7 +60,7 @@ describe('CaseTreeTable — hierarchy', () => {
         path: 'Order/generatedFrom',
         hopDistance: 1,
         navName: 'generatedFrom',
-        navCardinality: { from: Cardinality.ONE, to: Cardinality.ONE },
+        multiplicity: '0..1',
       }),
     ];
 
@@ -71,60 +70,24 @@ describe('CaseTreeTable — hierarchy', () => {
     expect(screen.getByRole('link', { name: 'OrderItem' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Quote' })).toBeInTheDocument();
 
-    // Non-root rows carry the inline nav prefix ("navName (card) →").
     const itemRow = screen.getByRole('link', { name: 'OrderItem' }).closest('[role="row"]') as HTMLElement;
-    expect(within(itemRow).getByText('items')).toBeInTheDocument();
-    expect(within(itemRow).getByText('(1..*)')).toBeInTheDocument();
+    expect(within(itemRow).getByText('items [1..*]')).toBeInTheDocument();
     const quoteRow = screen.getByRole('link', { name: 'Quote' }).closest('[role="row"]') as HTMLElement;
-    expect(within(quoteRow).getByText('generatedFrom')).toBeInTheDocument();
-    expect(within(quoteRow).getByText('(1..1)')).toBeInTheDocument();
+    expect(within(quoteRow).getByText('generatedFrom [0..1]')).toBeInTheDocument();
 
-    // Root row has no nav prefix text.
     const orderRow = screen.getByRole('link', { name: 'Order' }).closest('[role="row"]') as HTMLElement;
-    expect(orderRow.textContent).not.toMatch(/\(\d\.\.[\d*]\)/);
+    expect(orderRow.textContent).not.toContain('[');
+    expect([orderRow, itemRow].map((r) => r.getAttribute('aria-level'))).toEqual(['1', '2']);
   });
 
-  it('nests hop-2 nodes under their hop-1 parent via indent padding', () => {
-    const nodes: ResolvedNode[] = [
-      node({ entityUuid: 'u1', entityName: 'User', path: 'User', hopDistance: 0, isRoot: true }),
-      node({
-        entityUuid: 'o1',
-        entityName: 'Order',
-        path: 'User/orders',
-        hopDistance: 1,
-        navName: 'orders',
-        navCardinality: { from: Cardinality.ONE, to: Cardinality.MANY },
-      }),
-      node({
-        entityUuid: 'i1',
-        entityName: 'OrderItem',
-        path: 'User/orders/items',
-        hopDistance: 2,
-        navName: 'items',
-        navCardinality: { from: Cardinality.ONE, to: Cardinality.MANY },
-      }),
-    ];
-
-    render(wrap(<CaseTreeTable nodes={nodes} />));
-
-    const indent = (name: string) => {
-      const link = screen.getByRole('link', { name });
-      // Walk up to the row-cell wrapper, scanning every ancestor's
-      // inline padding-left for the indent value (set on the indent
-      // wrapper inside the tree-column cell).
-      let el: HTMLElement | null = link;
-      while (el && el.getAttribute('role') !== 'row') {
-        const pad = el.getAttribute('style') || '';
-        const m = /padding-left:\s*([0-9.]+)rem/.exec(pad);
-        if (m) return parseFloat(m[1]);
-        el = el.parentElement;
-      }
-      return 0;
-    };
-    // Tree indent is 0.75rem per hop (see CaseTreeTable row renderer).
-    expect(indent('User')).toBe(0);
-    expect(indent('Order')).toBe(0.75);
-    expect(indent('OrderItem')).toBe(1.5);
+  it('nests an entity under the one it is reached from, however deep', () => {
+    render(wrap(<CaseTreeTable nodes={[
+      node({ entityUuid: 'u1', entityName: 'User', path: 'User', isRoot: true }),
+      node({ entityUuid: 'o1', entityName: 'Order', path: 'User/orders', hopDistance: 1 }),
+      node({ entityUuid: 'i1', entityName: 'OrderItem', path: 'User/orders/items', hopDistance: 2 }),
+    ]} />));
+    const level = (name: string) => screen.getByRole('link', { name }).closest('[role="row"]')!.getAttribute('aria-level');
+    expect(['User', 'Order', 'OrderItem'].map(level)).toEqual(['1', '2', '3']);
   });
 });
 
@@ -147,16 +110,9 @@ describe('CaseTreeTable — attribute expansion', () => {
 
     render(wrap(<CaseTreeTable nodes={nodes} />));
 
-    // Attributes are collapsed by default — only entity rows visible, no
-    // `id` / `sku` / `price` cells yet. (A root entity with only attribute
-    // children isn't auto-expanded; auto-expand only fires when the entity
-    // has *entity* children.)
     expect(screen.queryByText('sku')).not.toBeInTheDocument();
 
-    // Click the expand chevron on the Product row.
-    const productRow = screen.getByRole('link', { name: 'Product' }).closest('[role="row"]') as HTMLElement;
-    const chevron = within(productRow).getByRole('button', { name: /Expand/i });
-    await userEvent.click(chevron);
+    await userEvent.click(screen.getByRole('button', { name: '3 fields of Product' }));
 
     // Now all three attribute leaves are rendered.
     expect(screen.getByText('id')).toBeInTheDocument();
@@ -167,40 +123,34 @@ describe('CaseTreeTable — attribute expansion', () => {
     const idRow = screen.getByText('id').closest('[role="row"]') as HTMLElement;
     expect(within(idRow).getByText('PK')).toBeInTheDocument();
     const skuRow = screen.getByText('sku').closest('[role="row"]') as HTMLElement;
-    expect(within(skuRow).getByText('required')).toBeInTheDocument();
+    expect(within(skuRow).getByLabelText('required')).toBeInTheDocument();
     // Type columns populate
     expect(within(idRow).getByText('uuid')).toBeInTheDocument();
     expect(within(skuRow).getByText('string')).toBeInTheDocument();
   });
 
-  it('auto-expands entity parents; leaf entities start collapsed', () => {
-    const nodes: ResolvedNode[] = [
-      node({
-        entityUuid: 'order',
-        entityName: 'Order',
-        path: 'Order',
-        hopDistance: 0,
-        isRoot: true,
-        attributes: [{ name: 'id', type: 'uuid', required: true, primaryKey: true }],
-      }),
-      node({
-        entityUuid: 'item',
-        entityName: 'OrderItem',
-        path: 'Order/OrderItem',
-        hopDistance: 1,
-        navName: 'items',
-        navCardinality: { from: Cardinality.ONE, to: Cardinality.MANY },
-        attributes: [{ name: 'quantity', type: 'integer', required: true }],
-      }),
-    ];
+  it('opens the entity and shows only the fields that match a search', async () => {
+    render(wrap(<CaseTreeTable nodes={[
+      node({ entityUuid: 'o', entityName: 'Order', path: 'Order', isRoot: true, attributes: [{ name: 'total', type: 'number', required: true }] }),
+      node({ entityUuid: 'i', entityName: 'OrderItem', path: 'Order/OrderItem', hopDistance: 1, attributes: [{ name: 'quantity', type: 'integer', required: true }, { name: 'price', type: 'number', required: true }] }),
+      node({ entityUuid: 'u', entityName: 'User', path: 'Order/User', hopDistance: 1 }),
+    ]} />));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search the case' }), 'quant');
+    expect(screen.getByText('quantity')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Order' })).toBeInTheDocument();
+    ['price', 'total', 'User'].forEach((text) => expect(screen.queryByText(text)).not.toBeInTheDocument());
+  });
 
-    render(wrap(<CaseTreeTable nodes={nodes} />));
-
-    // Order is auto-expanded (has entity children), so OrderItem + Order's
-    // own attributes show. OrderItem is a leaf (no entity children) → not
-    // auto-expanded, so its 'quantity' attribute is hidden.
-    expect(screen.getByRole('link', { name: 'OrderItem' })).toBeInTheDocument();
-    expect(screen.getByText('id')).toBeInTheDocument();
-    expect(screen.queryByText('quantity')).not.toBeInTheDocument();
+  it('is walked with the arrow keys', async () => {
+    render(wrap(<CaseTreeTable nodes={[
+      node({ entityUuid: 'o', entityName: 'Order', path: 'Order', isRoot: true }),
+      node({ entityUuid: 'i', entityName: 'OrderItem', path: 'Order/OrderItem', hopDistance: 1 }),
+    ]} />));
+    screen.getByRole('button', { name: 'Close Order' }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('link', { name: 'OrderItem' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(screen.getByRole('button', { name: 'Open Order' })).toHaveFocus();
+    expect(screen.queryByRole('link', { name: 'OrderItem' })).not.toBeInTheDocument();
   });
 });

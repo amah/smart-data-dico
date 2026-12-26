@@ -344,6 +344,13 @@
   background: transparent;
   transition: background var(--dur-fast);
 }
+/* Stays in place while the others scroll below it. */
+.sdd-row > .sdd-cell.sdd-cell-over {
+  background: var(--bg-raised);
+}
+.sdd-row:hover > .sdd-cell.sdd-cell-over {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-raised);
+}
 .sdd-cell[data-meta="1"] {
   background: var(--meta-bg);
 }
@@ -375,4 +382,10 @@
 }
 .sdd-flash > .sdd-cell {
   animation: sdd-row-flash 1600ms ease-out;
+}
+
+/* The default grey is too light to read. */
+::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1;
 }

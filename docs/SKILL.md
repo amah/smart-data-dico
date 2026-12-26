@@ -85,7 +85,8 @@ This skill folder bundles the project's docs. The authoritative format spec is
   and ≥1 `targets[]`. Scope-specific field required: `entityUuid` / `packageName` / `caseUuid`.
   `process` enforcement needs a `process-stage-field` metadata entry.
 - **Case** (`<Name>.case.yaml`): `uuid`, `name`, `rootEntities` (entity UUIDs); annotate paths via
-  `nodes[]` (`traverse`/`exclude`/`metadata`).
+  `nodes[]`. Parts come along by themselves; `traverse: true` adds a linked entity, `traverse: false`
+  leaves a part out, `exclude: true` hides it, and `metadata` notes something.
 - **Action** (`<Name>.actions.yaml`): `uuid`, `name`, `ownerRef` (entity UUID); flow steps must use
   a valid `kind` (`assign emitEvent invokeAction branch wait callExternal`) with that kind's fields.
   `invokeAction.actionRef` must resolve within the package. Modeling only — strings are opaque.

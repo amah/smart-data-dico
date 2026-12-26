@@ -764,8 +764,8 @@ export class ServiceService {
       const { caseService } = await import('./caseService.js');
       for (const c of cases) {
         const resolved = await caseService.resolve(c.uuid);
-        if (resolved?.resolvedNodes.some(n => n.entityUuid === entityUuid)) {
-          const paths = resolved.resolvedNodes.filter(n => n.entityUuid === entityUuid).map(n => n.path);
+        if (resolved?.resolvedNodes.some(n => n.entityUuid === entityUuid && !n.isExpandable && !n.isTooDeep)) {
+          const paths = resolved.resolvedNodes.filter(n => n.entityUuid === entityUuid && !n.alreadyAt).map(n => n.path);
           impact.cases.push({ uuid: c.uuid, name: c.name, path: paths[0] });
         }
       }

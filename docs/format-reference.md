@@ -468,19 +468,21 @@ The Integrity page (`/integrity`) is the single pane that shows validation, cons
 
 ## 10. Cases (business views)
 
-A **case** (`Case` in `EntitySchema.ts`; the concept formerly called "perspective") is a business view over a subset of the model, resolved by BFS from root entities with path-based annotations. Lives in a `cases:` section, conventionally `<Name>.case.yaml`.
+A **case** (`Case` in `EntitySchema.ts`; the concept formerly called "perspective") is a business view over a subset of the model. It holds its root entities, the parts they are made of (composition, and attributes typed by another class), and what is added with `traverse: true`. Paths are entity names joined with `/`, from a root (`<package>::<name>` for a second neighbour with the same name); a field's name can come last, for an annotation. Lives in a `cases:` section, conventionally `<Name>.case.yaml`.
 
 ```yaml
 cases:
   - uuid: 5a5b54d5-ce57-4af6-a47f-f369351d05f4
     name: Ordering
     description: Order lifecycle business process
-    rootEntities: [96a3ac78-d30b-4bf5-bb61-bf3174212f6c]   # entity UUIDs to start BFS
-    maxDepth: 5
+    rootEntities: [96a3ac78-d30b-4bf5-bb61-bf3174212f6c]   # entity UUIDs to start from
+    maxDepth: 5                                             # levels of parts that come along (10 by default)
     nodes:                                                  # path-scoped annotations
+      - path: Order/User
+        traverse: true         # add this linked entity, with its parts; false leaves a part out
+      - path: Order/Quote
+        exclude: true          # don't list it at all
       - path: Order/totalAmount
-        traverse: false        # set the frontier (stop expanding here)
-        exclude:  false        # drop this path
         metadata:
           - { name: consistency-rule, value: Must equal sum of line items, severity: error }
     metadata: []

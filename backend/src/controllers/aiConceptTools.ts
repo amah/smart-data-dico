@@ -325,7 +325,7 @@ export const createCaseInputSchema = z.object({
   rootEntityNames: z.array(z.string()).min(1).describe('Names of the entities the case is rooted on'),
   description: z.string().optional(),
   packageName: z.string().optional().describe('Preferred package to disambiguate entity names'),
-  maxDepth: z.number().optional().describe('BFS traversal depth (default 10)'),
+  maxDepth: z.number().optional().describe('Levels of parts that come along by themselves (default 10)'),
 });
 export type CreateCaseInput = z.infer<typeof createCaseInputSchema>;
 
@@ -337,7 +337,7 @@ export const createCaseParameters = {
     rootEntityNames: { type: 'array', items: { type: 'string' }, description: 'Entity names the case is rooted on (≥1)' },
     description: { type: 'string' },
     packageName: { type: 'string', description: 'Preferred package to disambiguate entity names' },
-    maxDepth: { type: 'integer', description: 'BFS traversal depth (default 10)' },
+    maxDepth: { type: 'integer', description: 'Levels of parts that come along by themselves (default 10)' },
   },
 } as const;
 

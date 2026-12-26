@@ -247,6 +247,14 @@ export interface ResolvedNode {
    * render metadata-as-columns alongside entity rows (#93).
    */
   metadata?: MetadataEntry[];
+  /** How it is linked to the one above it. */
+  relation?: 'composition' | 'aggregation' | 'association' | 'generalization' | 'realization';
+  /** UML multiplicity at this end of the link, e.g. `0..*`. */
+  multiplicity?: string;
+  /** Path of the same entity, when it is in the case already. */
+  alreadyAt?: string;
+  /** Left out because of the case's maximum depth. */
+  isTooDeep?: boolean;
 }
 
 /**
@@ -254,6 +262,8 @@ export interface ResolvedNode {
  */
 export interface ResolvedCase extends Case {
   resolvedNodes: ResolvedNode[];
+  /** Paths in `nodes` that lead nowhere any more, such as after an entity was renamed. */
+  lostPaths?: string[];
 }
 
 /**

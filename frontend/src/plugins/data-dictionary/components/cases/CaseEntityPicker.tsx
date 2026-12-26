@@ -1,48 +1,19 @@
 import { useState, useEffect } from 'react';
-import { entityApi } from '../../../../services/api';
-import type { Package } from '../../../../types';
+import { loadEntities, type FlatEntity } from './caseEntities';
 
 interface CaseEntityPickerProps {
   selected: string[];
   onChange: (uuids: string[]) => void;
 }
 
-interface FlatEntity {
-  uuid: string;
-  name: string;
-  service: string;
-}
-
 export default function CaseEntityPicker({ selected, onChange }: CaseEntityPickerProps) {
   const [entities, setEntities] = useState<FlatEntity[]>([]);
   const [search, setSearch] = useState('');
+  const [hasFailed, setHasFailed] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const packages = await entityApi.getAllPackages();
-        const flat: FlatEntity[] = [];
-        const walk = (pkgs: Package[], serviceName?: string) => {
-          for (const pkg of pkgs) {
-            const svc = serviceName || pkg.name;
-            if (pkg.entities) {
-              for (const e of pkg.entities) {
-                flat.push({ uuid: e.uuid, name: e.name, service: svc });
-              }
-            }
-            if (pkg.subPackages) walk(pkg.subPackages, svc);
-          }
-        };
-        walk(packages);
-        setEntities(flat);
-      } catch {
-        // ignore
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    loadEntities().then(setEntities).catch(() => setHasFailed('yes')).finally(() => setLoading(false));
   }, []);
 
   const toggle = (uuid: string) => {
@@ -72,11 +43,12 @@ export default function CaseEntityPicker({ selected, onChange }: CaseEntityPicke
         <input
           type="text"
           className="input input-bordered input-sm flex-1"
-          placeholder="Search entities..."
+          placeholder="Search entities…"
+          aria-label="Search entities"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <span className="text-xs text-base-content/60">{selected.length} selected</span>
+        <span role="status" className="text-xs" style={{ color: 'var(--text-muted)' }}>{selected.length} selected</span>
       </div>
 
       {/* Selected chips */}
@@ -85,9 +57,9 @@ export default function CaseEntityPicker({ selected, onChange }: CaseEntityPicke
           {selected.map((uuid) => {
             const e = entities.find((x) => x.uuid === uuid);
             return (
-              <span key={uuid} className="badge badge-primary badge-sm gap-1">
+              <span key={uuid} className="badge badge-primary gap-1">
                 {e?.name || uuid.slice(0, 8)}
-                <button className="text-xs" onClick={() => toggle(uuid)}>&times;</button>
+                <button type="button" className="text-xs min-w-6 min-h-6" aria-label={`Remove ${e?.name ?? 'this entity'}`} onClick={() => toggle(uuid)}>&times;</button>
               </span>
             );
           })}
@@ -98,9 +70,9 @@ export default function CaseEntityPicker({ selected, onChange }: CaseEntityPicke
       <div className="max-h-60 overflow-y-auto border border-base-300 rounded p-2 space-y-2">
         {[...grouped.entries()].map(([service, ents]) => (
           <div key={service}>
-            <div className="text-xs font-semibold text-base-content/60 mb-1">{service}</div>
+            <div className="text-xs font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>{service}</div>
             {ents.map((e) => (
-              <label key={e.uuid} className="flex items-center gap-2 cursor-pointer py-0.5 hover:bg-base-200 rounded px-1">
+              <label key={e.uuid} className="flex items-center gap-2 cursor-pointer py-0.5 max-sm:min-h-11 hover:bg-base-200 rounded px-1">
                 <input
                   type="checkbox"
                   className="checkbox checkbox-xs checkbox-primary"
@@ -112,7 +84,7 @@ export default function CaseEntityPicker({ selected, onChange }: CaseEntityPicke
             ))}
           </div>
         ))}
-        {filtered.length === 0 && <p className="text-xs text-base-content/50">No entities found.</p>}
+        {filtered.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{hasFailed ? 'The entities could not be loaded. Reload the page to try again.' : 'No entity matches the search.'}</p>}
       </div>
     </div>
   );

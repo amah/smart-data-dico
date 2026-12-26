@@ -14,7 +14,7 @@ const DIAGRAMS = {
 /** What the page at an address is about: an element, or else the table or kind of diagram. */
 export function targetAt(pathname: string, search: string): BookmarkTarget | undefined {
   const place = placeAt(pathname, search);
-  if (!place) return undefined;
+  if (!place || place.case) return undefined;
   const segments = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (segments[0] === 'packages') {
     // The place names only the outermost package.

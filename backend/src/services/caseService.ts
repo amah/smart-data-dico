@@ -7,39 +7,15 @@ import {
   Cardinality,
   Entity,
   MetadataEntry,
-  normalizeRelationshipEnds,
 } from '../models/EntitySchema.js';
-import { listCases, readCaseFile, getAllRelationships, listAllEntities, readEntityFile, listPackages, loadPackage } from '../utils/fileOperations.js';
-import { aggregationOf } from '../models/umlStructure.js';
+import { listCases, readCaseFile, getAllRelationships, listPackages, loadPackage } from '../utils/fileOperations.js';
+import { scopeOf } from '../uml/caseScope.js';
+import { logger } from '../utils/logger.js';
+import { readUmlModel } from './umlModelService.js';
 import { generateUUID } from '../utils/uuid.js';
 import { getProjection } from '../storage/projection/ProjectionRegistry.js';
 import { wsId } from '../storage/contract/types.js';
 import type { LogicalPath } from '../storage/projection/LogicalProjection.js';
-
-interface AdjacencyEntry {
-  neighborUuid: string;
-  /**
-   * The origin end's role — the field at the origin entity for reaching the
-   * neighbor (the edge's display label). Undefined when the end declares no
-   * role; we deliberately do NOT fall back to the relationship description,
-   * which is a sentence, not a navigation label. Also used to prefer a
-   * role-bearing edge when two relationships connect the same pair.
-   */
-  navName?: string;
-  relationshipUuid: string;
-  /** Cardinality at the *origin* side of this edge (the side we're on). */
-  fromCard: Cardinality;
-  /** Cardinality at the *destination* side of this edge (the neighbor). */
-  toCard: Cardinality;
-  /**
-   * True when the *origin* end of this directed edge carries the
-   * `composition` stereotype — i.e. traversing origin→neighbor crosses an
-   * owner→part containment edge. Asymmetric by construction: the reverse
-   * directed entry (part→owner) is false unless the part end is also a
-   * composition owner. This is what bounds case auto-expansion.
-   */
-  isComposition: boolean;
-}
 
 interface EntityInfo {
   uuid: string;
@@ -204,7 +180,12 @@ class CaseService {
 
     const nodes = c.nodes || [];
     const idx = nodes.findIndex(n => n.path === node.path);
-    if (idx >= 0) {
+    // One that says nothing is the same as none.
+    const isEmpty = node.traverse === undefined && !node.exclude && !node.metadata?.length;
+    if (isEmpty) {
+      if (idx < 0) return { success: true };
+      nodes.splice(idx, 1);
+    } else if (idx >= 0) {
       nodes[idx] = node;
     } else {
       nodes.push(node);
@@ -224,206 +205,41 @@ class CaseService {
     }
   }
 
-  // --- BFS Resolution ---
+  // --- What is in it ---
 
   async resolve(uuid: string): Promise<ResolvedCase | null> {
     const c = await readCaseFile(uuid);
     if (!c) return null;
 
-    // Build entity info map: uuid → { name, service }
-    const entityMap = await this.buildEntityMap();
+    const [reader, entities] = await Promise.all([readUmlModel(), this.buildEntityMap()]);
+    const scope = scopeOf(reader, c.rootEntities, c.nodes, c.maxDepth);
 
-    // Build adjacency map from all relationships
-    const adjacency = await this.buildAdjacencyMap();
-
-    // Build node lookup for exclude/traverse checks
-    const nodesByPath = new Map<string, CaseNode>();
-    for (const node of c.nodes || []) {
-      nodesByPath.set(node.path, node);
-    }
-
-    const maxDepth = c.maxDepth ?? 10;
-    const resolvedNodes: ResolvedNode[] = [];
-
-    /**
-     * BFS queue item. `inboundNav` is the edge that reached this node from
-     * its parent during the traversal — undefined on roots. We carry it
-     * alongside the queue entry so it can be copied directly onto the
-     * resolved node without re-walking the adjacency map.
-     */
-    interface QueueItem {
-      entityUuid: string;
-      hopDistance: number;
-      pathSegments: string[];
-      usedRelationships: Set<string>;
-      inboundNav?: {
-        navName?: string;
-        fromCard: Cardinality;
-        toCard: Cardinality;
-      };
-      /** True when the inbound edge is a composition (owner→part) edge. */
-      inboundIsComposition?: boolean;
-      /**
-       * True when this node was reached by *manually* crossing a
-       * non-composition edge (a CaseNode with traverse:true at this path).
-       */
-      inboundIsManual?: boolean;
-    }
-    const queue: QueueItem[] = [];
-
-    for (const rootUuid of c.rootEntities) {
-      const info = entityMap.get(rootUuid);
-      if (!info) continue;
-      queue.push({ entityUuid: rootUuid, hopDistance: 0, pathSegments: [info.name], usedRelationships: new Set() });
-    }
-
-    // Entity-visit-once (#96): each entity UUID resolves at most once,
-    // at the shortest hop distance (BFS guarantees this). Prevents
-    // exponential path explosion in cyclic relationship graphs.
-    const visitedEntities = new Set<string>();
-
-    while (queue.length > 0) {
-      const { entityUuid, hopDistance, pathSegments, usedRelationships, inboundNav, inboundIsComposition, inboundIsManual } = queue.shift()!;
-
-      // Skip if this entity was already resolved via a shorter/earlier path
-      if (visitedEntities.has(entityUuid)) continue;
-      visitedEntities.add(entityUuid);
-
-      const currentPath = pathSegments.join('/');
-
-      // Check for exclusion
-      const node = nodesByPath.get(currentPath);
-      if (node?.exclude) continue;
-
-      // Check depth
-      if (hopDistance > maxDepth) continue;
-
-      const info = entityMap.get(entityUuid);
-      if (!info) continue;
-
-      const isFrontier = node?.traverse === false;
-
-      const resolved: ResolvedNode = {
-        entityUuid,
+    const resolvedNodes = scope.nodes.flatMap(({ id, path, depth, link, is, added, at }): ResolvedNode[] => {
+      const info = entities.get(id);
+      if (!info) return [];
+      const isOut = is === 'out' || is === 'too-deep';
+      const cardinality = (multiplicity = '1') => (/^(0\.\.)?1$/.test(multiplicity) ? Cardinality.ONE : Cardinality.MANY);
+      return [{
+        entityUuid: id,
         entityName: info.name,
         service: info.service,
-        path: currentPath,
-        hopDistance,
-        isRoot: hopDistance === 0,
-        isFrontier,
-        isManualInclusion: inboundIsManual === true,
-        isComposition: hopDistance === 0 ? undefined : inboundIsComposition === true,
+        path,
+        hopDistance: depth,
+        isRoot: depth === 0,
+        isFrontier: isOut || (is === 'in' && c.nodes?.some((n) => n.path === path && n.traverse === false) === true),
+        isManualInclusion: added === true,
+        ...(link && {
+          isComposition: link.isPart, relation: link.relation, navName: link.name, multiplicity: link.multiplicity,
+          navCardinality: { from: cardinality(link.fromMultiplicity), to: cardinality(link.multiplicity) },
+        }),
+        ...(is === 'out' && { isExpandable: true }),
+        ...(is === 'too-deep' && { isTooDeep: true }),
+        ...(is === 'elsewhere' && { alreadyAt: at }),
         attributes: info.attributes,
         metadata: info.metadata.length > 0 ? info.metadata : undefined,
-      };
-      if (inboundNav) {
-        resolved.navName = inboundNav.navName;
-        resolved.navCardinality = {
-          from: inboundNav.fromCard,
-          to: inboundNav.toCard,
-        };
-      }
-      resolvedNodes.push(resolved);
-
-      // Don't traverse further from frontier nodes
-      if (isFrontier) continue;
-
-      // Enqueue neighbors — skip already-visited entities and
-      // relationships already used in this path (prevents self-loops).
-      //
-      // Group parallel edges by neighbor entity so the same target is shown
-      // once per parent. Two relationships can connect the same pair (e.g. a
-      // package-level composition `Order ◆— OrderItem` plus an entity-embedded
-      // `OrderItem.order belongsTo Order`); without grouping the neighbor
-      // would appear twice — once expanded, once as a stub.
-      const neighbors = adjacency.get(entityUuid) || [];
-      const byNeighbor = new Map<string, AdjacencyEntry[]>();
-      for (const edge of neighbors) {
-        if (!byNeighbor.has(edge.neighborUuid)) byNeighbor.set(edge.neighborUuid, []);
-        byNeighbor.get(edge.neighborUuid)!.push(edge);
-      }
-
-      for (const [neighborUuid, parallelEdges] of byNeighbor) {
-        if (visitedEntities.has(neighborUuid)) continue;
-
-        // Drop edges already used in this path (prevents self-loops).
-        const edges = parallelEdges.filter(e => !usedRelationships.has(e.relationshipUuid));
-        if (edges.length === 0) continue;
-
-        const neighborInfo = entityMap.get(neighborUuid);
-        if (!neighborInfo) continue;
-        // Path uses entity names for uniqueness — two different
-        // relationships can share the same nav end-name (e.g. Claim→Member
-        // and Claim→Provider both have target.name="claims"), which would
-        // cause path collisions if we used navName here. Entity-visit-once
-        // (#96) guarantees entity names are unique in the resolved tree.
-        // navName is still recorded on the resolved node for display.
-        const newPath = [...pathSegments, neighborInfo.name];
-        const newPathStr = newPath.join('/');
-
-        // Check if this path is excluded
-        const prefixNode = nodesByPath.get(newPathStr);
-        if (prefixNode?.exclude) continue;
-
-        // Pick the edge to represent this neighbor. Composition wins (so the
-        // neighbor resolves as a part). Otherwise prefer an edge that declares
-        // a real role, so the label is the end's role (e.g. "product") rather
-        // than a role-less relationship's description fallback. Falls back to
-        // the first edge when none has a role.
-        const edge =
-          edges.find(e => e.isComposition) ??
-          edges.find(e => e.navName) ??
-          edges[0];
-        const isComposition = edge.isComposition;
-
-        // Composition-bounded expansion (#case-composition): auto-cross an
-        // edge only when it is a composition (owner→part) edge. A non-
-        // composition edge is crossed only when the user manually marked the
-        // neighbor path with `traverse: true`; otherwise it is emitted as a
-        // collapsed frontier stub the user can expand later. An explicit
-        // `traverse: false` always collapses — even a composition child.
-        const cross = prefixNode?.traverse ?? isComposition;
-
-        if (!cross) {
-          // Collapsed frontier stub — shown but not expanded, not enqueued,
-          // and NOT marked visited, so the same entity can still resolve via
-          // a composition path elsewhere in the tree.
-          resolvedNodes.push({
-            entityUuid: neighborUuid,
-            entityName: neighborInfo.name,
-            service: neighborInfo.service,
-            path: newPathStr,
-            hopDistance: hopDistance + 1,
-            isRoot: false,
-            isFrontier: true,
-            isManualInclusion: false,
-            isComposition,
-            isExpandable: true,
-            navName: edge.navName,
-            navCardinality: { from: edge.fromCard, to: edge.toCard },
-            attributes: neighborInfo.attributes,
-            metadata: neighborInfo.metadata.length > 0 ? neighborInfo.metadata : undefined,
-          });
-          continue;
-        }
-
-        const newUsed = new Set(usedRelationships);
-        newUsed.add(edge.relationshipUuid);
-
-        queue.push({
-          entityUuid: neighborUuid,
-          hopDistance: hopDistance + 1,
-          pathSegments: newPath,
-          usedRelationships: newUsed,
-          inboundNav: { navName: edge.navName, fromCard: edge.fromCard, toCard: edge.toCard },
-          inboundIsComposition: isComposition,
-          // Manual inclusion = the user force-expanded a non-composition edge.
-          inboundIsManual: prefixNode?.traverse === true && !isComposition,
-        });
-      }
-    }
-
-    return { ...c, resolvedNodes };
+      }];
+    });
+    return { ...c, resolvedNodes, ...(scope.lost.length > 0 && { lostPaths: scope.lost }) };
   }
 
   // --- Graph Data ---
@@ -438,7 +254,7 @@ class CaseService {
 
     const nodes = [...entityUuids].map(eUuid => {
       const info = entityMap.get(eUuid);
-      const resolvedNode = resolved.resolvedNodes.find(n => n.entityUuid === eUuid);
+      const resolvedNode = resolved.resolvedNodes.find(n => n.entityUuid === eUuid && !n.alreadyAt);
       return {
         id: eUuid,
         label: info?.name || eUuid,
@@ -474,78 +290,14 @@ class CaseService {
 
   private async buildEntityMap(): Promise<Map<string, EntityInfo>> {
     const map = new Map<string, EntityInfo>();
-    const allEntities = await listAllEntities();
-    for (const entry of allEntities) {
-      const entity = await readEntityFile(entry.microservice, entry.name);
-      if (entity) {
-        map.set(entity.uuid, {
-          uuid: entity.uuid,
-          name: entity.name,
-          service: entry.microservice,
-          attributes: slimAttributes(entity),
-          metadata: entity.metadata || [],
-        });
+    for (const service of await listPackages()) {
+      // Once per package: reading each entity by itself searches the package again.
+      const pkg = await loadPackage(service).catch((e) => { logger.warn(`Package ${service} is left out of the case: ${e}`); });
+      for (const entity of pkg?.entities ?? []) {
+        map.set(entity.uuid, { uuid: entity.uuid, name: entity.name, service, attributes: slimAttributes(entity), metadata: entity.metadata || [] });
       }
     }
     return map;
-  }
-
-  /**
-   * Build undirected adjacency across all relationships. Each edge is
-   * stored *twice* — once at each end — with the nav name taken from the
-   * ORIGIN end (#99 corrected semantic): when going from entity A to B,
-   * the nav name is A's own role (= A's field for reaching B). This is
-   * the symmetric form: each end's role is always "MY field for reaching
-   * the opposite end", regardless of source/target asymmetry.
-   *
-   * Uses `normalizeRelationshipEnds` so it works for both the new
-   * `ends[]` shape and legacy source/target shape transparently.
-   */
-  private async buildAdjacencyMap(): Promise<Map<string, AdjacencyEntry[]>> {
-    const adjacency = new Map<string, AdjacencyEntry[]>();
-
-    const allRels = await getAllRelationships();
-    for (const { relationships } of allRels) {
-      for (const rel of relationships) {
-        const [endA, endB] = normalizeRelationshipEnds(rel);
-        // Label is the end's role only — never the relationship description.
-        const roleA = endA.role;
-        const roleB = endB.role;
-
-        // Composition is an ENDPOINT property: the owner/whole end carries
-        // `aggregation: composite` (or the older `composition` stereotype). The directed edge origin→neighbor is
-        // a composition (auto-expand) edge only when the *origin* end is the
-        // owner — so A→B is composition iff endA is the owner, and B→A iff
-        // endB is. This asymmetry is what stops bidirectional back-references
-        // (part→owner) from auto-expanding.
-        const aIsOwner = aggregationOf(endA) === 'composite';
-        const bIsOwner = aggregationOf(endB) === 'composite';
-
-        // A → B: origin is A, nav name is A's role (A's field for reaching B)
-        if (!adjacency.has(endA.entity)) adjacency.set(endA.entity, []);
-        adjacency.get(endA.entity)!.push({
-          neighborUuid: endB.entity,
-          navName: roleA,
-          relationshipUuid: rel.uuid,
-          fromCard: endA.cardinality,
-          toCard: endB.cardinality,
-          isComposition: aIsOwner,
-        });
-
-        // B → A: origin is B, nav name is B's role
-        if (!adjacency.has(endB.entity)) adjacency.set(endB.entity, []);
-        adjacency.get(endB.entity)!.push({
-          neighborUuid: endA.entity,
-          navName: roleB,
-          relationshipUuid: rel.uuid,
-          fromCard: endB.cardinality,
-          toCard: endA.cardinality,
-          isComposition: bIsOwner,
-        });
-      }
-    }
-
-    return adjacency;
   }
 }
 

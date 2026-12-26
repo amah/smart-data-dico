@@ -48,7 +48,6 @@ const Input = ({
     color: 'var(--text)',
     border: '1px solid var(--border-strong)',
     borderRadius: 'var(--radius-sm)',
-    outline: 'none',
     ...style,
   };
   return (

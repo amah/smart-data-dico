@@ -16,9 +16,11 @@ export interface MenuProps {
   align?: 'start' | 'end';
   width?: number;
   className?: string;
+  /** Names what it holds, when that is more than a list of commands. */
+  label?: string;
 }
 
-const Menu = ({ trigger, children, align = 'start', width = 240, className = '' }: MenuProps) => {
+const Menu = ({ trigger, children, align = 'start', width = 240, className = '', label }: MenuProps) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -70,7 +72,8 @@ const Menu = ({ trigger, children, align = 'start', width = 240, className = '' 
             padding: 4,
             zIndex: 50,
           }}
-          role="menu"
+          role={label ? 'dialog' : 'menu'}
+          aria-label={label}
         >
           {body}
         </div>

@@ -70,7 +70,7 @@ Order/billingAddress/postalCode    -- same attribute, different path
 ```
 
 **PerspectiveNode** annotations on any path:
-- **`traverse: false`** -- frontier node (include but stop BFS here)
+- **`traverse: true`** -- add an entity that is linked to the case (parts are in by themselves; `false` leaves one out)
 - **`exclude: true`** -- prune this path entirely
 - **`metadata`** -- path-scoped annotations (not overrides -- new metadata specific to this perspective usage)
 
@@ -116,8 +116,8 @@ The quality dashboard tracks documentation completeness:
 > *Bob captures the billing-specific view of the data model.*
 
 1. **Create perspective** -- "Billing" with `Invoice` and `Payment` as root entities
-2. **Review resolved paths** -- BFS walks relationships, discovers `Order`, `Customer`, `LineItem`
-3. **Set frontiers** -- Mark `Product` as frontier (`traverse: false`) -- include but don't follow further
+2. **Review what is in it** -- the case finds the parts such as `LineItem`, and lists linked entities such as `Order` and `Customer`
+3. **Extend it** -- Choose **Add** on `Order` and `Customer`; what they are linked to can then be added too
 4. **Exclude paths** -- Exclude `Order/audit` (not relevant to billing)
 5. **Add annotations** -- On `Order/billingAddress/postalCode`, add validation rule "Must match payment country"
 6. **Visualize** -- Graph overlay highlights perspective members, dims others

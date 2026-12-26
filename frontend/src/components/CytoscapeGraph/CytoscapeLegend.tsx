@@ -86,15 +86,15 @@ export default function CytoscapeLegend({
           <ul className="space-y-1">
           <li className="flex items-center gap-2">
             <LegendSwatch borderStyle="double" customColor="#e74c3c" />
-            <span>Case root</span>
+            <span>Root</span>
           </li>
           <li className="flex items-center gap-2">
             <LegendSwatch customColor="#2ecc71" />
-            <span>Case member</span>
+            <span>In the case</span>
           </li>
           <li className="flex items-center gap-2">
             <LegendSwatch borderStyle="dashed" customColor="#f39c12" />
-            <span>Case frontier</span>
+            <span>Linked, not in the case</span>
           </li>
           </ul>
         </div>

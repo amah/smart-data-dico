@@ -16,6 +16,8 @@ describe('placeAt', () => {
     ['/diagram?entity=orders/Order', { area: 'diagrams', entity: Order }],
     ['/flat/entities?package=orders&entity=orders/Order', { area: 'tables', package: 'orders', entity: Order }],
     ['/packages/orders', { area: 'tables', package: 'orders' }],
+    ['/cases/c1', { area: 'tables', case: 'c1' }],
+    ['/diagram?case=c1', { area: 'diagrams', case: 'c1' }],
     ['/packages/orders/sub', { area: 'tables', package: 'orders' }],
     ['/packages/orders/entities/Order/attributes/id', { area: 'tables', package: 'orders', entity: Order }],
     ['/diagram/orders?view=sequence&of=pay', { area: 'diagrams', package: 'orders', view: 'sequence', of: 'pay' }],
@@ -49,6 +51,11 @@ describe('switching areas', () => {
     const there = at(urlIn(other, place))!;
     expect(there).toEqual({ ...place, area: other });
     expect(urlIn(area, there)).toBe(address);
+  });
+
+  it('goes from the table of a case to its diagram, and back', () => {
+    expect(urlIn('diagrams', { case: 'c1' })).toBe('/diagram?case=c1');
+    expect(urlIn('tables', { case: 'c1' })).toBe('/cases/c1');
   });
 
   it('opens the package of an entity rather than all of them', () => {

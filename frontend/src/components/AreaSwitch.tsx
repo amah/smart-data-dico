@@ -19,7 +19,7 @@ export default function AreaSwitch() {
   const { pathname, search } = useLocation();
   if (!place) return null;
   const target = targetAt(pathname, search);
-  const about = place.entity?.name ?? place.package ?? 'the whole model';
+  const about = place.entity?.name ?? place.package ?? (place.case && 'this case') ?? 'the whole model';
   return (
     <div className="inline-flex items-center gap-1.5 shrink-0">
     {target && <FavoriteButton target={target} />}
