@@ -35,6 +35,9 @@ export async function diagramModel(scope: { package?: string; classifier?: strin
   const rules = compileHideRules(await listHideRules());
   const isShown = (c: Located<UmlClassifier>) => !isClassifierHidden(c, rules);
 
+  // What is in a package inside it is in it as well.
+  const isInScope = (path: string) => scope.package === undefined || path === scope.package || path.startsWith(`${scope.package}/`);
+
   let shown: Array<Located<UmlClassifier>>;
   if (scope.classifier !== undefined) {
     const main = find(reader, scope.package ?? '', scope.classifier);
@@ -43,12 +46,12 @@ export async function diagramModel(scope: { package?: string; classifier?: strin
     // The one asked for is shown even when it is hidden elsewhere.
     shown = [main, ...reader.classifiers.filter((c) => c !== main && near.has(c.element.id!) && isShown(c))];
   } else {
-    shown = reader.classifiers.filter((c) => (scope.package === undefined || c.package === scope.package) && isShown(c));
+    shown = reader.classifiers.filter((c) => isInScope(c.package) && isShown(c));
   }
 
   const ids = new Set(shown.map((c) => c.element.id));
   return {
-    packages: scope.classifier !== undefined ? [...new Set(shown.map((c) => c.package))] : scope.package !== undefined ? [scope.package] : all,
+    packages: scope.classifier !== undefined ? [...new Set(shown.map((c) => c.package))] : all.filter(isInScope),
     classifiers: shown.map((c) => reader.classifier(c)),
     associations: reader.associations.filter((a) => reader.endsOf(a).every((id) => id !== undefined && ids.has(id))).map((a) => reader.association(a)),
   };

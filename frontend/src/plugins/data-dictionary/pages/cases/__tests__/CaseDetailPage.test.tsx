@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import CaseDetailPage from '../CaseDetailPage';
 
@@ -73,4 +73,24 @@ it('says so when there is no such case', async () => {
   service.resolve.mockRejectedValue({ response: { status: 404 } });
   render(<MemoryRouter initialEntries={['/cases/c']}><Routes><Route path="/cases/:id" element={<CaseDetailPage />} /></Routes></MemoryRouter>);
   expect(await screen.findByText(/There is no such case/)).toBeInTheDocument();
+});
+
+it('ignores a late answer about the case shown before', async () => {
+  let answer = (_: object) => {};
+  service.resolve.mockImplementation((id: string) => (id === 'c' ? new Promise((done) => { answer = done; }) : Promise.resolve(caseOf([node('Invoice')], { uuid: 'd', name: 'Billing' }))));
+  render(<MemoryRouter initialEntries={['/cases/c']}><Link to="/cases/d">Other case</Link><Routes><Route path="/cases/:id" element={<CaseDetailPage />} /></Routes></MemoryRouter>);
+  fireEvent.click(screen.getByRole('link', { name: 'Other case' }));
+  await screen.findByRole('link', { name: 'Invoice' });
+  await act(async () => answer(caseOf([node('Order')])));
+  expect(screen.getByRole('link', { name: 'Invoice' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Order' })).toBeNull();
+});
+
+it('says where an entity still is after it was removed in one place', async () => {
+  const added = node('Order/User', { isManualInclusion: true });
+  service.resolve.mockResolvedValueOnce(caseOf([node('Order'), added]));
+  await show();
+  service.resolve.mockResolvedValue(caseOf([node('Order'), line, node('Order/Line/User', { entityUuid: added.entityUuid })]));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove User from the case' }));
+  expect(await screen.findByText(/still in the case, at Order\/Line\/User/)).toBeInTheDocument();
 });

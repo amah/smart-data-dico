@@ -31,7 +31,7 @@ export default function PackageRouter() {
     // Entity mode: /packages/root/sub/.../entities/EntityName[/...]
     const packagePath = segments.slice(0, entitiesIndex);
     const entityName = segments[entitiesIndex + 1];
-    const service = packagePath[0]; // Root package = service for backend API
+    const service = packagePath.join('/');
     const rest = segments.slice(entitiesIndex + 2);
 
     // Relationship routes: /relationships/create or /relationships/:uuid/edit
@@ -105,7 +105,7 @@ export default function PackageRouter() {
 
   // Older addresses of a package's diagram.
   if (segments[0] && searchParams.get('view') === 'graph') {
-    return <Navigate to={urlIn('diagrams', { package: segments[0] })} replace />;
+    return <Navigate to={urlIn('diagrams', { package: segments.join('/') })} replace />;
   }
 
   // Package mode: /packages/root/sub1/sub2

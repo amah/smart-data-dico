@@ -10,6 +10,7 @@ import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { usePackageOverview } from '../../hooks/usePackageOverview';
 import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import { urlIn } from '../../utils/areas';
+import { listen } from '../CytoscapeGraph/listen';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { PANEL_WIDTH, fitPadding } from '../CytoscapeGraph/diagramViewport';
@@ -129,12 +130,14 @@ export default function PackageDiagram() {
     const pickEdge = (e: { target: { data: (key: string) => string } }) => choose(e.target.data('source'), e.target.data('target'));
     const background = (e: { target: unknown }) => { if (e.target === cy) choose(null); };
     const pointer = (cursor: string) => () => { if (containerRef.current) containerRef.current.style.cursor = cursor; };
-    cy.on('tap', 'node', pick as never);
-    cy.on('dbltap', 'node', open as never);
-    cy.on('tap', 'edge', pickEdge as never);
-    cy.on('tap', background as never);
-    cy.on('mouseover', 'node, edge', pointer('pointer'));
-    cy.on('mouseout', 'node, edge', pointer(''));
+    return listen(cy, [
+      ['tap', 'node', pick],
+      ['dbltap', 'node', open],
+      ['tap', 'edge', pickEdge],
+      ['tap', null, background],
+      ['mouseover', 'node, edge', pointer('pointer')],
+      ['mouseout', 'node, edge', pointer('')],
+    ]);
   }, [cy, choose, navigate]);
 
   useEffect(() => {

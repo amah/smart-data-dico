@@ -19,7 +19,7 @@ export interface UmlNodeData {
 export function umlNodeData(classifier: UmlClassifier | undefined, known?: StereotypesById, extra: string[] = []): UmlNodeData {
   const stereotypes = shownInDiagrams(classifier?.stereotypes ?? [], known);
   const keywords = [...new Set([...umlKeywords(KIND_OF_METACLASS[classifier?.metaclass ?? ''], stereotypes, known), ...extra])];
-  const literals = classifier?.ownedLiterals?.map((l) => (typeof l === 'string' ? { name: l } : l));
+  const literals = classifier?.ownedLiterals?.map((l) => (typeof l === 'object' && l ? { ...l, name: String(l.name) } : { name: String(l) }));
   return {
     ...(stereotypes.length > 0 && { stereotypes }),
     ...(classifier?.isAbstract && { isAbstract: true }),

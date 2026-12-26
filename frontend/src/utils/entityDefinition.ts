@@ -13,7 +13,7 @@ export interface EntityDefinition {
   /** Uuids or names, as stored. */
   extends: string[];
   implements: string[];
-  literals: Array<{ name: string; description?: string }>;
+  literals: NonNullable<Entity['literals']>;
   metadata: MetadataEntry[];
 }
 
@@ -66,13 +66,20 @@ export function possibleParents(entity: Entity, kind: EntityKind, all: Entity[],
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** `latest` with what `next` changes in `loaded`. */
+export function withChanges(latest: Entity, loaded: Entity, next: Entity): Entity {
+  const keys = [...new Set([...Object.keys(loaded), ...Object.keys(next)])] as Array<keyof Entity>;
+  const changes = keys.filter((key) => !same(loaded[key], next[key])).map((key) => [key, next[key]]);
+  return { ...latest, ...Object.fromEntries(changes) };
+}
+
 export function applyDefinition(entity: Entity, next: EntityDefinition, resolve: ResolveEntity): Entity {
   const { kind } = next;
   const [stereotype, ...additionalStereotypes] = next.stereotypes;
   const parents = refsOfKind(next.extends, kind, resolve);
   const interfaces = kind === 'class' ? refsOfKind(next.implements, 'interface', resolve) : [];
   const literals = next.literals
-    .map((l) => ({ name: l.name.trim(), ...(l.description?.trim() && { description: l.description.trim() }) }))
+    .map(({ description, ...l }) => ({ ...l, name: l.name.trim(), ...(description?.trim() && { description: description.trim() }) }))
     .filter((l) => l.name);
 
   // An unchanged orm.extends stays where it is; a changed one must not contradict `extends`.

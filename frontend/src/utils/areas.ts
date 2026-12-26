@@ -48,7 +48,7 @@ const safeDecode = (segment: string): string => {
 
 export const entityKey = (packageName: string, name: string): string => `${packageName}/${name}`;
 
-function parseEntityKey(key: string | null): Place['entity'] {
+export function parseEntityKey(key: string | null): Place['entity'] {
   const slash = key?.lastIndexOf('/') ?? -1;
   if (!key || slash <= 0 || slash === key.length - 1) return undefined;
   return { package: key.slice(0, slash), name: key.slice(slash + 1) };
@@ -74,13 +74,14 @@ export function placeAt(pathname: string, search = ''): Place | null {
   }
   if (root === 'cases' && rest.length === 1 && rest[0] !== 'create') return { area: 'tables', case: rest[0] };
   if (root === 'packages') {
-    // Sub-packages are part of their root package, for diagrams and tables.
     const at = rest.indexOf('entities');
     const name = at > 0 ? rest[at + 1] : undefined;
+    // A package inside another has both in its address.
+    const path = (at > 0 ? rest.slice(0, at) : rest).join('/') || undefined;
     return {
       area: 'tables',
-      package: rest[0],
-      entity: name && name !== 'create' ? { package: rest[0], name } : undefined,
+      package: path,
+      entity: path && name && name !== 'create' ? { package: path, name } : undefined,
     };
   }
   if (root === 'flat' || (root === 'entities' && rest[0] === 'flat')) {
@@ -107,7 +108,7 @@ export function urlIn(area: Area, place: Omit<Place, 'area'>): string {
  * Anything else is unchanged.
  */
 export function within(from: Pick<Place, 'area' | 'view'> | null | undefined, route: string): string {
-  if (from?.area !== 'diagrams' || !/^\/packages\/[^/?#]+(\/entities\/[^/?#]+)?$/.test(route)) return route;
+  if (from?.area !== 'diagrams' || !/^\/packages(\/(?!entities(\/|$))[^/?#]+)+(\/entities\/[^/?#]+)?$/.test(route)) return route;
   const place = placeAt(route);
   return place ? urlIn('diagrams', { ...place, view: from.view }) : route;
 }

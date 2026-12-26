@@ -178,18 +178,22 @@ export function buildPhysicalElements(
     });
   }
 
+  // An edge to one of them would lead nowhere, which Cytoscape refuses to draw.
+  const tableIds = new Set(tableNodes.map((n) => n.id));
+  const tableEdges = edges.filter((e) => tableIds.has(e.source) && tableIds.has(e.target));
+
   const tableIndex = buildTableIndex(tableNodes);
 
   // Logical↔physical drift overlay (#187), computed once and applied both ways:
   // FK-without-relationship flags the FK edge; relationship-without-FK adds a
   // dashed warning edge.
-  const drift = detectDrift(tableNodes, edges, tableIndex);
+  const drift = detectDrift(tableNodes, tableEdges, tableIndex);
   const inDbMissingKeys = new Set(
     drift.inDbMissing.map((p) => pairKey(p.sourceId, p.targetId)),
   );
 
   elements.push(...buildFkEdges(tableNodes, tableIndex, inDbMissingKeys));
-  elements.push(...buildJoinTables(edges, tableNodes));
+  elements.push(...buildJoinTables(tableEdges, tableNodes));
   elements.push(...buildDriftEdges(drift));
 
   return elements;

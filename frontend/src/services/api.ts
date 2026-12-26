@@ -99,7 +99,7 @@ export const servicesApi = {
   // Get all entities for a specific service. Hidden entities (RE waste etc.) are
   // excluded by default; pass includeHidden to surface them ("Show hidden").
   getServiceEntities: async (service: string, includeHidden = false) => {
-    const response = await api.get(`/services/${service}/entities`, includeHidden ? { params: { includeHidden: true } } : undefined);
+    const response = await api.get(`/services/${encodeURIComponent(service)}/entities`, includeHidden ? { params: { includeHidden: true } } : undefined);
     return response.data;
   },
 
@@ -128,25 +128,25 @@ export const servicesApi = {
 
   // Get entity schema by service and entity name
   getEntitySchema: async (service: string, entity: string) => {
-    const response = await api.get(`/services/${service}/entities/${entity}`);
+    const response = await api.get(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}`);
     return response.data;
   },
 
   // Create a new entity
   createEntity: async (service: string, entityData: Entity) => {
-    const response = await api.post(`/services/${service}/entities`, entityData);
+    const response = await api.post(`/services/${encodeURIComponent(service)}/entities`, entityData);
     return response.data;
   },
 
   // Update an existing entity
   updateEntity: async (service: string, entity: string, entityData: Entity) => {
-    const response = await api.put(`/services/${service}/entities/${entity}`, entityData);
+    const response = await api.put(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}`, entityData);
     return response.data;
   },
 
   // Delete an entity
   deleteEntity: async (service: string, entity: string) => {
-    const response = await api.delete(`/services/${service}/entities/${entity}`);
+    const response = await api.delete(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}`);
     return response.data;
   },
 
@@ -164,27 +164,27 @@ export const servicesApi = {
 
   // Review workflow
   submitEntity: async (service: string, entity: string) => {
-    const response = await api.post(`/services/${service}/entities/${entity}/submit`);
+    const response = await api.post(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/submit`);
     return response.data;
   },
   approveEntity: async (service: string, entity: string) => {
-    const response = await api.post(`/services/${service}/entities/${entity}/approve`);
+    const response = await api.post(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/approve`);
     return response.data;
   },
   returnEntity: async (service: string, entity: string, comment?: string, author?: string) => {
-    const response = await api.post(`/services/${service}/entities/${entity}/return`, { comment, author });
+    const response = await api.post(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/return`, { comment, author });
     return response.data;
   },
   getComments: async (service: string, entity: string): Promise<ReviewComment[]> => {
-    const response = await api.get(`/services/${service}/entities/${entity}/comments`);
+    const response = await api.get(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/comments`);
     return response.data.data;
   },
   addComment: async (service: string, entity: string, data: { author: string; message: string; targetField?: string }) => {
-    const response = await api.post(`/services/${service}/entities/${entity}/comments`, data);
+    const response = await api.post(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/comments`, data);
     return response.data;
   },
   resolveComment: async (service: string, entity: string, commentId: string) => {
-    const response = await api.put(`/services/${service}/entities/${entity}/comments/${commentId}`);
+    const response = await api.put(`/services/${encodeURIComponent(service)}/entities/${encodeURIComponent(entity)}/comments/${commentId}`);
     return response.data;
   },
 

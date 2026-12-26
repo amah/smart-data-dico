@@ -9,6 +9,7 @@ import type { SystemMetaclass } from '../../types/system';
 import { urlIn, type SystemView } from '../../utils/areas';
 import { shapesByName } from '../../utils/diagramShapes';
 import { KIND_LABEL, VIEW_OF, VIEWS } from '../../utils/system';
+import { listen } from '../CytoscapeGraph/listen';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { fitPadding, PANEL_WIDTH, showAboveSheet } from '../CytoscapeGraph/diagramViewport';
@@ -144,8 +145,7 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
       const data = e.target === cy ? undefined : e.target.data();
       if (data?.kind !== 'Interface') select(data?.element);
     };
-    cy.on('tap', 'node', pick);
-    cy.on('tap', (e: EventObject) => { if (e.target === cy) pick(e); });
+    return listen(cy, [['tap', 'node', pick], ['tap', null, (e: EventObject) => { if (e.target === cy) pick(e); }]]);
   }, [cy, select]);
 
   useEffect(() => {

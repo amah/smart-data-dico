@@ -574,7 +574,8 @@ export interface Entity {
   /** Interfaces it implements, by uuid or name. */
   implements?: string[];
   /** Values of an enumeration. */
-  literals?: Array<{ name: string; description?: string }>;
+  /** `label` and `value` are kept, and edited in the model's file. */
+  literals?: Array<{ name: string; description?: string; label?: string; value?: unknown }>;
   status?: EntityStatus;
   attributes: Attribute[];
   metadata?: MetadataEntry[];

@@ -1,3 +1,4 @@
+import { isIn } from '../utils/behaviors';
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { entityApi, servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
@@ -171,7 +172,7 @@ const AttributeFlatTable = () => {
 
   const filtered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();
-    const inScope = pkgFilter ? flatAttrs.filter(f => f.packageName === pkgFilter) : flatAttrs;
+    const inScope = flatAttrs.filter(f => isIn(f.packageName, pkgFilter || undefined));
     if (!needle) return inScope;
     return inScope.filter(f =>
       f.attribute.name.toLowerCase().includes(needle) ||

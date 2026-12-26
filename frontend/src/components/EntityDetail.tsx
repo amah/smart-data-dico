@@ -16,6 +16,7 @@ import EntityRulesList from '../plugins/data-dictionary/components/rules/EntityR
 import { EntityActionsTab } from '../plugins/data-dictionary/components/actions/EntityActionsTab';
 import { EntityEventsTab } from '../plugins/data-dictionary/components/events/EntityEventsTab';
 import { EntityStateMachinesTab } from '../plugins/data-dictionary/components/state-machines/EntityStateMachinesTab';
+import { withChanges } from '../utils/entityDefinition';
 import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { typeText } from '../utils/umlElement';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
@@ -277,6 +278,14 @@ const EntityDetail = (props: EntityDetailProps) => {
       const r = await servicesApi.getEntitySchema(service, entity);
       setEntityData(r.data);
     } catch { /* ignore */ }
+  };
+
+  /** Saves what differs from what was loaded, on the entity as it is now: others may have commented or added rules since. */
+  const saveChanges = async (next: Entity) => {
+    if (!service || !entityData) return;
+    const latest: Entity = (await servicesApi.getEntitySchema(service, entityData.name)).data;
+    await servicesApi.updateEntity(service, next.name, withChanges(latest, entityData, next));
+    await refreshEntity();
   };
 
   // All entities (for the orm.extends picker + inheritance panel).
@@ -596,11 +605,7 @@ const EntityDetail = (props: EntityDetailProps) => {
               entity={entityData}
               all={ormEntities.map((r) => r.entity)}
               stereotypes={stereotypes}
-              onSave={async (next) => {
-                if (!service) return;
-                await servicesApi.updateEntity(service, next.name, next);
-                await refreshEntity();
-              }}
+              onSave={saveChanges}
             />
             {uml && <UmlSummary detail={uml} />}
           </>
@@ -610,11 +615,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <EntityPhysicalSection
               metadata={entityData.metadata}
-              onSave={async (next) => {
-                if (!service || !entityData) return;
-                await servicesApi.updateEntity(service, entityData.name, { ...entityData, metadata: next });
-                await refreshEntity();
-              }}
+              onSave={(metadata) => saveChanges({ ...entityData, metadata })}
             />
             {(entityData.metadata || []).some(m => m.name.startsWith('orm.')) || showOrm ? (
               <>
@@ -623,11 +624,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                   defaultEditing
                   metadata={entityData.metadata}
                   entities={ormEntities.map(r => ({ uuid: r.entity.uuid, name: r.entity.name }))}
-                  onSave={async (next) => {
-                    if (!service || !entityData) return;
-                    await servicesApi.updateEntity(service, entityData.name, { ...entityData, metadata: next });
-                    await refreshEntity();
-                  }}
+                  onSave={(metadata) => saveChanges({ ...entityData, metadata })}
                 />
                 <OrmInheritancePanel current={entityData} all={ormEntities} />
               </>

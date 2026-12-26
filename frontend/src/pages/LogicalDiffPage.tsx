@@ -171,7 +171,7 @@ export default function LogicalDiffPage() {
   // Only what is in the current files has a page to open.
   const linkTo = useCallback((node: ChangeNode, parent?: ChangeNode) => {
     if (right !== '' || !parent || parent.metaclass !== 'Package' || node.status === 'removed' || !CLASSIFIERS.has(node.metaclass)) return undefined;
-    return `/packages/${encodeURIComponent(parent.name.split('/')[0])}/entities/${encodeURIComponent(node.name)}`;
+    return `/packages/${parent.name.split('/').map(encodeURIComponent).join('/')}/entities/${encodeURIComponent(node.name)}`;
   }, [right]);
   const choose = useCallback((key: string | undefined) => set({ element: key }), [set]);
   const choosePackage = useCallback((name: string) => set({ package: name, element: undefined }), [set]);

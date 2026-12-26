@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../../types';
-import { applyDefinition, definitionOf, entityResolver, possibleParents } from '../entityDefinition';
+import { applyDefinition, definitionOf, entityResolver, possibleParents, withChanges } from '../entityDefinition';
 import { stereotypeFitsKind } from '../uml';
 
 const entity = (name: string, extra: Partial<Entity> = {}): Entity => ({ uuid: `u-${name}`, name, attributes: [], ...extra });
@@ -50,4 +50,18 @@ describe('entity definition', () => {
     expect(stereotypeFitsKind({ metaclass: 'Class' }, 'interface')).toBe(false);
     expect(stereotypeFitsKind({}, 'interface')).toBe(true);
   });
+});
+
+it('keeps the label and value of a literal', () => {
+  const level = { uuid: 'l', name: 'Level', attributes: [], kind: 'enumeration', literals: [{ name: 'LOW', label: 'Low', value: 1 }] } as unknown as Entity;
+  const definition = definitionOf(level);
+  const saved = applyDefinition(level, { ...definition, literals: [{ ...definition.literals[0], name: 'LOWEST ' }] }, () => undefined);
+  expect(saved.literals).toEqual([{ name: 'LOWEST', label: 'Low', value: 1 }]);
+});
+
+it('saves only what was changed, on top of what others saved since', () => {
+  const loaded = { uuid: 'o', name: 'Order', attributes: [], isAbstract: true, metadata: [{ name: 'a', value: '1' }] } as unknown as Entity;
+  const latest = { ...loaded, reviewComments: [{ uuid: 'c' }], rules: [{ uuid: 'r' }] } as unknown as Entity;
+  const saved = withChanges(latest, loaded, { ...loaded, isAbstract: undefined, extends: ['p'] });
+  expect(saved).toEqual({ ...latest, isAbstract: undefined, extends: ['p'] });
 });

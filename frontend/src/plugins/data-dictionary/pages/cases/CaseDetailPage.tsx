@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { Button, EmptyState, HeaderToolsPlace, PageHeader, TOOL_BUTTON } from '../../../../components/ui';
@@ -23,10 +23,15 @@ interface Notice {
 const LIST = [{ label: 'Home', path: '/' }, { label: 'Cases', path: '/cases' }];
 const nameAt = (path: string) => path.split('/').pop()!;
 
+/** Starts over for another case, so an answer about the one before has nowhere to go. */
 export default function CaseDetailPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  return <CaseDetail key={id} id={id} />;
+}
+
+function CaseDetail({ id }: { id: string }) {
   const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
   const run = useCommand();
-  const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [resolved, setResolved] = useState<ResolvedCase | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,12 +39,21 @@ export default function CaseDetailPage() {
   const [changed, setChanged] = useState<{ path: string }>();
   const [tools, setTools] = useState<HTMLElement | null>(null);
 
+  /** Shows the case as it is now. Answers can come in another order than the questions: only the last one counts. */
+  const asked = useRef(0);
+  const show = useCallback(async (): Promise<ResolvedCase> => {
+    const mine = ++asked.current;
+    const next = await caseService.resolve(id);
+    if (mine === asked.current) setResolved(next);
+    return next;
+  }, [id, caseService]);
+
   const load = useCallback(() => {
     setProblem(null);
     setResolved(null);
     setNotice(null);
-    caseService.resolve(id).then(setResolved).catch((e) => setProblem(e?.response?.status === 404 ? 'There is no such case. It may have been deleted.' : 'The case could not be loaded. Check that the server is running.'));
-  }, [id, caseService]);
+    show().catch((e) => setProblem(e?.response?.status === 404 ? 'There is no such case. It may have been deleted.' : 'The case could not be loaded. Check that the server is running.'));
+  }, [show]);
   useEffect(load, [load]);
 
   /** Save what the case says about a path, and show what that changes. */
@@ -47,8 +61,7 @@ export default function CaseDetailPage() {
     const { path: _, ...before }: CaseNode = resolved?.nodes?.find((n) => n.path === path) ?? { path };
     try {
       await caseService.upsertNode(id, { path, ...before, ...change });
-      const next = await caseService.resolve(id);
-      setResolved(next);
+      const next = await show();
       setChanged({ path });
       const undo = Object.fromEntries(Object.keys(change).map((key) => [key, before[key as keyof Said]]));
       setNotice({ text: done(next), action: { label: 'Undo', run: () => void say(path, undo, () => 'Undone.') } });
@@ -58,7 +71,10 @@ export default function CaseDetailPage() {
   };
 
   const scope = (node: ResolvedNode, isWanted: boolean) => void say(node.path, scopeFor(node, isWanted), (next) => {
-    if (!isWanted) return `${node.entityName} is no longer in the case.`;
+    if (!isWanted) {
+      const other = next.resolvedNodes.find((n) => n.entityUuid === node.entityUuid && isIn(n));
+      return other ? `${node.entityName} is not added here any more. It is still in the case, at ${other.path}.` : `${node.entityName} is no longer in the case.`;
+    }
     const linked = next.resolvedNodes.filter((n) => n.path.startsWith(`${node.path}/`) && isOut(n)).length;
     return `${node.entityName} is in the case.${linked ? ` ${linked} more ${linked === 1 ? 'entity is' : 'entities are'} linked to it.` : ''}`;
   });
@@ -103,7 +119,7 @@ export default function CaseDetailPage() {
                 changed={changed}
                 onScope={scope}
                 actions={[{ label: 'Edit the case', run: () => navigate(`/cases/${id}/edit`) }, { label: 'Delete the case', run: () => void remove() }]}
-                onMetadataUpdated={() => { caseService.resolve(id).then(setResolved).catch(() => {}); }}
+                onMetadataUpdated={() => { show().catch(() => {}); }}
                 onMetadataFailed={(name) => setNotice({ isProblem: true, text: `The value for ${name} could not be saved.` })}
               >
                 <CaseScopeMenu

@@ -7,6 +7,7 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import CytoscapeGraph from './CytoscapeGraph';
+import DiagramBoundary from './DiagramBoundary';
 import DiagramViewSelect from './DiagramViewSelect';
 import { HeaderTools } from '../ui';
 import { DEFAULT_VIEW_MODE, VIEW_MODES, isViewMode, type ViewMode } from './viewMode';
@@ -60,6 +61,7 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
         className="flex-1 min-h-0 border border-base-300 overflow-hidden"
         style={{ borderRadius: 'var(--radius-md)' }}
       >
+        <DiagramBoundary key={`${viewMode} ${service ?? ''} ${caseId ?? ''}`}>
         {viewMode === 'packages' ? (
           <PackageDiagram />
         ) : viewMode === 'process' ? (
@@ -77,6 +79,7 @@ const DiagramViewer = ({ service, mode, caseId }: DiagramViewerProps) => {
         ) : (
           <CytoscapeGraph service={service} mode={mode} viewMode={viewMode} caseId={caseId} />
         )}
+        </DiagramBoundary>
       </div>
     </div>
   );

@@ -91,7 +91,7 @@ export class DiffService {
 
   /** GET /api/services/:service/physical-config — returns persisted config or null. */
   async getPhysicalConfig(service: string): Promise<PhysicalConfig> {
-    const response = await this.http.get<{ data: PhysicalConfig }>(`/services/${service}/physical-config`);
+    const response = await this.http.get<{ data: PhysicalConfig }>(`/services/${encodeURIComponent(service)}/physical-config`);
     return response.data.data;
   }
 

@@ -128,6 +128,15 @@ describe.each([['a UML project', () => UML], ['a project in the earlier format',
     expect(body.data.associations.map((a: { id: string }) => a.id)).toEqual(['lines']);
   });
 
+  it('of one package has what is in the packages inside it', async () => {
+    await open({ ...UML, 'sales/billing/package.uml.yaml': 'package: sales/billing\npackagedElements:\n  - { metaclass: Class, name: Invoice }\n', 'sales2/package.uml.yaml': 'package: sales2\npackagedElements:\n  - { metaclass: Class, name: Other }\n' });
+    const { body } = await diagram({ package: 'sales' });
+    expect(body.data.packages.sort()).toEqual(['sales', 'sales/billing']);
+    expect(namesOf(body)).toContain('Invoice');
+    expect(namesOf(body)).not.toContain('Other');
+    expect(namesOf((await diagram({ package: 'sales/billing' })).body)).toEqual(['Invoice']);
+  });
+
   it('of one class has its neighbours, from every package', async () => {
     const { body } = await diagram({ package: 'sales', classifier: 'Order' });
     expect(namesOf(body)).toEqual(expect.arrayContaining(['Customer', 'Document', 'Line', 'Order']));

@@ -56,4 +56,5 @@ export function shapeSvg(shape: DiagramShape, ink: ShapeInk, box: { x?: number; 
   return `<svg xmlns="http://www.w3.org/2000/svg" overflow="visible" ${attrs}><path d="${escapeXml(shape.path)}" fill="${escapeXml(ink.fill)}" stroke="${escapeXml(ink.stroke)}" stroke-width="${ink.strokeWidth}" stroke-linejoin="round" vector-effect="non-scaling-stroke"${dash}/></svg>`;
 }
 
-export const svgImage = (svg: string): string => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+/** Half a character, which a name can hold, can't be encoded. */
+export const svgImage = (svg: string): string => `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(/\p{Surrogate}/gu, '\uFFFD'))}`;

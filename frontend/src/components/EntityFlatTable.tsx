@@ -24,6 +24,7 @@ import {
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import { stereotypesById } from '../utils/uml';
 import { entityKey } from '../utils/areas';
+import { isIn } from '../utils/behaviors';
 import { useEntityParam } from '../hooks/useEntityParam';
 import ElementLinks from './ElementLinks';
 import TableHeader from './TableHeader';
@@ -181,7 +182,7 @@ const EntityFlatTable = () => {
   const searchFiltered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();
     return rows.filter(r => {
-      if (pkgFilter && r.packageName !== pkgFilter) return false;
+      if (!isIn(r.packageName, pkgFilter || undefined)) return false;
       if (!needle) return true;
       return r.entity.name.toLowerCase().includes(needle)
         || (r.entity.description ?? '').toLowerCase().includes(needle)

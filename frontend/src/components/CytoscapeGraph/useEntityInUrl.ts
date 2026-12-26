@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
-import { entityKey } from '../../utils/areas';
+import { entityKey, parseEntityKey } from '../../utils/areas';
 import { useEntityParam } from '../../hooks/useEntityParam';
 import type { InfoPanelData } from './CytoscapeGraph.types';
 
@@ -41,7 +41,11 @@ export function useEntityInUrl(
       return;
     }
     if (!cy || settled !== cy || cy.destroyed()) return;
-    const node = cy.nodes('[type = "entity"]').filter((n) => entityKey(n.data('service'), n.data('label')) === wanted);
+    const { package: path, name } = parseEntityKey(wanted) ?? { package: '', name: '' };
+    const named = cy.nodes('[type = "entity"]').filter((n) => n.data('label') === name);
+    const exact = named.filter((n) => n.data('service') === path);
+    // Links often name only the outermost package.
+    const node = exact.nonempty() ? exact : named.filter((n) => String(n.data('service')).startsWith(`${path}/`));
     if (node.length > 0) enterFocus(node[0].id());
   }, [wanted, cy, settled, enterFocus, setInfoPanel]);
 }

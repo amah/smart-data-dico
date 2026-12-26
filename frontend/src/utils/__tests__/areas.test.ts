@@ -18,7 +18,8 @@ describe('placeAt', () => {
     ['/packages/orders', { area: 'tables', package: 'orders' }],
     ['/cases/c1', { area: 'tables', case: 'c1' }],
     ['/diagram?case=c1', { area: 'diagrams', case: 'c1' }],
-    ['/packages/orders/sub', { area: 'tables', package: 'orders' }],
+    ['/packages/orders/sub', { area: 'tables', package: 'orders/sub' }],
+    ['/packages/orders/sub/entities/Order', { area: 'tables', package: 'orders/sub', entity: { package: 'orders/sub', name: 'Order' } }],
     ['/packages/orders/entities/Order/attributes/id', { area: 'tables', package: 'orders', entity: Order }],
     ['/diagram/orders?view=sequence&of=pay', { area: 'diagrams', package: 'orders', view: 'sequence', of: 'pay' }],
     ['/diagram/orders?view=physical', { area: 'diagrams', package: 'orders' }],
@@ -73,6 +74,8 @@ describe('within', () => {
   it('keeps package and entity links in the diagrams', () => {
     expect(within({ area: 'diagrams' }, '/packages/orders')).toBe('/diagram/orders');
     expect(within({ area: 'diagrams' }, '/packages/orders/entities/Order')).toBe('/diagram/orders?entity=orders/Order');
+    expect(within({ area: 'diagrams' }, '/packages/orders/sub/entities/Order')).toBe('/diagram/orders%2Fsub?entity=orders/sub/Order');
+    expect(within({ area: 'diagrams' }, '/packages/orders/entities/Order/attributes/id')).toBe('/packages/orders/entities/Order/attributes/id');
   });
   it('keeps the kind of diagram', () => {
     expect(within({ area: 'diagrams', view: 'activity' }, '/packages/orders')).toBe('/diagram/orders?view=activity');

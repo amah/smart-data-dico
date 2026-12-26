@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef } from 'react';
 import type { StylesheetStyle } from 'cytoscape';
+import { listen } from '../CytoscapeGraph/listen';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
@@ -108,9 +109,7 @@ export function BehaviorDiagram({ behavior, owner, height, hasActivity, onOpenAc
     if (!cy || !onOpenActivity) return;
     const open = (e: { target: { data: (key: string) => string } }) => onOpenActivity(e.target.data('opens'));
     const pointer = (cursor: string) => () => { if (containerRef.current) containerRef.current.style.cursor = cursor; };
-    cy.on('tap', 'node[opens]', open as never);
-    cy.on('mouseover', 'node[opens]', pointer('pointer'));
-    cy.on('mouseout', 'node[opens]', pointer(''));
+    return listen(cy, [['tap', 'node[opens]', open], ['mouseover', 'node[opens]', pointer('pointer')], ['mouseout', 'node[opens]', pointer('')]]);
   }, [cy, onOpenActivity]);
 
   const activity = behavior.kind === 'activity';

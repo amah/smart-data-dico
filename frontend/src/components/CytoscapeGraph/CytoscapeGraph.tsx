@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import type { ElementDefinition } from 'cytoscape';
 import type { Stereotype } from '../../types';
 import type { UmlProperty } from '../../types/uml';
+import { ATTRIBUTES_SHOWN } from './DiagramBoundary';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
@@ -82,7 +83,7 @@ export default function CytoscapeGraph({
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
   // Attributes and operations are in the details of a class; in its box only when asked for.
   // The choice is remembered, but a large diagram starts without them.
-  const [storedMembers, setStoredMembers] = useStoredState('sdd-diagram-attributes', 'hidden', (raw): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden');
+  const [storedMembers, setStoredMembers] = useStoredState(ATTRIBUTES_SHOWN, 'hidden', (raw): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden');
   const [membersChoice, setMembersChoice] = useState<boolean>();
   const members = membersChoice ?? (storedMembers === 'shown' && nodes.length <= MAX_DETAILED);
   const toggleMembers = () => {

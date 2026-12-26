@@ -103,7 +103,8 @@ export function umlBox(label: string, rows: string[][] | undefined, style: BoxSt
     parts.push(`<path d="M0 ${height}H${width}" stroke="${colors.line}"/>`);
     height += 4;
     for (const row of compartment) {
-      const text = row.length > fits ? `${row.slice(0, fits - 1)}…` : row;
+      // By character: half of an emoji is no text.
+      const text = row.length > fits ? `${Array.from(row).slice(0, fits - 1).join('')}…` : row;
       parts.push(`<text x="${PADDING}" y="${height + 11}">${escapeXml(text)}</text>`);
       height += ROW;
     }
