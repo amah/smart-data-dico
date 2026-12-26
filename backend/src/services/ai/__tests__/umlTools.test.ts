@@ -179,9 +179,12 @@ describe('relationships', () => {
   it('describes them from either side', async () => {
     await ok(relate({ sourceRole: 'lines', aggregation: 'composite' }));
     const order = await describeEntityUml(await saved('Order'), 'sales', serviceService);
-    expect(order.relationships).toEqual([{ to: 'Line', role: 'lines', multiplicity: '1..*', otherMultiplicity: '1', aggregation: 'composite', is: 'whole', stored: 'source' }]);
+    expect(order.relationships).toEqual([{ id: expect.any(String), to: 'Line', role: 'lines', multiplicity: '1..*', otherMultiplicity: '1', aggregation: 'composite', is: 'whole', stored: 'source' }]);
     const line = await describeEntityUml(await saved('Line'), 'sales', serviceService);
-    expect(line.relationships).toEqual([{ to: 'Order', multiplicity: '1', otherMultiplicity: '1..*', aggregation: 'composite', is: 'part', stored: 'target' }]);
+    expect(line.relationships).toEqual([{ id: expect.any(String), to: 'Order', multiplicity: '1', otherMultiplicity: '1..*', aggregation: 'composite', is: 'part', stored: 'target' }]);
+    expect(entityDetailsToMarkdown({ name: 'Order', ...order })).not.toContain('relationshipId');
+    const twice = { ...order, relationships: [order.relationships, order.relationships].flat() };
+    expect(entityDetailsToMarkdown({ name: 'Order', ...twice })).toContain('relationshipId');
     expect(entityDetailsToMarkdown({ name: 'Order', ...order })).toContain('| `Line` | `lines` | `1..*` | `1` | whole (composite) | source | — |');
   });
 });

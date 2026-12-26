@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, ReactNode, useRef, useState, useSyncExternalStore, MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { authHeader } from '../utils/authHeader';
 import { stereotypesOf } from '../utils/uml';
 
 // Matches the same @-token shape the composer / mentions/search backend use.
@@ -50,7 +51,7 @@ async function resolveEntity(name: string): Promise<void> {
   cache.set(key, { state: 'loading' });
   notify(key);
   try {
-    const searchRes = await fetch(`/api/ai/mentions/search?q=${encodeURIComponent(name)}`);
+    const searchRes = await fetch(`/api/ai/mentions/search?q=${encodeURIComponent(name)}`, { headers: authHeader() });
     if (!searchRes.ok) throw new Error(`mentions search ${searchRes.status}`);
     const searchJson = await searchRes.json();
     const ent = (searchJson?.data?.entities || []).find(
@@ -62,7 +63,7 @@ async function resolveEntity(name: string): Promise<void> {
       return;
     }
     const detailRes = await fetch(
-      `/api/services/${encodeURIComponent(ent.packageName)}/entities/${encodeURIComponent(ent.name)}`,
+      `/api/services/${encodeURIComponent(ent.packageName)}/entities/${encodeURIComponent(ent.name)}`, { headers: authHeader() },
     );
     if (!detailRes.ok) throw new Error(`entity ${detailRes.status}`);
     const detailJson = await detailRes.json();

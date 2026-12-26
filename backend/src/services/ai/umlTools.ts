@@ -243,6 +243,7 @@ export async function describeEntityUml(entity: Entity, packageName: string, rea
       const other = i === 0 ? target : source;
       const [ownPart, otherPart] = [aggregationOf(own), aggregationOf(other)];
       return [{
+        id: rel.uuid,
         to: index.nameOf(other.entity, packageName),
         ...(own.role && { role: own.role }),
         multiplicity: multiplicityOf(other),

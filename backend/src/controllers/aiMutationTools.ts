@@ -180,12 +180,17 @@ export const createRelationshipInputSchema = z.object({
   ...relationshipUmlShape,
 });
 
-export const updateRelationshipInputSchema = createRelationshipInputSchema;
+const RELATIONSHIP_ID = 'Id of the relationship, from getEntityDetails. Needed when several link the two entities';
+
+export const updateRelationshipInputSchema = createRelationshipInputSchema.extend({
+  relationshipId: z.string().optional().describe(RELATIONSHIP_ID),
+});
 
 export const deleteRelationshipInputSchema = z.object({
   packageName: z.string().describe('Package the relationship is stored under (the source entity\'s package)'),
   sourceEntityName: z.string().describe('Source entity name'),
   targetEntityName: z.string().describe('Target entity name'),
+  relationshipId: z.string().optional().describe(RELATIONSHIP_ID),
 });
 
 // Inferred input types — the tool cores accept these exactly.
@@ -281,7 +286,10 @@ export const createRelationshipParameters = {
   },
 } as const;
 
-export const updateRelationshipParameters = createRelationshipParameters;
+export const updateRelationshipParameters = {
+  ...createRelationshipParameters,
+  properties: { ...createRelationshipParameters.properties, relationshipId: { type: 'string', description: RELATIONSHIP_ID } },
+} as const;
 
 export const deleteRelationshipParameters = {
   type: 'object',
@@ -290,6 +298,7 @@ export const deleteRelationshipParameters = {
     packageName: { type: 'string', description: "Package the relationship is stored under (source entity's package)" },
     sourceEntityName: { type: 'string' },
     targetEntityName: { type: 'string' },
+    relationshipId: { type: 'string', description: RELATIONSHIP_ID },
   },
 } as const;
 
@@ -765,8 +774,8 @@ export async function executeCreateRelationship(
 }
 
 /**
- * Find a stored relationship by matching source/target entity uuids within
- * the home package.
+ * The stored relationship between two entities in the home package. With
+ * several, it takes the id: a guess would change or delete the wrong one.
  */
 async function findRelationship(
   homePackage: string,
@@ -774,10 +783,21 @@ async function findRelationship(
   tgtUuid: string,
   sourceName: string,
   targetName: string,
+  id: string | undefined,
   services: MutationServices,
 ): Promise<Relationship | MutationFailure> {
   const rels = await services.serviceService.getPackageRelationships(homePackage);
-  const match = rels.find(r => r.source?.entity === srcUuid && r.target?.entity === tgtUuid);
+  const between = rels.filter(r => r.source?.entity === srcUuid && r.target?.entity === tgtUuid);
+  const matches = id ? between.filter(r => r.uuid === id) : between;
+  const listed = between.map((r) => {
+    const roles = [r.source?.name, r.target?.name].filter(Boolean).join(' / ');
+    return `${r.uuid} (${[roles && `roles ${roles}`, r.description, relationshipSummary(r)].filter(Boolean).join('; ')})`;
+  }).join(', ');
+  if (matches.length > 1) {
+    return fail(`${matches.length} relationships link ${relationshipName(sourceName, targetName)}. Give relationshipId to say which one: ${listed}`);
+  }
+  const [match] = matches;
+  if (!match && between.length > 0) return fail(`No relationship ${relationshipName(sourceName, targetName)} has the id ${id}. There is: ${listed}`);
   if (!match) {
     return fail(`No relationship ${relationshipName(sourceName, targetName)} found in package "${homePackage}".`);
   }
@@ -806,6 +826,7 @@ export async function executeUpdateRelationship(
       ends.tgt.entity.uuid,
       input.sourceEntityName,
       input.targetEntityName,
+      input.relationshipId,
       services,
     );
     if ('success' in found) return found;
@@ -874,6 +895,7 @@ export async function executeDeleteRelationship(
       tgt.entity.uuid,
       input.sourceEntityName,
       input.targetEntityName,
+      input.relationshipId,
       services,
     );
     if ('success' in found) return found;

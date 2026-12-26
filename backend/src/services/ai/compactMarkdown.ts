@@ -74,6 +74,8 @@ export function entityDetailsToMarkdown(details: Record<string, any>): string {
     ...(attrs.length ? attrs : ['| — | — | — | — | — | — |']),
   );
   if (details.relationships?.length) {
+    // Tools need the id only to tell several between the same two entities apart.
+    const isOneOfSeveral = (r: any) => details.relationships.filter((x: any) => x.to === r.to).length > 1;
     lines.push(
       '',
       `## Relationships (${details.relationships.length})`,
@@ -81,7 +83,7 @@ export function entityDetailsToMarkdown(details: Record<string, any>): string {
       `| To | Role | Multiplicity there | Multiplicity here | This entity is | Stored as | Description |`,
       '|---|---|---|---|---|---|---|',
       ...details.relationships.map((r: any) =>
-        `| ${code(r.to)} | ${code(r.role)} | ${code(r.multiplicity)} | ${code(r.otherMultiplicity)} | ${r.is ? `${r.is} (${r.aggregation})` : '—'} | ${r.stored} | ${text(r.description) || '—'} |`),
+        `| ${code(r.to)} | ${code(r.role)} | ${code(r.multiplicity)} | ${code(r.otherMultiplicity)} | ${r.is ? `${r.is} (${r.aggregation})` : '—'} | ${r.stored} | ${[text(r.description), isOneOfSeveral(r) && r.id && `relationshipId ${code(r.id)}`].filter(Boolean).join('; ') || '—'} |`),
     );
   }
   if (details.constraints?.length) {

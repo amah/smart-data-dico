@@ -903,3 +903,30 @@ describe('executeDeleteRelationship — success contract', () => {
     expect(services.serviceService.deleteRelationship).not.toHaveBeenCalled();
   });
 });
+
+describe('several relationships between the same two entities', () => {
+  const [a, b] = ['550e8400-e29b-41d4-a716-446655440051', '550e8400-e29b-41d4-a716-446655440052'];
+  const billing = { ...makeRelationship(a, b), uuid: '550e8400-e29b-41d4-a716-446655440053', description: 'billing address' };
+  const shipping = { ...makeRelationship(a, b), uuid: '550e8400-e29b-41d4-a716-446655440054', description: 'shipping address' };
+  const names = { sourceEntityName: 'Order', targetEntityName: 'Address' };
+  const setUp = () => {
+    const services = makeMockServices({ packageRelationships: [billing, shipping] });
+    (services.serviceService.findEntityAcrossPackages as jest.Mock).mockImplementation(async (name: string) =>
+      ({ entity: makeEntity({ uuid: name === 'Order' ? a : b, name }), packageName: 'order-service' }));
+    return services;
+  };
+
+  it.each([
+    ['delete', (s: MutationServices, id?: string) => executeDeleteRelationship({ packageName: 'order-service', ...names, relationshipId: id }, s), 'deleteRelationship'],
+    ['update', (s: MutationServices, id?: string) => executeUpdateRelationship({ ...names, description: 'new', relationshipId: id }, s), 'updateRelationship'],
+  ] as const)('%s asks which one, and then takes that one', async (_, run, method) => {
+    const services = setUp();
+    const asked = await run(services);
+    expect(asked).toMatchObject({ success: false, error: expect.stringMatching(/2 relationships link.*0053.*billing address.*0054/) });
+    expect(await run(services, 'other')).toMatchObject({ success: false, error: expect.stringMatching(/has the id other/) });
+    expect(services.serviceService[method]).not.toHaveBeenCalled();
+
+    expect(await run(services, '550e8400-e29b-41d4-a716-446655440054')).toMatchObject({ success: true });
+    expect((services.serviceService[method] as jest.Mock).mock.calls[0].slice(0, 2)).toEqual(['order-service', '550e8400-e29b-41d4-a716-446655440054']);
+  });
+});

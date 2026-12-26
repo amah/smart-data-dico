@@ -37,6 +37,7 @@ import {
 import { runAiCommand } from '../commands';
 import type { AIStatus, AIToolDef, Conversation } from '../services/AIService';
 import { conversationToMarkdown, conversationFilename } from '../utils/conversationExport';
+import { authHeader } from '../../../utils/authHeader';
 
 SyntaxHighlighter.registerLanguage('ts', typescript);
 SyntaxHighlighter.registerLanguage('typescript', typescript);
@@ -1408,7 +1409,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
       try {
         await fetch(`/api/services/${match[1]}/entities/${match[2]}`, {
           method: 'DELETE',
-          headers: { 'Authorization': 'Bearer mock-token-for-testing' },
+          headers: authHeader(),
         });
       } catch { /* ok */ }
     }

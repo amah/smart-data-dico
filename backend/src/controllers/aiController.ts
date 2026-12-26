@@ -15,6 +15,7 @@ import { conversationService } from '../services/conversationService.js';
 import { promptService } from '../services/promptService.js';
 import { mcpClientRegistry } from '../services/mcpClientRegistry.js';
 import { awaitApproval, settleApproval, abortStreamApprovals } from './ai/approvalRegistry.js';
+import { UserRole, type User } from '../middleware/auth.js';
 import {
   createEntityInputSchema,
   updateEntityInputSchema,
@@ -118,6 +119,14 @@ const TOOL_CATEGORY_MAP: Record<string, AIToolCategory> = {
 export type AIChatMode = 'designer' | 'ask' | 'review';
 
 export const AI_CHAT_MODES: readonly AIChatMode[] = ['designer', 'ask', 'review'] as const;
+
+/** Viewers may ask, but the assistant can't change anything for them, whatever the browser sends. */
+export function modeFor(role: string | undefined, asked: unknown): AIChatMode {
+  const mode = isValidMode(asked) ? asked : 'designer';
+  return role === UserRole.VIEWER && mode === 'designer' ? 'ask' : mode;
+}
+
+const userOf = (req: Request): User | undefined => (req as Request & { user?: User }).user;
 
 export function isValidMode(value: unknown): value is AIChatMode {
   return value === 'designer' || value === 'ask' || value === 'review';
@@ -935,7 +944,7 @@ Mutation tools take STRUCTURED parameters (not JSON strings):
 - createEntity / updateEntity: { packageName, name, description?, stereotype?, additionalStereotypes?, attributes: [{ name, type, description?, required?, primaryKey?, enumValues? }], kind?, isAbstract?, extends?, implements?, literals?, metadata? }. updateEntity keeps every field you leave out. When you do send attributes to it, send ALL of them: the ones missing from the list are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).
 - deleteEntity: { packageName, name }. Fails if the entity is still referenced by relationships — delete those relationships first (no auto-cascade).
 - createRelationship / updateRelationship: { sourceEntityName, targetEntityName, sourcePackage?, targetPackage?, sourceCardinality or sourceMultiplicity, targetCardinality or targetMultiplicity, sourceRole?, targetRole?, aggregation?, whole?, description? }. Cardinality is "one" or "many"; prefer an exact multiplicity (0..1, 1..*, 2..5) when it is known. updateRelationship keeps what you leave out.
-- deleteRelationship: { packageName, sourceEntityName, targetEntityName } where packageName is the source entity's package.
+- deleteRelationship: { packageName, sourceEntityName, targetEntityName, relationshipId? } where packageName is the source entity's package. When two entities have several relationships, take the id from getEntityDetails and give it as relationshipId, also to updateRelationship.
 
 Cross-package relationships are first-class. When source and target live in different packages, pass sourcePackage and targetPackage explicitly. The relationship is stored under the source's package. If sourcePackage/targetPackage are omitted the resolver scans every package and errors on ambiguity.
 
@@ -1144,8 +1153,8 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
     { type: 'function' as const, function: { name: 'updateEntity', description: 'Update an existing entity. Fields you leave out keep their value. If you send attributes, send the whole list: attributes missing from it are removed; fields you leave out of an attribute that already exists keep their value (send validation: {} to clear its validation).', parameters: updateEntityParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'deleteEntity', description: 'Delete an entity by package and name. Fails if still referenced by relationships (no auto-cascade).', parameters: deleteEntityParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'createRelationship', description: 'Create a relationship between two entities, with multiplicities, role names and aggregation. Cross-package is first-class; omit sourcePackage/targetPackage to scan all packages. Stored under the source entity\'s package.', parameters: createRelationshipParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'updateRelationship', description: 'Update an existing relationship (resolved by matching source/target). Fields you leave out keep their value.', parameters: updateRelationshipParameters as Record<string, unknown> } },
-    { type: 'function' as const, function: { name: 'deleteRelationship', description: 'Delete a relationship by its package (source entity\'s package) and source/target entity names.', parameters: deleteRelationshipParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'updateRelationship', description: 'Update an existing relationship, found by its source and target. Give relationshipId when there are several between them. Fields you leave out keep their value.', parameters: updateRelationshipParameters as Record<string, unknown> } },
+    { type: 'function' as const, function: { name: 'deleteRelationship', description: 'Delete a relationship by its package (source entity\'s package) and source/target entity names. Give relationshipId when there are several between them.', parameters: deleteRelationshipParameters as Record<string, unknown> } },
     // --- advanced concept authoring ---
     { type: 'function' as const, function: { name: 'createStereotype', description: 'Define a stereotype (classification label) so entities/attributes can be tagged, e.g. aggregate-root, value-object, pii, domain-event. Create the stereotype BEFORE applying it on an entity.', parameters: createStereotypeParameters as Record<string, unknown> } },
     { type: 'function' as const, function: { name: 'createDerivedType', description: 'Define a reusable derived attribute type (e.g. email, money, currency-code) based on a standard type, with shared validation and/or a closed value domain. Then attributes can use it as their type.', parameters: createDerivedTypeParameters as Record<string, unknown> } },
@@ -1284,9 +1293,11 @@ async function handleDirectChat(req: Request, res: Response, cfg: AIConfig, rawM
   // letting the false claim stand.
   let mutatingSuccessCount = 0;
   const executeTool = async (name: string, args: any, toolCallId?: string): Promise<any> => {
+    // A model can name a tool it wasn't offered.
+    if (!isToolAllowedForMode(name, mode)) return { success: false, error: `The tool ${name} isn't available in this mode.` };
     const category = resolveToolCategory(name, mcpTrust);
     if (isGatedCategory(category) && toolCallId) {
-      const decision = await awaitApproval(streamId, toolCallId);
+      const decision = await awaitApproval(streamId, toolCallId, userOf(req)?.id);
       if (decision === 'deny') {
         return { ...DENIED_RESULT };
       }
@@ -1478,7 +1489,7 @@ export const aiChat = async (req: Request, res: Response) => {
     // #55 — mode gates which tools are exposed to the model and which
     // system-prompt suffix it sees. Default to 'designer' for back-compat
     // with pre-#55 clients that don't send the field.
-    const mode: AIChatMode = isValidMode(rawMode) ? rawMode : 'designer';
+    const mode = modeFor(userOf(req)?.role, rawMode);
     const diagnosticId = crypto.randomUUID();
 
     logger.info('AI chat request size', {
@@ -1588,7 +1599,7 @@ export const aiChat = async (req: Request, res: Response) => {
       run: () => Promise<T>,
     ): Promise<T | typeof DENIED_RESULT> => {
       if (isGatedCategory(category) && toolCallId) {
-        const decision = await awaitApproval(streamId, toolCallId);
+        const decision = await awaitApproval(streamId, toolCallId, userOf(req)?.id);
         if (decision === 'deny') return { ...DENIED_RESULT };
       }
       try {
@@ -1712,7 +1723,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         updateRelationship: tool({
-          description: 'Update an existing relationship between two entities. The relationship is resolved by matching source/target entities. Fields you leave out keep their value.',
+          description: 'Update an existing relationship between two entities. It is found by its source and target; give relationshipId when there are several between them. Fields you leave out keep their value.',
           inputSchema: updateRelationshipInputSchema,
           execute: async (params, opts) => gate('modify', opts?.toolCallId, async () => {
             const result = await executeUpdateRelationship(params, services as MutationServices);
@@ -1722,7 +1733,7 @@ export const aiChat = async (req: Request, res: Response) => {
         }),
 
         deleteRelationship: tool({
-          description: 'Delete a relationship by its package (the source entity\'s package) and the source/target entity names.',
+          description: 'Delete a relationship by its package (the source entity\'s package) and the source/target entity names. Give relationshipId when there are several between them.',
           inputSchema: deleteRelationshipInputSchema,
           execute: async (params, opts) => gate('delete', opts?.toolCallId, async () => {
             const result = await executeDeleteRelationship(params, services as MutationServices);
@@ -2200,7 +2211,7 @@ export const aiChatApprove = async (req: Request, res: Response) => {
   if (decision !== 'approve' && decision !== 'deny') {
     return res.status(400).json({ ok: false, message: "decision must be 'approve' or 'deny'" });
   }
-  const settled = settleApproval(streamId, toolCallId, decision);
+  const settled = settleApproval(streamId, toolCallId, decision, userOf(req)?.id);
   if (!settled) {
     return res.status(404).json({ ok: false, message: 'No pending approval for this stream/tool call' });
   }
@@ -2402,6 +2413,7 @@ export const aiTools = async (_req: Request, res: Response) => {
       parameters: [
         { name: 'sourceEntityName', type: 'string', required: true, description: 'Source entity name' },
         { name: 'targetEntityName', type: 'string', required: true, description: 'Target entity name' },
+        { name: 'relationshipId', type: 'string', required: false, description: 'Which one, when several link the two (id from getEntityDetails)' },
         { name: 'sourcePackage', type: 'string', required: false, description: 'Package containing the source entity (omit to scan all)' },
         { name: 'targetPackage', type: 'string', required: false, description: 'Package containing the target entity (omit to scan all)' },
         { name: 'description', type: 'string', required: false, description: 'Relationship description' },
@@ -2423,6 +2435,7 @@ export const aiTools = async (_req: Request, res: Response) => {
         { name: 'packageName', type: 'string', required: true, description: "Package the relationship is stored under (source entity's package)" },
         { name: 'sourceEntityName', type: 'string', required: true, description: 'Source entity name' },
         { name: 'targetEntityName', type: 'string', required: true, description: 'Target entity name' },
+        { name: 'relationshipId', type: 'string', required: false, description: 'Which one, when several link the two (id from getEntityDetails)' },
       ],
     },
     {
