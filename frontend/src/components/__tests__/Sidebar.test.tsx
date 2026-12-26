@@ -61,6 +61,7 @@ describe('Sidebar', () => {
   it('shows one level of packages at a time', async () => {
     show('/');
     await userEvent.click(await within(explorer()).findByRole('link', { name: /^orders/ }));
+    await screen.findByRole('button', { name: 'Back to all packages' });
     expect(within(explorer()).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['returns1 entities', 'Order', 'Line', 'Checkoutcase']);
     await userEvent.click(screen.getByRole('button', { name: 'Back to all packages' }));
     expect(within(explorer()).getAllByRole('listitem')).toHaveLength(2);
