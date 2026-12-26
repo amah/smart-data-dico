@@ -60,6 +60,7 @@ export const LIBRARY_PROFILES: readonly UmlProfile[] = [
     name: 'governance', label: 'Governance', description: 'Who decided what, and how the model is kept correct.',
     stereotypes: [
       s('BusinessRule', 'Constraint', 'A rule set by the business.', [p('severity', 'String'), p('enforcement', 'String'), p('tags', 'String', '0..*')]),
+      s('ProcessStage', 'Constraint', 'When a rule enforced by a process is checked: the moment the field gets the value.', [p('field', 'String', '1'), p('value', 'String')]),
       s('Lifecycle', 'Element', 'Review status and dates.', [p('status', 'String'), p('createdAt', 'String'), p('updatedAt', 'String')]),
       s('Review', 'Element', 'A review comment.', [p('author', 'String'), p('timestamp', 'String'), p('targetField', 'String'), p('resolved', 'Boolean')]),
       s('Documented', 'Property', 'Help for readers.', [p('examples', 'Any', '0..*')]),
@@ -103,7 +104,7 @@ const RESERVED: Record<MetadataScope, Array<[string, string, string]>> = {
   ],
   relationship: [['physical.constraintName', 'persistence::MappedAssociation', 'constraintName'], ...mapped('orm.', 'persistence::MappedAssociation', 'relationship'), ...VIEW],
   package: VIEW,
-  rule: [],
+  rule: [['process-stage-field', 'governance::ProcessStage', 'field'], ['process-stage-value', 'governance::ProcessStage', 'value']],
 };
 
 export function tagOfMetadata(scope: MetadataScope, name: string): { stereotype: string; tag: string } | undefined {

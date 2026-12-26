@@ -10,7 +10,7 @@ const definition = (key: string, extra: Partial<StereotypeDefinition> = {}): Ste
   return { key, id: name, profile, profileLabel: profile, name, metaclasses: ['Class'], showInDiagrams: true, isFree: false, isLibrary: true, properties: [], ...extra };
 };
 const list: StereotypeList = {
-  canEdit: true, freeKey: 'custom::ClassifierData',
+  canEdit: true, freeKeys: { classifier: 'custom::ClassifierData', property: 'custom::PropertyData', association: 'custom::AssociationData' },
   stereotypes: [
     definition('persistence::Table', { properties: [{ name: 'name', type: 'String', multiplicity: '0..1' }, { name: 'schema', type: 'String', multiplicity: '0..1' }] }),
     definition('persistence::MappedClass', { properties: [

@@ -1,8 +1,9 @@
 /** What the form of a class edits in the UML model, and the change it asks for. */
-import type { ClassifierPatch, StereotypeDefinition, StereotypeList, TagDefinition, UmlClassifier, UmlLiteral } from '../types/uml';
+import type { ClassifierPatch, StereotypeDefinition, StereotypeList, StereotypePatch, TagDefinition, UmlClassifier, UmlElement, UmlLiteral } from '../types/uml';
 import type { EntityKind } from './uml';
 
 export type Tags = Record<string, unknown>;
+export type Applied = Record<string, Tags>;
 
 export interface ClassifierForm {
   kind: EntityKind;
@@ -11,7 +12,7 @@ export interface ClassifierForm {
   extends: string[];
   implements: string[];
   literals: UmlLiteral[];
-  applied: Record<string, Tags>;
+  applied: Applied;
 }
 
 const METACLASS: Record<EntityKind, UmlClassifier['metaclass']> = { class: 'Class', interface: 'Interface', dataType: 'DataType', enumeration: 'Enumeration' };
@@ -28,26 +29,36 @@ export function formOf(c: UmlClassifier): ClassifierForm {
     extends: ids(c.generalizations),
     implements: ids(c.interfaceRealizations),
     literals: (c.ownedLiterals ?? []).map((l) => (typeof l === 'string' ? { name: l } : l)),
-    applied: Object.fromEntries(Object.entries(c.appliedStereotypes ?? {}).filter(([key]) => !isInternal(key)).map(([key, tags]) => [key, tags ?? {}])),
+    applied: appliedOf(c),
   };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
+/** The stereotypes people edit: not those the app writes by itself. */
+export const appliedOf = (e: UmlElement): Applied =>
+  Object.fromEntries(Object.entries(e.appliedStereotypes ?? {}).filter(([key]) => !isInternal(key)).map(([key, tags]) => [key, tags ?? {}]));
+
+/** Only what differs, tag by tag. */
+export function appliedPatch(saved: Applied, next: Applied): StereotypePatch {
+  const patch: StereotypePatch = {};
+  for (const key of Object.keys(saved)) if (!next[key]) patch[key] = null;
+  for (const [key, tags] of Object.entries(next)) {
+    const before = saved[key];
+    const names = [...new Set([...Object.keys(before ?? {}), ...Object.keys(tags)])].filter((n) => !same(before?.[n], tags[n]));
+    const changes = names.flatMap((n): Array<[string, unknown]> => (!isEmpty(tags[n]) ? [[n, tags[n]]] : isEmpty(before?.[n]) ? [] : [[n, null]]));
+    if (!before || changes.length > 0) patch[key] = Object.fromEntries(changes);
+  }
+  return patch;
+}
+
 /** Only what differs, so that what others change meanwhile stays. */
 export function patchOf(saved: ClassifierForm, next: ClassifierForm): ClassifierPatch {
   const literals = next.literals
     .map(({ description, ...l }) => ({ ...l, name: l.name.trim(), ...(description?.trim() && { description: description.trim() }) }))
     .filter((l) => l.name);
-  const applied: NonNullable<ClassifierPatch['appliedStereotypes']> = {};
-  for (const key of Object.keys(saved.applied)) if (!next.applied[key]) applied[key] = null;
-  for (const [key, tags] of Object.entries(next.applied)) {
-    const before = saved.applied[key];
-    const names = [...new Set([...Object.keys(before ?? {}), ...Object.keys(tags)])].filter((n) => !same(before?.[n], tags[n]));
-    const changes = names.flatMap((n): Array<[string, unknown]> => (!isEmpty(tags[n]) ? [[n, tags[n]]] : isEmpty(before?.[n]) ? [] : [[n, null]]));
-    if (!before || changes.length > 0) applied[key] = Object.fromEntries(changes);
-  }
+  const applied = appliedPatch(saved.applied, next.applied);
   return {
     ...(next.kind !== saved.kind && { metaclass: METACLASS[next.kind] }),
     ...(next.isAbstract !== saved.isAbstract && { isAbstract: next.isAbstract }),
@@ -65,10 +76,10 @@ const inWords = (name: string): string => {
 };
 export const titleOf = (d: { label?: string; name: string }) => d.label ?? inWords(d.name);
 
-/** What can still be applied to the kind, by profile: the project's own first. */
-export function choicesFor({ stereotypes }: StereotypeList, kind: EntityKind, applied: ClassifierForm['applied']): Array<[string, StereotypeDefinition[]]> {
+/** What can still be applied to such an element, by profile: the project's own first. */
+export function choicesFor({ stereotypes }: StereotypeList, metaclass: string, applied: Applied): Array<[string, StereotypeDefinition[]]> {
   const groups = new Map<string, StereotypeDefinition[]>();
-  const free = stereotypes.filter((s) => !s.isFree && s.metaclasses.includes(METACLASS[kind]) && !applied[s.key]);
+  const free = stereotypes.filter((s) => !s.isFree && s.metaclasses.includes(metaclass) && !applied[s.key]);
   for (const s of [...free].sort((a, b) => Number(a.isLibrary) - Number(b.isLibrary) || titleOf(a).localeCompare(titleOf(b)))) {
     groups.set(s.profileLabel, [...(groups.get(s.profileLabel) ?? []), s]);
   }

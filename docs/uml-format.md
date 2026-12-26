@@ -189,7 +189,7 @@ There is no loose metadata: every custom value belongs to a stereotype, which sa
 |---|---|
 | `persistence` | `Table`, `Column`, `MappedClass`, `MappedProperty`, `MappedAssociation`, `AssociationKey`, `UniqueKey`, `Check`, `ForeignKey`, `Index` |
 | `validation` | `Text`, `Number`, `AllowedValues`, `Collection` |
-| `governance` | `BusinessRule`, `Lifecycle`, `Review`, `Documented`, `CodeList`, `Reference`, `Lineage`, `Unit`, `TagSeverity` |
+| `governance` | `BusinessRule`, `ProcessStage`, `Lifecycle`, `Review`, `Documented`, `CodeList`, `Reference`, `Lineage`, `Unit`, `TagSeverity` |
 | `dico` | `View`, `Case`, `TracksAttribute`, `AnyState`, `Terminal`, `Preserved` |
 
 `ddd` is built in too, and applies when `profileApplications` lists it or a profile imports it. The definitions are in `backend/src/uml/library.ts`.

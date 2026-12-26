@@ -73,3 +73,17 @@ export const Remove = ({ label, onClick }: { label: string; onClick: () => void 
     <Icon name="close" size={12} />
   </button>
 );
+
+/** Save and Discard, for a form that writes nothing before Save. */
+export function SaveBar({ dirty, saving, error, onSave, onDiscard }: { dirty: boolean; saving: boolean; error: string | null; onSave: () => void; onDiscard: () => void }) {
+  return (
+    <>
+      {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fs-sm)', margin: 0 }}>Not saved. {error}</p>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Button variant="primary" disabled={!dirty || saving} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</Button>
+        <Button variant="ghost" disabled={!dirty || saving} onClick={onDiscard}>Discard</Button>
+        {dirty && !saving && <span style={hint}>Unsaved changes</span>}
+      </div>
+    </>
+  );
+}

@@ -135,7 +135,10 @@ export function parseUmlDoc(text: string, path: string): Raw {
     return (key === 'multiplicity' || key === 'name') && (typeof v === 'number' || typeof v === 'boolean') ? String(v) : v;
   };
   // Tagged values are the user's own data, except for the details of an array's item.
-  const withMultiplicities = (applied: unknown): unknown => {
+  const withMultiplicities = (written: unknown): unknown => {
+    // Without values it may be written with nothing behind it.
+    const applied = written === null ? {} : typeof written === 'object' && !Array.isArray(written)
+      ? Object.fromEntries(Object.entries(written as Raw).map(([k, tags]) => [k, tags ?? {}])) : written;
     const item = (applied as Raw | null)?.['validation::Collection']?.item;
     return item ? { ...(applied as Raw), 'validation::Collection': { ...(applied as Raw)['validation::Collection'], item: visit(item) } } : applied;
   };

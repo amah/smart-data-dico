@@ -77,8 +77,8 @@ export function stereotypeDefinitions(model: UmlModel): StereotypeDefinition[] {
     return {
       key, id: stereotypeId(stereotype), profile: profile.name, profileLabel: profile.label ?? profile.name, name: stereotype.name,
       ...(stereotype.label && { label: stereotype.label }), ...(stereotype.description && { description: stereotype.description }),
-      // Limits on a value say nothing about a class.
-      metaclasses: EDITED.filter((m) => isKindOf(m, on) && (profile.name !== 'validation' || m === 'DataType' || m === 'Property')),
+      // Limits on a value say nothing about a class. A key belongs to an end of an association, and is edited with it.
+      metaclasses: key === 'persistence::AssociationKey' ? [] : EDITED.filter((m) => isKindOf(m, on) && (profile.name !== 'validation' || m === 'DataType' || m === 'Property')),
       showInDiagrams: !LIBRARY_NAMES.has(profile.name) && last((s) => s.showInDiagrams) !== false,
       isFree: profile.origin === 'metadata', isLibrary: LIBRARY_NAMES.has(profile.name), properties: [...tags.values()],
     };

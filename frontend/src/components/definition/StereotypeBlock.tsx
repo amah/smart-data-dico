@@ -1,4 +1,4 @@
-/** One stereotype of a class, with a field for each of its properties. */
+/** One stereotype of an element, with a field for each of its properties. */
 import { useState, type ReactNode } from 'react';
 import type { StereotypeDefinition, TagDefinition } from '../../types/uml';
 import { isList, isNeeded, isNumber, isYesNo, titleOf, type Tags } from '../../utils/classifierForm';
@@ -30,16 +30,18 @@ function Block({ title, profile, about, note, onRemove, children }: BlockProps) 
   );
 }
 
-const FIELDS = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))', gap: '10px 16px', alignItems: 'end' } as const;
+const FIELDS = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))', gap: '10px 16px', alignItems: 'start' } as const;
 const wide = { ...fieldStyle, width: '100%', minWidth: 0 } as const;
 
-export function StereotypeBlock({ stereotypeKey, definition, tags, fits, onChange, onRemove }: {
+export function StereotypeBlock({ stereotypeKey, definition, tags, fits, otherKinds, onChange, onRemove }: {
   stereotypeKey: string;
   /** Absent when no profile defines it any more. */
   definition?: StereotypeDefinition;
   tags: Tags;
-  /** Whether it is meant for the kind of the class. */
+  /** Whether it is meant for this kind of element. */
   fits: boolean;
+  /** Whether the element can become another kind. */
+  otherKinds: boolean;
   onChange: (tags: Tags) => void;
   onRemove: () => void;
 }) {
@@ -54,7 +56,7 @@ export function StereotypeBlock({ stereotypeKey, definition, tags, fits, onChang
   const unknown = Object.keys(tags).filter((name) => !definition.properties.some((p) => p.name === name));
   return (
     <Block title={title} profile={definition.profileLabel} about={definition.description} onRemove={onRemove}
-      note={!fits && <p role="alert" style={{ ...hint, color: 'var(--danger)', margin: '8px 0 0' }}>{title} is not meant for this kind. Remove it or choose another kind.</p>}>
+      note={!fits && <p role="alert" style={{ ...hint, color: 'var(--danger)', margin: '8px 0 0' }}>{title} is not meant for this kind of element. Remove it{otherKinds && ', or choose another kind'}.</p>}>
       {definition.properties.length > 0 && (
         <div style={FIELDS}>
           {definition.properties.map((p) => <TagField key={p.name} tag={p} value={tags[p.name]} onChange={(v) => onChange({ ...tags, [p.name]: v })} />)}
@@ -75,6 +77,7 @@ const asText = (v: unknown): string => (v === undefined || v === null ? '' : typ
 
 function TagField({ tag, value, onChange }: { tag: TagDefinition; value: unknown; onChange: (value: unknown) => void }) {
   const label = `${titleOf(tag)}${isNeeded(tag) && (value === undefined || value === '') ? ' (needed)' : ''}`;
+  if (isList(tag) && tag.values) return <Choices label={label} title={tag.description} options={tag.values} value={value} onChange={onChange} />;
   return <div title={tag.description}><Field label={label}><Control tag={tag} value={value} onChange={onChange} /></Field></div>;
 }
 
@@ -98,9 +101,36 @@ function Control({ tag, value, onChange }: { tag: TagDefinition; value: unknown;
   return <input type="text" style={wide} value={asText(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
 }
 
+/** Several values may also be written as text with commas. */
+const itemsOf = (value: unknown): unknown[] =>
+  (Array.isArray(value) ? value : typeof value === 'string' ? value.split(',').map((x) => x.trim()).filter(Boolean) : value === undefined || value === null ? [] : [value]);
+
+/** Several of a few values. */
+function Choices({ label, title, options, value, onChange }: { label: string; title?: string; options: string[]; value: unknown; onChange: (value: unknown) => void }) {
+  const chosen = itemsOf(value).map(asText);
+  const all = [...options, ...chosen.filter((x) => !options.includes(x))];
+  const toggle = (option: string) => {
+    const next = all.filter((x) => (x === option) !== chosen.includes(x));
+    onChange(next.length > 0 ? next : undefined);
+  };
+  return (
+    <fieldset title={title} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      <legend style={{ ...hint, color: 'var(--text-muted)', padding: 0, marginBottom: 4 }}>{label}</legend>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+        {all.map((o) => (
+          <label key={o} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 24, fontSize: 'var(--fs-sm)' }}>
+            <input type="checkbox" checked={chosen.includes(o)} onChange={() => toggle(o)} />
+            {o}{!options.includes(o) && ' (not allowed)'}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** One item a line. */
 function ListControl({ tag, value, onChange }: { tag: TagDefinition; value: unknown; onChange: (value: unknown) => void }) {
-  const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',').map((x) => x.trim()) : value === undefined || value === null ? [] : [value];
+  const items = itemsOf(value);
   const joined = items.map(asText).join('\n');
   // The text as typed: an empty last line is where the next item goes.
   const [text, setText] = useState(joined);
@@ -132,7 +162,7 @@ export function FreeValues({ tags, onChange }: { tags: Tags; onChange: (tags: Ta
   return (
     <section aria-label="Other values" style={{ borderTop: '1px solid var(--border)', padding: '8px 0 12px' }}>
       <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600, lineHeight: '28px' }}>Other values</h3>
-      <p style={{ ...hint, margin: '0 0 8px', maxWidth: '65ch' }}>Values no stereotype defines. Use a stereotype for what several classes have in common.</p>
+      <p style={{ ...hint, margin: '0 0 8px', maxWidth: '65ch' }}>Values no stereotype defines. Use a stereotype for what several elements have in common.</p>
       <div style={FIELDS}>
         {names.map((n) => (
           <div key={n} style={{ display: 'flex', alignItems: 'end', gap: 4 }}>

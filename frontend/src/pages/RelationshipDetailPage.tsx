@@ -47,6 +47,9 @@ import MultiplicityInput from '../components/MultiplicityInput';
 import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import Breadcrumbs from '../components/Breadcrumbs';
 import OrmMappingSection from '../components/OrmMappingSection';
+import ElementStereotypes from '../components/definition/ElementStereotypes';
+import { useStereotypeList } from '../hooks/useStereotypeList';
+import { useUmlClassifier } from '../hooks/useUmlClassifier';
 
 interface EntityLookupEntry {
   name: string;
@@ -69,10 +72,15 @@ const RelationshipDetailPage = () => {
   const [cases, setCases] = useState<Case[]>([]);
   const { allColumns: metaColumns } = useStereotypeMetadata('relationship');
 
-  const load = useCallback(async () => {
+  // The same association in the UML model, read again after each save.
+  const stereotypeList = useStereotypeList(rels);
+  const uml = useUmlClassifier(service, entityName, rels);
+  const inUml = stereotypeList?.canEdit ? uml?.associations.find(a => a.id === uuid) : undefined;
+
+  const load = useCallback(async (showLoader = true) => {
     if (!service) return;
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
       const list = await relationshipApi.getPackageRelationships(service);
       setRels(list);
     } catch {
@@ -122,7 +130,7 @@ const RelationshipDetailPage = () => {
     if (!service || !rel) return;
     const updated = updater(rel);
     await relationshipApi.updateRelationship(service, rel.uuid, updated);
-    await load();
+    await load(false);
   }, [service, rel, load]);
 
   if (loading) {
@@ -241,7 +249,13 @@ const RelationshipDetailPage = () => {
           rel={rel}
           onSave={(patch) => saveRelationship(r => ({ ...r, ...patch }))}
         />
-        <CascadeSection
+        {inUml && (
+          <Section title="Stereotypes" subtitle="How it is stored, and what your profiles add">
+            <ElementStereotypes key={rel.uuid} element={inUml} metaclass="Association" list={stereotypeList!} onSaved={() => load(false)} />
+          </Section>
+        )}
+        {/* The same values in a project of the earlier format. */}
+        {stereotypeList && !stereotypeList.canEdit && <CascadeSection
           rel={rel}
           onSave={(patch) => saveRelationship(r => ({
             ...r,
@@ -250,20 +264,24 @@ const RelationshipDetailPage = () => {
               r.metadata,
             ),
           }))}
-        />
+        />}
         <OppositeSideSection
           opposite={oppositeRel}
           entityMap={entityMap}
           service={service}
           currentEntity={entityName}
         />
-        <PhysicalSection rel={rel} />
-        <OrmMappingSection
-          scope="relationship"
-          defaultEditing
-          metadata={rel.metadata}
-          onSave={(next) => saveRelationship(r => ({ ...r, metadata: next }))}
-        />
+        {stereotypeList && !stereotypeList.canEdit && (
+          <>
+            <PhysicalSection rel={rel} />
+            <OrmMappingSection
+              scope="relationship"
+              defaultEditing
+              metadata={rel.metadata}
+              onSave={(next) => saveRelationship(r => ({ ...r, metadata: next }))}
+            />
+          </>
+        )}
         <InvariantsSection invariants={invariants} />
         <CasesSection cases={matchingCases} />
         <UsageSection
@@ -272,7 +290,7 @@ const RelationshipDetailPage = () => {
           toInfo={toInfo}
           service={service}
           currentEntity={entityName}
-          columns={metaColumns}
+          columns={inUml ? [] : metaColumns}
         />
         <ActivitySection rel={rel} />
       </div>

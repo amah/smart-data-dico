@@ -62,8 +62,14 @@ function attributeToFormValues(attr: Attribute): AttributeFormValues {
   };
 }
 
-function formValuesToAttribute(data: AttributeFormValues): Attribute {
-  const validation: AttributeValidation = {};
+/** What the form shows; the rest of a stored attribute, such as its stereotypes, is kept. */
+const ON_FORM: Array<keyof Attribute> = ['name', 'description', 'type', 'required', 'unique', 'primaryKey', 'defaultValue', 'examples', 'validation', 'metadata'];
+const VALIDATION_ON_FORM: Array<keyof AttributeValidation> = ['minLength', 'maxLength', 'pattern', 'format', 'minimum', 'maximum', 'precision', 'scale', 'enumValues'];
+const without = <T extends object>(from: T | undefined, keys: Array<keyof T>) =>
+  Object.fromEntries(Object.entries(from ?? {}).filter(([k]) => !keys.includes(k as keyof T))) as Partial<T>;
+
+function formValuesToAttribute(data: AttributeFormValues, stored?: Attribute): Attribute {
+  const validation: AttributeValidation = without(stored?.validation, VALIDATION_ON_FORM);
   if (data.minLength !== undefined && !isNaN(data.minLength)) validation.minLength = data.minLength;
   if (data.maxLength !== undefined && !isNaN(data.maxLength)) validation.maxLength = data.maxLength;
   if (data.pattern) validation.pattern = data.pattern;
@@ -75,6 +81,7 @@ function formValuesToAttribute(data: AttributeFormValues): Attribute {
   if (data.enumValues && data.enumValues.length > 0) validation.enumValues = data.enumValues;
 
   const attr: Attribute = {
+    ...without(stored, ON_FORM),
     uuid: '', // Will be set by the backend or preserved from initialData
     name: data.name,
     description: data.description,
@@ -148,7 +155,7 @@ const AttributeEditor = ({ isEdit = false, initialData, onSave, serviceProp, ent
       setLoading(true);
       setError(null);
 
-      const cleanedData = formValuesToAttribute(data);
+      const cleanedData = formValuesToAttribute(data, initialData);
 
       // Preserve uuid from initialData when editing
       if (initialData?.uuid) {

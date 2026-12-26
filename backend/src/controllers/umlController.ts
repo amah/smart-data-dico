@@ -4,7 +4,7 @@ import { classifierDetail, diagramModel } from '../services/diagramModelService.
 import { packageOverview } from '../services/packageOverviewService.js';
 import { loadUmlModel } from '../services/modelSnapshotLoader.js';
 import { deleteSystemElement, readSystemModel, saveSystemElement, SystemModelError } from '../services/systemModelService.js';
-import { listStereotypeDefinitions, saveClassifier } from '../services/classifierEditService.js';
+import { listStereotypeDefinitions, saveClassifier, saveStereotypes } from '../services/classifierEditService.js';
 import { VersionError } from '../services/projectGit.js';
 import { compareModels, countChanges } from '../uml/compare.js';
 import { logger } from '../utils/logger.js';
@@ -100,6 +100,16 @@ export const getStereotypeDefinitions = (_req: Request, res: Response) => system
  *     tags: [Visualization]
  */
 export const patchClassifier = (req: Request, res: Response) => systemAnswer(res, () => saveClassifier(req.params.id, req.body ?? {}));
+
+/**
+ * @swagger
+ * /api/uml/element/{id}:
+ *   patch:
+ *     summary: Change the stereotypes of an attribute or an association, and their values
+ *     description: Takes appliedStereotypes, where null removes a stereotype or one of its values. For the UML format only (409).
+ *     tags: [Visualization]
+ */
+export const patchElement = (req: Request, res: Response) => systemAnswer(res, () => saveStereotypes(req.params.id, req.body ?? {}));
 
 /**
  * @swagger

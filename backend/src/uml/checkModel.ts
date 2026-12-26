@@ -2,7 +2,6 @@
 import { parseMultiplicity } from '../models/umlStructure.js';
 import { getMetaclass, isKindOf } from '../metamodel/umlCore.js';
 import { profilesOf } from './definitions.js';
-import { LIBRARY_PROFILES } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
 import { isSystemLink, linked, mapReferences, REFERENCES } from './system.js';
 import {

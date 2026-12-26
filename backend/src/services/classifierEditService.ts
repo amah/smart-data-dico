@@ -1,33 +1,43 @@
-/** Edits what a class, interface, data type or enumeration is, on the UML model itself. Only in projects in the UML format. */
+/**
+ * Edits on the UML model itself: what a class, interface, data type or
+ * enumeration is, and the stereotypes of those, of attributes and of
+ * associations. Only in projects in the UML format.
+ */
 import { METACLASS_OF_KIND, parseMultiplicity, type EntityKind } from '../models/umlStructure.js';
 import { stereotypeDefinitions, type StereotypeDefinition, type TagDefinition } from '../uml/definitions.js';
 import { DATA_OF_SCOPE, typeOfValues } from '../uml/fromDictionary.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope } from '../uml/names.js';
 import { unique } from '../uml/stereotypes.js';
-import { isClassifier, type UmlClassifier, type UmlLiteral, type UmlModel } from '../uml/types.js';
+import { isClassifier, type AppliedStereotypes, type UmlClassifier, type UmlElement, type UmlLiteral, type UmlModel } from '../uml/types.js';
 import { editUmlModel, ModelEditError, umlBackend, whyNotKind } from './umlEditService.js';
 import { readUmlModel } from './umlModelService.js';
 
-/** Where metadata nobody defined is put: the one `isFree` stereotype for classifiers. */
-const FREE = DATA_OF_SCOPE.entity;
+/** Where metadata nobody defined is put, by kind of element: the `isFree` stereotypes. */
+const FREE = { classifier: DATA_OF_SCOPE.entity, property: DATA_OF_SCOPE.attribute, association: DATA_OF_SCOPE.relationship };
+export type Edited = keyof typeof FREE;
+const editedAs = (metaclass: string): Edited => (metaclass === 'Property' ? 'property' : metaclass === 'Association' ? 'association' : 'classifier');
 
 export interface StereotypeList {
   /** False for a project in the earlier format. */
   canEdit: boolean;
-  /** The stereotype for metadata without a definition. It may not exist yet. */
-  freeKey: string;
+  /** The stereotype for metadata without a definition, by kind of element. It may not exist yet. */
+  freeKeys: Record<Edited, string>;
   stereotypes: StereotypeDefinition[];
 }
 
 export async function listStereotypeDefinitions(): Promise<StereotypeList> {
   const { model } = await readUmlModel();
-  return { canEdit: (await umlBackend()) !== undefined, freeKey: freeKeyOf(model), stereotypes: stereotypeDefinitions(model) };
+  const freeKeys = { classifier: freeKeyOf(model, 'classifier'), property: freeKeyOf(model, 'property'), association: freeKeyOf(model, 'association') };
+  return { canEdit: (await umlBackend()) !== undefined, freeKeys, stereotypes: stereotypeDefinitions(model) };
 }
 
-function freeKeyOf(model: UmlModel): string {
+function freeKeyOf(model: UmlModel, what: Edited): string {
   const profile = model.profiles.find((p) => p.origin === 'metadata');
-  return `${profile?.name ?? unique('custom', new Set(model.profiles.map((p) => p.name)))}::${FREE[0]}`;
+  return `${profile?.name ?? unique('custom', new Set(model.profiles.map((p) => p.name)))}::${FREE[what][0]}`;
 }
+
+/** Stereotype → its values. `null` removes the stereotype, or the one value. */
+export type StereotypePatch = Record<string, Record<string, unknown> | null>;
 
 /** What changes. A key that is absent stays as it is. */
 export interface ClassifierPatch {
@@ -38,22 +48,47 @@ export interface ClassifierPatch {
   /** By id. */
   interfaceRealizations?: string[];
   ownedLiterals?: UmlLiteral[];
-  /** Stereotype → its values. `null` removes the stereotype, or the one value. */
-  appliedStereotypes?: Record<string, Record<string, unknown> | null>;
+  appliedStereotypes?: StereotypePatch;
 }
 
 const METACLASSES = Object.values(METACLASS_OF_KIND);
 const kindOf = (metaclass: string) => (Object.keys(METACLASS_OF_KIND) as EntityKind[]).find((k) => METACLASS_OF_KIND[k] === metaclass)!;
 const WORDS: Record<EntityKind, string> = { class: 'a class', interface: 'an interface', dataType: 'a data type', enumeration: 'an enumeration' };
-const inWords = (metaclass: string) => WORDS[kindOf(metaclass)];
+const inWords = (metaclass: string) => (metaclass === 'Property' ? 'an attribute' : metaclass === 'Association' ? 'an association' : WORDS[kindOf(metaclass)]);
 const bad = (message: string) => new ModelEditError(message, 400);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+const gone = () => new ModelEditError('It is no longer in the model. Somebody may have removed it.', 404);
+
+/** Changes the stereotypes of an attribute or an association. */
+export async function saveStereotypes(id: string, patch: { appliedStereotypes?: StereotypePatch }): Promise<{ id: string }> {
+  if (!isObject(patch as unknown) || Object.keys(patch).join() !== 'appliedStereotypes') throw bad('Send appliedStereotypes, and nothing else.');
+  checkApplied(patch.appliedStereotypes);
+  await editUmlModel((model) => {
+    const change = (element: UmlElement, metaclass: string): void => {
+      const applied = restereotyped(model, element, patch.appliedStereotypes, metaclass);
+      if (Object.keys(applied).length > 0) element.appliedStereotypes = applied;
+      else delete element.appliedStereotypes;
+    };
+    const inside = (c: UmlClassifier): boolean => {
+      const attribute = c.ownedAttributes?.find((a) => a.id === id);
+      if (attribute) change(attribute, 'Property');
+      return !!attribute || !!c.nestedClassifiers?.some(inside);
+    };
+    for (const element of model.packages.flatMap((p) => p.packagedElements)) {
+      if (element.metaclass === 'Association' && element.id === id) { change(element, 'Association'); return model; }
+      if (isClassifier(element) && inside(element)) { element.appliedStereotypes = touched(element.appliedStereotypes); return model; }
+    }
+    throw gone();
+  });
+  return { id };
+}
 
 export async function saveClassifier(id: string, patch: ClassifierPatch): Promise<{ id: string }> {
   checkPatch(patch);
   const reader = await readUmlModel();
   const current = reader.classifiers.find((c) => c.element.id === id)?.element;
-  if (!current) throw new ModelEditError('It is no longer in the model. Somebody may have removed it.', 404);
+  if (!current) throw gone();
   if (patch.metaclass && patch.metaclass !== current.metaclass) {
     const why = await whyNotKind(id, kindOf(patch.metaclass));
     if (why) throw bad(`${current.name} can't become ${inWords(patch.metaclass)}: ${why}`);
@@ -67,7 +102,7 @@ export async function saveClassifier(id: string, patch: ClassifierPatch): Promis
       checkSupertypes(model, id);
       return model;
     }
-    throw new ModelEditError('It is no longer in the model. Somebody may have removed it.', 404);
+    throw gone();
   });
   return { id };
 }
@@ -90,7 +125,10 @@ function checkPatch(patch: ClassifierPatch): void {
     const twice = names.find((n, i) => names.indexOf(n) !== i);
     if (twice) throw bad(`Two literals are called ${twice}.`);
   }
-  const applied: unknown = patch.appliedStereotypes;
+  checkApplied(patch.appliedStereotypes);
+}
+
+function checkApplied(applied: unknown): void {
   if (applied !== undefined && !(isObject(applied) && Object.values(applied).every((v) => v === null || isObject(v)))) {
     throw bad('appliedStereotypes must hold an object, or null, for each stereotype.');
   }
@@ -116,26 +154,32 @@ function changed(model: UmlModel, before: UmlClassifier, patch: ClassifierPatch,
   if (patch.interfaceRealizations) next.interfaceRealizations = refs(patch.interfaceRealizations, before.interfaceRealizations, 'Interface');
   if (patch.ownedLiterals) next.ownedLiterals = patch.ownedLiterals.length > 0 ? patch.ownedLiterals.map((l) => ({ ...l, name: l.name.trim() })) : undefined;
 
-  const applied = structuredClone(before.appliedStereotypes ?? {});
-  for (const [key, tags] of Object.entries(patch.appliedStereotypes ?? {})) {
-    if (tags === null) { delete applied[key]; continue; }
-    applied[key] = { ...applied[key], ...valuesOf(model, key, tags, next.metaclass) };
-    for (const [name, value] of Object.entries(tags)) if (value === null) delete applied[key][name];
-    if (key === freeKeyOf(model) && Object.keys(applied[key]).length === 0) delete applied[key];
-  }
-  applied['governance::Lifecycle'] = { ...applied['governance::Lifecycle'], updatedAt: new Date().toISOString() };
-  next.appliedStereotypes = applied;
+  next.appliedStereotypes = touched(restereotyped(model, before, patch.appliedStereotypes, next.metaclass));
   return Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as unknown as UmlClassifier;
+}
+
+const touched = (applied: AppliedStereotypes = {}): AppliedStereotypes =>
+  ({ ...applied, 'governance::Lifecycle': { ...applied['governance::Lifecycle'], updatedAt: new Date().toISOString() } });
+
+function restereotyped(model: UmlModel, before: UmlElement, patch: StereotypePatch = {}, metaclass: string): AppliedStereotypes {
+  const applied = structuredClone(before.appliedStereotypes ?? {});
+  for (const [key, tags] of Object.entries(patch)) {
+    if (tags === null) { delete applied[key]; continue; }
+    applied[key] = { ...applied[key], ...valuesOf(model, key, tags, metaclass) };
+    for (const [name, value] of Object.entries(tags)) if (value === null) delete applied[key][name];
+    if (key === freeKeyOf(model, editedAs(metaclass)) && Object.keys(applied[key]).length === 0) delete applied[key];
+  }
+  return applied;
 }
 
 /** The values to set, once they fit what the stereotype says about them. */
 function valuesOf(model: UmlModel, key: string, tags: Record<string, unknown>, metaclass: string): Record<string, unknown> {
   const set = Object.fromEntries(Object.entries(tags).filter(([, v]) => v !== null && v !== undefined));
-  if (key === freeKeyOf(model)) { defineFree(model, key, set); return set; }
+  if (key === freeKeyOf(model, editedAs(metaclass))) { defineFree(model, key, set, FREE[editedAs(metaclass)][1]); return set; }
   const definition = stereotypeDefinitions(model).find((d) => d.key === key);
   if (!definition) throw bad(`There is no stereotype ${key} to apply.`);
   const title = definition.label ?? definition.name;
-  if (!definition.metaclasses.includes(metaclass)) throw bad(`${title} isn't meant for ${inWords(metaclass)}. Remove it, or choose another kind.`);
+  if (!definition.metaclasses.includes(metaclass)) throw bad(`${title} isn't meant for ${inWords(metaclass)}. Remove it${editedAs(metaclass) === 'classifier' ? ', or choose another kind' : ''}.`);
   for (const [name, value] of Object.entries(set)) {
     const tag = definition.properties.find((p) => p.name === name);
     if (!tag) throw bad(`${title} has no property ${name}.`);
@@ -163,12 +207,12 @@ function misfit(tag: TagDefinition, value: unknown): string | undefined {
 }
 
 /** Gives a free value a definition, so that it isn't an unknown name. */
-function defineFree(model: UmlModel, key: string, tags: Record<string, unknown>): void {
+function defineFree(model: UmlModel, key: string, tags: Record<string, unknown>, on: string): void {
   const [profileName, name] = key.split('::');
   let profile = model.profiles.find((p) => p.name === profileName);
   if (!profile) model.profiles.push((profile = { name: profileName, label: 'Custom data', origin: 'metadata', stereotypes: [] }));
   let stereotype = profile.stereotypes.find((s) => s.name === name);
-  if (!stereotype) profile.stereotypes.push((stereotype = { name, extends: FREE[1], ownedAttributes: [] }));
+  if (!stereotype) profile.stereotypes.push((stereotype = { name, extends: on, ownedAttributes: [] }));
   const known = (stereotype.ownedAttributes ??= []);
   for (const [tag, value] of Object.entries(tags)) {
     const { type, multiplicity } = typeOfValues([value]);

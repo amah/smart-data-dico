@@ -176,17 +176,20 @@ export interface StereotypeDefinition {
 export interface StereotypeList {
   /** False for a project in the earlier format. */
   canEdit: boolean;
-  /** The stereotype for metadata without a definition. It may not exist yet. */
-  freeKey: string;
+  /** The stereotype for metadata without a definition, by kind of element. It may not exist yet. */
+  freeKeys: Record<'classifier' | 'property' | 'association', string>;
   stereotypes: StereotypeDefinition[];
 }
 
-/** What changes in a classifier. An absent key stays; `null` removes a stereotype, or one of its values. */
+/** `null` removes a stereotype, or one of its values. */
+export type StereotypePatch = Record<string, Record<string, unknown> | null>;
+
+/** What changes in a classifier. An absent key stays. */
 export interface ClassifierPatch {
   metaclass?: UmlClassifier['metaclass'];
   isAbstract?: boolean;
   generalizations?: string[];
   interfaceRealizations?: string[];
   ownedLiterals?: UmlLiteral[];
-  appliedStereotypes?: Record<string, Record<string, unknown> | null>;
+  appliedStereotypes?: StereotypePatch;
 }
