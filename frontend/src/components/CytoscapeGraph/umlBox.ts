@@ -13,7 +13,7 @@ import { buildNodeInfo } from './nodeInfo';
 
 /** More rows than this end with a count, as UML allows. The details panel has them all. */
 const MAX_ROWS = 8;
-/** With more classifiers than this, boxes start with only the name. */
+/** With more classifiers than this, boxes start with only the name, whatever was chosen before. */
 export const MAX_DETAILED = 60;
 
 const FONT = 'ui-sans-serif, system-ui, sans-serif';

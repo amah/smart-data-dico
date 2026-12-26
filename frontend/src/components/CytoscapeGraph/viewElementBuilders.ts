@@ -63,10 +63,26 @@ export function buildViewElements(
   if (options.elementStyles?.length) {
     elements = applyElementStyles(elements, nodes, options.elementStyles, options.compiledStyleRules ?? [], options.stereotypes);
   }
+  spreadParallelLabels(elements);
   if (options.members) {
     for (const { data } of elements) {
       if (data.type === 'entity') data.compartments = compartments(viewMode === 'physical' ? 'physical' : 'structural', data as Parameters<typeof compartments>[1]);
     }
   }
   return elements;
+}
+
+const LABEL_LINE = 16;
+
+/** Edges between the same two nodes have their names at the same height, one over the other. Gives each its own line. */
+export function spreadParallelLabels(elements: ElementDefinition[]): void {
+  const pairs = new Map<string, ElementDefinition[]>();
+  for (const e of elements) {
+    if (e.group !== 'edges') continue;
+    const key = [e.data.source, e.data.target].sort().join('|');
+    pairs.set(key, [...(pairs.get(key) ?? []), e]);
+  }
+  for (const edges of pairs.values()) {
+    if (edges.length > 1) edges.forEach((e, i) => { e.data.labelShift = (i - (edges.length - 1) / 2) * LABEL_LINE; });
+  }
 }

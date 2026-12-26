@@ -8,6 +8,7 @@ import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
 import { configApi, servicesApi, stereotypeApi } from '../../services/api';
 import type { DiagramShape } from '../../utils/diagramShapes';
+import { useStoredState } from '../../hooks/useStoredState';
 import { MAX_DETAILED } from './umlBox';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
 import { isEmbeddable } from './physicalElements';
@@ -79,9 +80,15 @@ export default function CytoscapeGraph({
 
   // Fetch data
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
-  // Attributes and operations in the boxes: until chosen, when there is room to read them.
+  // Attributes and operations are in the details of a class; in its box only when asked for.
+  // The choice is remembered, but a large diagram starts without them.
+  const [storedMembers, setStoredMembers] = useStoredState('sdd-diagram-attributes', 'hidden', (raw): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden');
   const [membersChoice, setMembersChoice] = useState<boolean>();
-  const members = membersChoice ?? nodes.length <= MAX_DETAILED;
+  const members = membersChoice ?? (storedMembers === 'shown' && nodes.length <= MAX_DETAILED);
+  const toggleMembers = () => {
+    setMembersChoice(!members);
+    setStoredMembers(members ? 'hidden' : 'shown');
+  };
   const { withCreated, addNode, addEdge } = useCreatedElements(nodes, edges);
 
   // Attributes of embeddable classes, so the physical info panel can show the
@@ -355,7 +362,7 @@ export default function CytoscapeGraph({
         onDirectionChange={handleDirectionChange}
         onRunLayout={handleRunLayout}
         members={members}
-        onToggleMembers={() => setMembersChoice(!members)}
+        onToggleMembers={toggleMembers}
         onSearch={applySearchFilter}
         layouts={persistence.layouts}
         onSaveLayout={handleSaveLayout}

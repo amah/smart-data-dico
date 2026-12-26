@@ -438,6 +438,7 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
   // What the user is doing shows whatever the style of the element.
   const states: StylesheetStyle[] = [
     { selector: 'node:selected', style: { 'border-color': primary, 'border-width': 4, 'border-style': 'solid' } as any },
+    { selector: 'edge[labelShift]', style: { 'text-margin-y': 'data(labelShift)' } as any },
     { selector: 'edge:selected', style: { 'line-color': primary, 'line-opacity': 1, 'source-arrow-color': primary, 'target-arrow-color': primary, width: 3 } as any },
     // Dimmed (search filter)
     {
