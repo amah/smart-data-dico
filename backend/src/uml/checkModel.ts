@@ -11,7 +11,13 @@ import {
   type UmlStereotype, type UmlSystemElement, type UmlVertex,
 } from './types.js';
 
-export interface Problem { severity: 'error' | 'warning'; at: string; message: string }
+export interface Problem {
+  severity: 'error' | 'warning';
+  at: string;
+  message: string;
+  /** Id of the element it is in, when it has one. */
+  element?: string;
+}
 
 /** Kept as they were found, so there is nothing to check in them. */
 const OPEN = new Set(['dico::Preserved']);
@@ -23,7 +29,11 @@ const SAYS: Record<string, string> = {
 
 export function checkModel(model: UmlModel): Problem[] {
   const problems: Problem[] = [];
-  const add = (severity: Problem['severity'], at: string, message: string) => { problems.push({ severity, at, message }); };
+  const add = (severity: Problem['severity'], at: string, message: string) => {
+    problems.push({ severity, at, message, ...(current?.id && { element: current.id }) });
+  };
+  /** What is being checked. */
+  let current: UmlElement | undefined;
   const index = NameIndex.of(model);
 
   // ── Stereotypes and what they inherit
@@ -149,13 +159,16 @@ export function checkModel(model: UmlModel): Problem[] {
   };
 
   // ── The whole model
-  model.packagedElements.forEach((t) => classifier(t, ''));
+  model.packagedElements.forEach((t) => { current = t; classifier(t, ''); });
+  current = undefined;
   model.ownedRules?.forEach((r) => constraint(r, '', `constraint ${r.name}`));
   for (const p of model.packages) {
     const scope = packageScope(p.path);
+    current = p;
     element(p, 'Package', scope);
     p.ownedRules?.forEach((r) => constraint(r, scope, `${scope}, constraint ${r.name}`));
     for (const e of p.packagedElements) {
+      current = e;
       if ('memberEnds' in e && isSystemLink(e, scope, index)) {
         const at = `${scope}, ${e.metaclass === 'Association' ? 'association' : 'communication path'} ${e.name ?? e.id}`;
         element(e, e.metaclass, at);
@@ -175,21 +188,23 @@ export function checkModel(model: UmlModel): Problem[] {
     }
   }
 
-  const names = new Map<string, number>();
+  const names = new Map<string, { count: number; first: UmlElement }>();
   const ids = new Map<string, string>();
   for (const n of index.all) {
     if (n.metaclass !== 'View' && n.qualified) {
       const kind = n.metaclass === 'Property' || n.metaclass === 'Operation' || n.metaclass === 'Package' || isSystemElement(n) ? n.metaclass : 'type';
       const key = `${kind} ${n.qualified}`;
-      names.set(key, (names.get(key) ?? 0) + 1);
+      const same = names.get(key);
+      names.set(key, { count: (same?.count ?? 0) + 1, first: same?.first ?? n.element });
     }
     const id = n.element.id;
     if (!id) continue;
+    current = n.element;
     const other = ids.get(id);
     const own = n.qualified || `${n.metaclass} ${id}`;
     if (other !== undefined) add('error', own, `has the same id as ${other}`);
     else ids.set(id, own);
   }
-  names.forEach((count, key) => { if (count > 1) add('error', key.slice(key.indexOf(' ') + 1), 'is defined more than once'); });
+  names.forEach(({ count, first }, key) => { current = first; if (count > 1) add('error', key.slice(key.indexOf(' ') + 1), 'is defined more than once'); });
   return problems;
 }

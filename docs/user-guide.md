@@ -322,6 +322,14 @@ All three are edited in the State Machines and Actions tabs of the entity.
 2. Select the export format (PNG, SVG, or PDF)
 3. Click "Export" to download the visualization
 
+## Quality
+
+**Quality** scores each package: how much of it is described, correct and linked. It covers classes, and
+in the UML format also actors, use cases, components, artifacts and nodes. Open a package to see the
+score of each element, or click the number under **To improve** for the list of what to do. The list has
+errors (a type that doesn't exist, a link that leads nowhere), warnings (a stereotype that misses a
+value) and advice (no description, a use case without an actor, a state no transition leads to).
+
 ## Search
 
 The search feature helps you find entities, attributes, and relationships.
