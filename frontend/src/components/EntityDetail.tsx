@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { flatPackages } from '../utils/packages';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi } from '../services/api';
+import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi, umlApi } from '../services/api';
 import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine } from '../types';
 import OrmMappingSection from './OrmMappingSection';
 import OrmInheritancePanel, { type EntityRef } from './OrmInheritancePanel';
@@ -10,6 +10,7 @@ import RelationshipOrmOverview from './RelationshipOrmOverview';
 import ReviewComments from './ReviewComments';
 import LineageView from './LineageView';
 import EntityDefinitionEditor from './EntityDefinitionEditor';
+import ClassifierEditor from './definition/ClassifierEditor';
 import UmlSummary from './UmlSummary';
 import AttributeList from './AttributeList';
 import RelationshipList from './RelationshipList';
@@ -21,6 +22,7 @@ import { withChanges } from '../utils/entityDefinition';
 import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { typeText } from '../utils/umlElement';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
+import { useStereotypeList } from '../hooks/useStereotypeList';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -71,6 +73,7 @@ const EntityDetail = (props: EntityDetailProps) => {
   const [behaviorSaves, setBehaviorSaves] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const umlVersion = useMemo(() => ({}), [entityData, behaviorSaves]);
+  const stereotypeList = useStereotypeList(umlVersion);
   const uml = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, umlVersion);
   const umlTypes = useMemo(() => new Map((uml?.classifier.ownedAttributes ?? []).map((a) => [a.id ?? '', typeText(a)])), [uml]);
   // Those of its package first, then those stored in other packages.
@@ -596,14 +599,26 @@ const EntityDetail = (props: EntityDetailProps) => {
         {/* Stays while other tabs are open, with what isn't saved yet. */}
         {entityData && (
           <div hidden={activeTab !== 'metadata'}>
-            <EntityDefinitionEditor
+            {uml?.classifier.id && stereotypeList?.canEdit ? (
+              <ClassifierEditor
+                key={entityData.uuid}
+                entity={entityData}
+                classifier={uml.classifier}
+                all={ormEntities.map((r) => r.entity)}
+                list={stereotypeList}
+                onSave={async (patch) => {
+                  await umlApi.saveClassifier(uml.classifier.id!, patch);
+                  await refreshEntity();
+                }}
+              />
+            ) : <EntityDefinitionEditor
               key={entityData.uuid}
               entity={entityData}
               all={ormEntities.map((r) => r.entity)}
               stereotypes={stereotypes}
               onSave={saveChanges}
-            />
-            {uml && <UmlSummary detail={uml} />}
+            />}
+            {uml && <UmlSummary detail={uml} withValues={!stereotypeList?.canEdit} />}
           </div>
         )}
 

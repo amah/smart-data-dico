@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getGraphData, getImpactAnalysis, getLineage } from '../controllers/serviceController.js';
-import { deleteSystem, getBehaviors, getChanges, getClassifier, getDiagramModel, getPackageOverview, getSystemModel, postSystemElement } from '../controllers/umlController.js';
+import { deleteSystem, getBehaviors, getChanges, getClassifier, getDiagramModel, getPackageOverview, getStereotypeDefinitions, getSystemModel, patchClassifier, postSystemElement } from '../controllers/umlController.js';
 import { diagramController } from '../controllers/diagramController.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
@@ -16,6 +16,8 @@ router.get('/api/uml/diagram', getDiagramModel);
 router.get('/api/uml/packages', getPackageOverview);
 router.get('/api/uml/behaviors', getBehaviors);
 router.get('/api/uml/classifier', getClassifier);
+router.patch('/api/uml/classifier/:id', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), patchClassifier);
+router.get('/api/uml/stereotypes', getStereotypeDefinitions);
 router.get('/api/uml/changes', getChanges);
 router.get('/api/uml/system', getSystemModel);
 router.post('/api/uml/system', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), postSystemElement);

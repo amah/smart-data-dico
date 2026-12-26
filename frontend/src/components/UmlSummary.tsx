@@ -11,10 +11,11 @@ import { constraintRow } from './CytoscapeGraph/nodeInfo';
 
 const CONSTRAINT_LABELS = { foreignKey: 'Foreign key', unique: 'Unique', index: 'Index', check: 'Check' };
 
-export default function UmlSummary({ detail }: { detail: ClassifierDetail }) {
+/** `withValues` is false where the values can be edited next to it. */
+export default function UmlSummary({ detail, withValues = true }: { detail: ClassifierDetail; withValues?: boolean }) {
   const { classifier, specializations, usedBy } = detail;
   // `dico::Preserved` holds what the converter could not place, for itself.
-  const stereotypes = Object.entries(classifier.appliedStereotypes ?? {}).filter(([key]) => key !== 'dico::Preserved');
+  const stereotypes = !withValues ? [] : Object.entries(classifier.appliedStereotypes ?? {}).filter(([key]) => key !== 'dico::Preserved');
   const constraints = tableConstraints(classifier.ownedRules);
   if (stereotypes.length + constraints.length + specializations.length + usedBy.length === 0) return null;
 

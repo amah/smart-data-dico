@@ -4,6 +4,7 @@ import { classifierDetail, diagramModel } from '../services/diagramModelService.
 import { packageOverview } from '../services/packageOverviewService.js';
 import { loadUmlModel } from '../services/modelSnapshotLoader.js';
 import { deleteSystemElement, readSystemModel, saveSystemElement, SystemModelError } from '../services/systemModelService.js';
+import { listStereotypeDefinitions, saveClassifier } from '../services/classifierEditService.js';
 import { VersionError } from '../services/projectGit.js';
 import { compareModels, countChanges } from '../uml/compare.js';
 import { logger } from '../utils/logger.js';
@@ -79,6 +80,26 @@ export const getClassifier = async (req: Request, res: Response) => {
     res.status(500).json({ message: 'The model could not be read', error: (error as Error).message });
   }
 };
+
+/**
+ * @swagger
+ * /api/uml/stereotypes:
+ *   get:
+ *     summary: Every stereotype that can be applied, with its properties, those it inherits included
+ *     description: From the library, the profiles the project applies and its own. canEdit is false for a project in the earlier format.
+ *     tags: [Visualization]
+ */
+export const getStereotypeDefinitions = (_req: Request, res: Response) => systemAnswer(res, listStereotypeDefinitions);
+
+/**
+ * @swagger
+ * /api/uml/classifier/{id}:
+ *   patch:
+ *     summary: Change what a classifier is, and its values under each stereotype
+ *     description: Only the keys sent change. Refers to other classifiers by id. In appliedStereotypes, null removes a stereotype or one of its values. For the UML format only (409).
+ *     tags: [Visualization]
+ */
+export const patchClassifier = (req: Request, res: Response) => systemAnswer(res, () => saveClassifier(req.params.id, req.body ?? {}));
 
 /**
  * @swagger

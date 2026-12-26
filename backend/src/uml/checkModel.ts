@@ -1,10 +1,9 @@
 /** Problems in a UML model: names that lead nowhere, stereotypes in the wrong place, tagged values nobody defined. */
 import { parseMultiplicity } from '../models/umlStructure.js';
 import { getMetaclass, isKindOf } from '../metamodel/umlCore.js';
-import { profileToUml } from './fromDictionary.js';
+import { profilesOf } from './definitions.js';
 import { LIBRARY_PROFILES } from './library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
-import { BUILT_IN_PROFILES } from './stereotypes.js';
 import { isSystemLink, linked, mapReferences, REFERENCES } from './system.js';
 import {
   isSystemElement, type UmlAction, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlProperty, type UmlStateMachine,
@@ -38,8 +37,7 @@ export function checkModel(model: UmlModel): Problem[] {
 
   // ── Stereotypes and what they inherit
   const stereotypes = new Map<string, UmlStereotype>();
-  const applied = BUILT_IN_PROFILES.filter((p) => model.profileApplications.includes(p.name) || model.profiles.some((x) => x.imports?.includes(p.name)));
-  for (const p of [...LIBRARY_PROFILES, ...applied.map(profileToUml), ...model.profiles]) {
+  for (const p of profilesOf(model)) {
     p.stereotypes.forEach((s) => {
       const key = `${p.name}::${s.name}`;
       if (stereotypes.has(key)) add('error', key, 'is defined twice');

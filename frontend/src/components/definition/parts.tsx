@@ -1,0 +1,75 @@
+/** The parts of the forms that say what a class is. */
+import type { ReactNode } from 'react';
+import type { Entity } from '../../types';
+import type { EntityDefinition } from '../../utils/entityDefinition';
+import { Button, Icon } from '../ui';
+import { fieldStyle } from '../ui/Field';
+
+export const hint = { fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' } as const;
+
+export const Group = ({ label, children }: { label: string; children: ReactNode }) => (
+  <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+    <legend style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', marginBottom: 6, padding: 0 }}>{label}</legend>
+    {children}
+  </fieldset>
+);
+
+export interface Option { id: string; name: string }
+export const asOption = (e: Entity): Option => ({ id: e.uuid, name: e.name });
+
+export function RefList({ label, addLabel, refs, options, nameOf, titleOf, none = 'No entity of a suitable kind yet.', onChange }: {
+  label: string;
+  addLabel: string;
+  refs: string[];
+  options: Option[];
+  nameOf: (ref: string) => string;
+  titleOf?: (ref: string) => string | undefined;
+  /** Shown when there is nothing to choose. */
+  none?: string;
+  onChange: (refs: string[]) => void;
+}) {
+  const free = options.filter((e) => !refs.some((ref) => ref === e.id || ref === e.name)).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <Group label={label}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        {refs.map((ref) => (
+          <span key={ref} title={titleOf?.(ref)} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, height: 28, paddingLeft: 8, fontSize: 'var(--fs-sm)', background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
+            <span className="mono">{nameOf(ref)}</span>
+            <Remove label={`Remove ${nameOf(ref)}`} onClick={() => onChange(refs.filter((r) => r !== ref))} />
+          </span>
+        ))}
+        {free.length > 0 ? (
+          <select aria-label={addLabel} style={{ ...fieldStyle, maxWidth: 240 }} value="" onChange={(e) => onChange([...refs, e.target.value])}>
+            <option value="">{addLabel}…</option>
+            {free.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        ) : refs.length === 0 && <span style={hint}>{none}</span>}
+      </div>
+    </Group>
+  );
+}
+
+export function Literals({ value, onChange }: { value: EntityDefinition['literals']; onChange: (next: EntityDefinition['literals']) => void }) {
+  const update = (i: number, change: Partial<EntityDefinition['literals'][number]>) =>
+    onChange(value.map((l, at) => (at === i ? { ...l, ...change } : l)));
+  return (
+    <Group label="Literals">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {value.map((literal, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8 }}>
+            <input aria-label={`Literal ${i + 1}`} placeholder="Name" className="mono" style={{ ...fieldStyle, fontFamily: undefined, width: 180, minWidth: 0 }} value={literal.name} onChange={(e) => update(i, { name: e.target.value })} />
+            <input aria-label={`Description of literal ${i + 1}`} placeholder="Description" style={{ ...fieldStyle, flex: 1, minWidth: 0 }} value={literal.description ?? ''} onChange={(e) => update(i, { description: e.target.value })} />
+            <Remove label={`Remove literal ${literal.name || i + 1}`} onClick={() => onChange(value.filter((_, at) => at !== i))} />
+          </div>
+        ))}
+        <div><Button size="sm" variant="secondary" icon="plus" onClick={() => onChange([...value, { name: '' }])}>Add literal</Button></div>
+      </div>
+    </Group>
+  );
+}
+
+export const Remove = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 28, height: 28, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 0, color: 'var(--text-muted)', cursor: 'pointer' }}>
+    <Icon name="close" size={12} />
+  </button>
+);

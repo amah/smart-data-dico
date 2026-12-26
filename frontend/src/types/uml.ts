@@ -143,3 +143,50 @@ export interface ClassifierDetail {
   /** Attributes of other classifiers that have it as their type. */
   usedBy: Array<{ classifier: TypeRef; attribute: string }>;
 }
+
+/** A property of a stereotype. */
+export interface TagDefinition {
+  name: string;
+  label?: string;
+  type: string;
+  multiplicity: string;
+  description?: string;
+  /** The only values it takes. */
+  values?: string[];
+}
+
+/** A stereotype that can be applied, with the properties it inherits (`backend/src/uml/definitions.ts`). */
+export interface StereotypeDefinition {
+  /** `persistence::Table`. */
+  key: string;
+  id: string;
+  profile: string;
+  profileLabel: string;
+  name: string;
+  label?: string;
+  description?: string;
+  metaclasses: string[];
+  showInDiagrams: boolean;
+  /** Holds metadata nobody defined: a value can have any name. */
+  isFree: boolean;
+  isLibrary: boolean;
+  properties: TagDefinition[];
+}
+
+export interface StereotypeList {
+  /** False for a project in the earlier format. */
+  canEdit: boolean;
+  /** The stereotype for metadata without a definition. It may not exist yet. */
+  freeKey: string;
+  stereotypes: StereotypeDefinition[];
+}
+
+/** What changes in a classifier. An absent key stays; `null` removes a stereotype, or one of its values. */
+export interface ClassifierPatch {
+  metaclass?: UmlClassifier['metaclass'];
+  isAbstract?: boolean;
+  generalizations?: string[];
+  interfaceRealizations?: string[];
+  ownedLiterals?: UmlLiteral[];
+  appliedStereotypes?: Record<string, Record<string, unknown> | null>;
+}
