@@ -18,6 +18,10 @@ describe('placeAt', () => {
     ['/packages/orders', { area: 'tables', package: 'orders' }],
     ['/packages/orders/sub', { area: 'tables', package: 'orders' }],
     ['/packages/orders/entities/Order/attributes/id', { area: 'tables', package: 'orders', entity: Order }],
+    ['/diagram/orders?view=sequence&of=pay', { area: 'diagrams', package: 'orders', view: 'sequence', of: 'pay' }],
+    ['/diagram/orders?view=physical', { area: 'diagrams', package: 'orders' }],
+    ['/flat/state-machines?package=orders', { area: 'tables', package: 'orders', view: 'state-machine' }],
+    ['/flat/events', { area: 'tables' }],
     ['/packages/orders/entities/create', { area: 'tables', package: 'orders' }],
   ])('%s', (address, place) => {
     expect(at(address)).toEqual(place);
@@ -38,6 +42,7 @@ describe('switching areas', () => {
   it.each([
     '/diagram', '/diagram/orders', '/diagram/orders?entity=orders/Order',
     '/flat/packages', '/flat/entities?package=orders&entity=orders/Order',
+    '/diagram/orders?view=state-machine&of=life', '/flat/activities?package=orders&of=pay',
   ])('keeps the package and entity of %s, there and back', (address) => {
     const { area, ...place } = at(address)!;
     const other = area === 'diagrams' ? 'tables' : 'diagrams';
@@ -59,13 +64,16 @@ describe('switching areas', () => {
 
 describe('within', () => {
   it('keeps package and entity links in the diagrams', () => {
-    expect(within('diagrams', '/packages/orders')).toBe('/diagram/orders');
-    expect(within('diagrams', '/packages/orders/entities/Order')).toBe('/diagram/orders?entity=orders/Order');
+    expect(within({ area: 'diagrams' }, '/packages/orders')).toBe('/diagram/orders');
+    expect(within({ area: 'diagrams' }, '/packages/orders/entities/Order')).toBe('/diagram/orders?entity=orders/Order');
+  });
+  it('keeps the kind of diagram', () => {
+    expect(within({ area: 'diagrams', view: 'activity' }, '/packages/orders')).toBe('/diagram/orders?view=activity');
   });
   it('leaves other links, and links from other pages, as they are', () => {
-    expect(within('diagrams', '/packages/orders/entities/Order?tab=rules')).toBe('/packages/orders/entities/Order?tab=rules');
-    expect(within('diagrams', '/cases/1')).toBe('/cases/1');
-    expect(within('tables', '/packages/orders')).toBe('/packages/orders');
+    expect(within({ area: 'diagrams' }, '/packages/orders/entities/Order?tab=rules')).toBe('/packages/orders/entities/Order?tab=rules');
+    expect(within({ area: 'diagrams' }, '/cases/1')).toBe('/cases/1');
+    expect(within({ area: 'tables' }, '/packages/orders')).toBe('/packages/orders');
     expect(within(undefined, '/packages/orders')).toBe('/packages/orders');
   });
 });

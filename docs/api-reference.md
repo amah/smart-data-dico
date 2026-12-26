@@ -352,6 +352,15 @@ GET /git/dictionaries/log/.?maxCount=20
 }
 ```
 
+#### List behaviors
+
+The state machines, activities (operations with steps) and events of the model, with the package and
+class each belongs to, and the ids of what they call, send and receive.
+
+```http
+GET /uml/behaviors
+```
+
 #### Preview a save
 
 What saving would put in the new version. Changes nothing. Compare `head` with the current files to see

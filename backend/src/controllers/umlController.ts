@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { listBehaviors } from '../services/behaviorListService.js';
 import { classifierDetail, diagramModel } from '../services/diagramModelService.js';
 import { packageOverview } from '../services/packageOverviewService.js';
 import { loadUmlModel } from '../services/modelSnapshotLoader.js';
@@ -39,6 +40,22 @@ export const getPackageOverview = async (_req: Request, res: Response) => {
     res.json({ data: await packageOverview() });
   } catch (error) {
     logger.error(`Error reading the packages: ${error}`);
+    res.status(500).json({ message: 'The model could not be read', error: (error as Error).message });
+  }
+};
+
+/**
+ * @swagger
+ * /api/uml/behaviors:
+ *   get:
+ *     summary: The state machines, activities and events of the model, with the class each belongs to
+ *     tags: [Visualization]
+ */
+export const getBehaviors = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: await listBehaviors() });
+  } catch (error) {
+    logger.error(`Error listing behaviors: ${error}`);
     res.status(500).json({ message: 'The model could not be read', error: (error as Error).message });
   }
 };

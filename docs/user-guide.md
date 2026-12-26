@@ -209,6 +209,17 @@ API/UI writes validate entity, attribute, state, transition, and action referenc
 YAML receives only collision checks when loaded, so use the format-reference checklist when
 authoring files by hand.
 
+### State machines, activities, sequences and events
+
+**Diagrams** lists **State machines**, **Activities** and **Sequences** of the whole model, or of the
+package you are in. Choose one in the list beside the diagram, or filter it by class, package or name.
+Above the diagram are links to the class, to what it calls and to what uses it. Each diagram has its
+own address, so you can send a link to it.
+
+**Tables** has the same as **State machines** and **Activities**, plus **Events** with who sends and who
+receives each. A name opens it on the page of its class; **Activity**, **Sequence** and **State
+machine** open the diagram.
+
 ## Version Control
 
 The system includes version control to track changes to your data dictionaries.

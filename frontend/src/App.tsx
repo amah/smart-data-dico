@@ -25,6 +25,7 @@ import ServiceList from './components/ServiceList';
 import EntityFlatTable from './components/EntityFlatTable';
 import PackageFlatTable from './components/PackageFlatTable';
 import AttributeFlatTable from './components/AttributeFlatTable';
+import BehaviorFlatTable from './components/BehaviorFlatTable';
 
 // Search Component
 import SearchComponent from './components/SearchComponent';
@@ -126,6 +127,9 @@ function App() {
         <Route path="flat/packages" element={<PackageFlatTable />} />
         <Route path="flat/entities" element={<EntityFlatTable />} />
         <Route path="flat/attributes" element={<AttributeFlatTable />} />
+        <Route path="flat/state-machines" element={<BehaviorFlatTable key="state-machines" kind="state-machines" />} />
+        <Route path="flat/activities" element={<BehaviorFlatTable key="activities" kind="activities" />} />
+        <Route path="flat/events" element={<BehaviorFlatTable key="events" kind="events" />} />
 
         {/* Validation Rules (#74) — kept for back-compat; the Integrity page is the new home */}
         <Route path="rules" element={<RuleBrowserPage />} />

@@ -43,6 +43,15 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Attributes' })).toHaveAttribute('href', '/flat/attributes?package=orders');
   });
 
+  it('lists the kinds of diagram, keeps the package between them, and marks the one shown', () => {
+    show('/diagram/orders?view=activity');
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(nav.getByRole('link', { name: 'Activities' })).toHaveAttribute('aria-current', 'page');
+    expect(nav.getByRole('link', { name: 'State machines' })).toHaveAttribute('href', '/diagram/orders?view=state-machine');
+    expect(nav.getByRole('link', { name: 'Packages and classes' })).toHaveAttribute('href', '/diagram/orders');
+    expect(nav.getByRole('link', { name: 'Packages and classes' })).not.toHaveAttribute('aria-current');
+  });
+
   it('shows one level of packages at a time', async () => {
     show('/');
     await userEvent.click(await within(explorer()).findByRole('link', { name: /^orders/ }));

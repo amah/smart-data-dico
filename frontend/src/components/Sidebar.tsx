@@ -8,6 +8,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { usePlace } from '../hooks/usePlace';
+import { isBehaviorView, urlIn } from '../utils/areas';
 import { Icon, type IconName } from './ui';
 import PackageExplorer from './PackageExplorer';
 
@@ -19,6 +20,8 @@ interface Page {
   to: string;
   label: string;
   icon: IconName;
+  /** For a page of the diagrams: what it shows. */
+  view?: string;
 }
 
 interface Section extends Page {
@@ -28,13 +31,24 @@ interface Section extends Page {
 }
 
 const SECTIONS: Section[] = [
-  { to: '/diagram', label: 'Diagrams', icon: 'diagram', under: ['/diagram'] },
+  {
+    to: '/diagram', label: 'Diagrams', icon: 'diagram', under: ['/diagram'],
+    pages: [
+      { to: '/diagram', label: 'Packages and classes', icon: 'diagram', view: 'classes' },
+      { to: '/diagram?view=state-machine', label: 'State machines', icon: 'branch', view: 'state-machine' },
+      { to: '/diagram?view=activity', label: 'Activities', icon: 'compare', view: 'activity' },
+      { to: '/diagram?view=sequence', label: 'Sequences', icon: 'rows', view: 'sequence' },
+    ],
+  },
   {
     to: '/flat/packages', label: 'Tables', icon: 'table', under: ['/flat', '/entities/flat', '/packages', '/cases'],
     pages: [
       { to: '/flat/packages', label: 'Packages', icon: 'folder' },
       { to: '/flat/entities', label: 'Entities', icon: 'layers' },
       { to: '/flat/attributes', label: 'Attributes', icon: 'rows' },
+      { to: '/flat/state-machines', label: 'State machines', icon: 'branch' },
+      { to: '/flat/activities', label: 'Activities', icon: 'compare' },
+      { to: '/flat/events', label: 'Events', icon: 'sparkle' },
       { to: '/cases', label: 'Cases', icon: 'eye' },
     ],
   },
@@ -79,9 +93,13 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
   const place = usePlace();
 
   const isIn = (section: Section) => section.to === pathname || section.under.some((start) => isUnder(pathname, start));
-  // The tables of one package stay on that package.
-  const pageUrl = ({ to }: Page) =>
-    place?.package && (to === '/flat/entities' || to === '/flat/attributes') ? `${to}?package=${encodeURIComponent(place.package)}` : to;
+  // The pages of one package stay on that package.
+  const pageUrl = ({ to, view }: Page) => {
+    if (!place?.package) return to;
+    if (view) return urlIn('diagrams', { package: place.package, view: isBehaviorView(view) ? view : undefined });
+    return to.startsWith('/flat/') && to !== '/flat/packages' ? `${to}?package=${encodeURIComponent(place.package)}` : to;
+  };
+  const isCurrent = ({ to, view }: Page) => (view ? view === (place?.view ?? 'classes') : isUnder(pathname, to));
 
   if (collapsed) {
     return (
@@ -90,7 +108,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
           <div key={section.to} className="flex flex-col items-center gap-1">
             <RailLink {...section} current={isIn(section)} />
             {isIn(section) && section.pages?.filter((p) => p.to !== section.to).map((p) => (
-              <RailLink key={p.to} {...p} to={pageUrl(p)} current={isUnder(pathname, p.to)} small />
+              <RailLink key={p.to} {...p} to={pageUrl(p)} current={isCurrent(p)} small />
             ))}
           </div>
         ))}
@@ -109,7 +127,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
             <div key={section.to}>
               <NavRow to={section.to} icon={section.icon} current={current} strong={open}>{section.label}</NavRow>
               {open && section.pages?.map((p) => (
-                <NavRow key={p.to} to={pageUrl(p)} current={isUnder(pathname, p.to)} indent>{p.label}</NavRow>
+                <NavRow key={p.to} to={pageUrl(p)} current={isCurrent(p)} indent>{p.label}</NavRow>
               ))}
             </div>
           );

@@ -19,7 +19,7 @@ export function usePackageParam(): [string, (name: string) => void] {
 
 interface PackageFilterProps {
   value: string;
-  packages: Package[];
+  packages: Array<Pick<Package, 'id' | 'name'>>;
   onChange: (name: string) => void;
 }
 

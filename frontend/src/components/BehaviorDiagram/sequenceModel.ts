@@ -29,7 +29,7 @@ export interface Sequence {
 }
 
 /** Calls inside calls are followed this deep, so that one diagram stays readable. */
-const MAX_DEPTH = 4;
+export const MAX_DEPTH = 4;
 
 const lifelineOf = (c: UmlClassifier): Lifeline => ({ id: c.id ?? `${c.package}/${c.name}`, name: c.name });
 

@@ -196,7 +196,7 @@ export default function SpotlightSearch() {
     setQuery('');
     setResults([]);
     inputRef.current?.blur();
-    navigate(within(area, record.route));
+    navigate(within(area && { area }, record.route));
   };
 
   const seeAll = () => {

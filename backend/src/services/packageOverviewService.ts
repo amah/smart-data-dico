@@ -2,7 +2,8 @@
  * The packages of the model, what is in them, and which ones depend on which.
  * A package depends on another one when something in it names an element there.
  */
-import type { LinkedAction, LinkedClassifier, TypeRef } from '../uml/reader.js';
+import type { LinkedClassifier, TypeRef } from '../uml/reader.js';
+import { actionsIn } from './behaviorListService.js';
 import { isClassifierHidden } from './diagramModelService.js';
 import { listHideRules } from './dicoConfigService.js';
 import { readUmlModel } from './umlModelService.js';
@@ -82,6 +83,3 @@ function usesOf(c: LinkedClassifier, use: (kind: UseKind, ref: TypeRef) => void)
   c.ownedBehaviors?.forEach((m) => m.transitions?.forEach((t) => t.effect?.forEach((ref) => use('behavior', ref))));
   c.nestedClassifiers?.forEach((n) => usesOf(n, use));
 }
-
-const actionsIn = (actions: LinkedAction[] = []): LinkedAction[] =>
-  actions.flatMap((a) => (a.metaclass === 'ConditionalNode' ? [a, ...actionsIn(a.then), ...actionsIn(a.else)] : [a]));

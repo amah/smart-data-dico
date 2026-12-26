@@ -133,7 +133,7 @@ export default function PackageExplorer() {
               <Icon name="chevron" size={13} style={{ transform: 'rotate(90deg)' }} />
             </button>
             <Link
-              to={within(place?.area, openHere)}
+              to={within(place, openHere)}
               className="truncate hover:underline"
               aria-current={currentRoute === openHere ? 'page' : undefined}
               style={{ fontWeight: 600, color: currentRoute === openHere ? 'var(--accent)' : 'var(--text)' }}
@@ -174,7 +174,7 @@ export default function PackageExplorer() {
               return (
                 <li key={row.key}>
                   <Link
-                    to={within(place?.area, row.route)}
+                    to={within(place, row.route)}
                     aria-current={current ? 'page' : undefined}
                     title={row.label}
                     className={`flex items-center gap-2 px-3 h-7 max-md:h-11 -outline-offset-2 ${current ? '' : 'hover:bg-[var(--bg-hover)]'}`}
