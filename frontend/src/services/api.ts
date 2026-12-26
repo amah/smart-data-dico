@@ -1,5 +1,6 @@
 import type { ClassifierDetail, DiagramModel, PackageOverview } from '../types/uml';
 import type { BehaviorList } from '../types/behaviors';
+import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
 import type { SearchKind } from '../plugins/search/kinds';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import axios from 'axios';
@@ -48,6 +49,14 @@ export const umlApi = {
   getBehaviors: async (): Promise<BehaviorList> => (await api.get('/uml/behaviors')).data.data,
   getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
     (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
+};
+
+/** The user's own favorites and recent items in this project. Each answers with all of them. */
+export const bookmarksApi = {
+  get: async (): Promise<Bookmarks> => (await api.get('/bookmarks')).data.data,
+  add: async (target: BookmarkTarget): Promise<Bookmarks> => (await api.post('/bookmarks/favorites', target)).data.data,
+  remove: async (key: string): Promise<Bookmarks> => (await api.delete('/bookmarks/favorites', { params: { key } })).data.data,
+  visit: async (target: BookmarkTarget): Promise<Bookmarks> => (await api.post('/bookmarks/recent', target)).data.data,
 };
 
 export const searchApi = {

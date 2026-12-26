@@ -439,9 +439,6 @@ const EntityDetail = (props: EntityDetailProps) => {
               {[...umlKeywords(entityData?.kind, stereotypesOf(entityData ?? undefined), stereotypesById(stereotypes)), ...(entityData?.isAbstract ? ['abstract'] : [])].map((keyword) => (
                 <Chip key={keyword}>«{keyword}»</Chip>
               ))}
-              <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-                {attrCount} attr · {relCount} rel
-              </span>
               <Chip tone={statusTone as any} soft={statusTone !== 'neutral'}>{statusValue}</Chip>
             </>
           }

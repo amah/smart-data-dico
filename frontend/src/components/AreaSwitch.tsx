@@ -1,10 +1,12 @@
 /**
  * Switches between Diagrams and Tables, keeping the package and entity shown.
- * Shown in the header of every page that belongs to one of them.
+ * Beside it, the star for what the page is about. Shown in the header of every page that belongs to one of them.
  */
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { usePlace } from '../hooks/usePlace';
 import { urlIn, type Area } from '../utils/areas';
+import { targetAt } from '../utils/bookmarks';
+import FavoriteButton from './FavoriteButton';
 import Icon, { type IconName } from './ui/Icon';
 
 const AREAS: Array<{ area: Area; label: string; icon: IconName }> = [
@@ -14,9 +16,13 @@ const AREAS: Array<{ area: Area; label: string; icon: IconName }> = [
 
 export default function AreaSwitch() {
   const place = usePlace();
+  const { pathname, search } = useLocation();
   if (!place) return null;
+  const target = targetAt(pathname, search);
   const about = place.entity?.name ?? place.package ?? 'the whole model';
   return (
+    <div className="inline-flex items-center gap-1.5 shrink-0">
+    {target && <FavoriteButton target={target} />}
     <nav
       aria-label="Show as"
       data-area-switch
@@ -37,5 +43,6 @@ export default function AreaSwitch() {
         );
       })}
     </nav>
+    </div>
   );
 }

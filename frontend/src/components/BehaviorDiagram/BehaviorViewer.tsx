@@ -12,6 +12,7 @@ import type { UmlClassifier } from '../../types/uml';
 import { urlIn, type BehaviorView, type Place } from '../../utils/areas';
 import { classesInvolved, drawnAs, isIn, pageOf } from '../../utils/behaviors';
 import { errorText } from '../../utils/errorText';
+import FavoriteButton from '../FavoriteButton';
 import { EmptyState, Input } from '../ui';
 import { BehaviorDiagram, type Behavior } from './BehaviorDiagram';
 import { SequenceDiagram } from './SequenceDiagram';
@@ -80,6 +81,7 @@ export default function BehaviorViewer({ service, entity, kind, selected, onSele
             </Link>
             <span style={{ color: 'var(--text-muted)' }}> in {shown.package}</span>
           </span>
+          <FavoriteButton target={{ kind: kind === 'state-machine' ? kind : 'activity', id: shown.id, name: shown.name }} />
           <Related list={list} shown={shown} kind={kind} onSelect={onSelect} />
           <Link className="link ml-auto inline-flex items-center min-h-6 max-sm:min-h-11" to={pageOf(shown, kind === 'state-machine' ? 'state-machines' : 'actions')}>
             Edit in {shown.owner}

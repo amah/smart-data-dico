@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Sidebar from '../Sidebar';
 import AreaSwitch from '../AreaSwitch';
-import { umlApi } from '../../services/api';
+import { bookmarksApi, umlApi } from '../../services/api';
 
 vi.mock('../../kernel/bootstrap', () => ({ host: {} }));
-vi.mock('../../services/api', () => ({ umlApi: { getPackages: vi.fn() } }));
+vi.mock('../../services/api', () => ({
+  umlApi: { getPackages: vi.fn() },
+  bookmarksApi: { get: vi.fn(), add: vi.fn(), remove: vi.fn(), visit: vi.fn() },
+}));
 
 const overview = {
   packages: [
@@ -23,7 +26,10 @@ const show = (address: string, collapsed = false) => render(
 );
 const explorer = () => screen.getByRole('region', { name: 'Packages' });
 
-beforeEach(() => { vi.mocked(umlApi.getPackages).mockResolvedValue(overview); });
+beforeEach(() => {
+  vi.mocked(umlApi.getPackages).mockResolvedValue(overview);
+  Object.values(bookmarksApi).forEach((call) => vi.mocked(call).mockReset().mockResolvedValue({ favorites: [], recent: [] }));
+});
 
 describe('Sidebar', () => {
   it.each([false, true])('puts Diagrams and Tables first (collapsed: %s)', (collapsed) => {
@@ -84,6 +90,50 @@ describe('Sidebar', () => {
     show('/');
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await within(explorer()).findByRole('link', { name: /^orders/ })).toBeInTheDocument();
+  });
+});
+
+describe('favorites', () => {
+  const order = { key: 'class:1', kind: 'class' as const, name: 'Order', package: 'orders' };
+  const life = { key: 'state-machine:9', kind: 'state-machine' as const, name: 'life', package: 'orders', owner: 'Order', id: '9' };
+  const gone = { key: 'class:7', kind: 'class' as const, name: 'Cart', package: 'orders', missing: true };
+
+  it('stars what the page is about, and remembers the visit', async () => {
+    vi.mocked(bookmarksApi.add).mockResolvedValue({ favorites: [order], recent: [order] });
+    show('/packages/orders/entities/Order');
+    const star = await screen.findByRole('button', { name: 'Add Order to favorites' });
+    await waitFor(() => expect(star).toBeEnabled());
+    expect(bookmarksApi.visit).toHaveBeenCalledWith({ kind: 'class', package: 'orders', name: 'Order' });
+    await userEvent.click(star);
+    expect(bookmarksApi.add).toHaveBeenCalledWith({ kind: 'class', package: 'orders', name: 'Order' });
+    const favorites = await screen.findByRole('region', { name: 'Favorites' });
+    expect(within(favorites).getByRole('link', { name: /Order/ })).toHaveAttribute('href', '/packages/orders/entities/Order');
+    expect(screen.queryByRole('region', { name: 'Recent' })).toBeNull();
+  });
+
+  it('leads from a diagram to a diagram, and shows what is gone so it can be removed', async () => {
+    const all = { favorites: [order, life, gone], recent: [] };
+    vi.mocked(bookmarksApi.visit).mockResolvedValue(all);
+    vi.mocked(bookmarksApi.remove).mockResolvedValue({ favorites: [order, life], recent: [] });
+    show('/diagram/orders');
+    const favorites = await screen.findByRole('region', { name: 'Favorites' });
+    const links = within(favorites).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('href', '/diagram/orders?entity=orders/Order');
+    expect(links[1]).toHaveAttribute('href', '/diagram/orders?view=state-machine&of=9');
+    expect(favorites).toHaveTextContent('Cartnot in the model');
+    await userEvent.click(within(favorites).getByRole('button', { name: 'Remove Cart from favorites' }));
+    expect(bookmarksApi.remove).toHaveBeenCalledWith('class:7');
+    await waitFor(() => expect(favorites).not.toHaveTextContent('Cart'));
+  });
+
+  it('says when a favorite could not be added', async () => {
+    vi.mocked(bookmarksApi.add).mockRejectedValue(new Error('no'));
+    show('/flat/attributes?package=orders');
+    const star = await screen.findByRole('button', { name: 'Add Attributes in orders to favorites' });
+    await waitFor(() => expect(star).toBeEnabled());
+    await userEvent.click(star);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });
 

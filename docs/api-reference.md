@@ -361,6 +361,22 @@ class each belongs to, and the ids of what they call, send and receive.
 GET /uml/behaviors
 ```
 
+#### Favorites and recent items
+
+The user's own, in the open project. Every call answers with both lists, using the names of today; a
+favorite that isn't in the model has `missing: true`. For any role.
+
+```http
+GET /bookmarks
+POST /bookmarks/favorites
+DELETE /bookmarks/favorites?key=<key>
+POST /bookmarks/recent
+```
+
+The body says what it is: `{ "kind": "package", "package": "orders" }`,
+`{ "kind": "class", "package": "orders", "name": "Order" }`, `{ "kind": "state-machine", "id": "…" }` (or
+`activity`), or `{ "kind": "page", "address": "/flat/events", "name": "Events" }`.
+
 #### Preview a save
 
 What saving would put in the new version. Changes nothing. Compare `head` with the current files to see

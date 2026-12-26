@@ -64,7 +64,13 @@ one you are in: clicking in a diagram opens details next to the diagram, clickin
 them next to the table. To leave, use **Show in diagram** or **Open entity page** in the details. The
 address of a page includes the package and the entity that is open, so it can be shared.
 
-Below the menu are the packages, one level at a time. Click one to see what is in it, use the arrow to
+The **star** beside it adds what the page shows to your favorites: a package, an entity, a table, or a
+kind of diagram. A state machine or activity has its own star, next to its name. **Favorites** are in the
+menu and on the home page, with **Recent** (the elements you looked at last) below them. They are yours
+alone, separate for each project, and not part of the model's files. A favorite follows its element when
+that is renamed or moved. One that was deleted is crossed out until you remove it.
+
+Below them are the packages, one level at a time. Click one to see what is in it, use the arrow to
 go back, or type in the filter to find a package or an entity.
 
 With keyboard shortcuts on, `G` then `D` or `T` goes to Diagrams or Tables, and `D` switches.

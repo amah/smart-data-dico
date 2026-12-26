@@ -70,9 +70,10 @@ const PageHeader = ({
 
   return (
     <div className={className} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>{breadcrumb}</div>
+      {/* On a phone the title has the first line, and the controls wrap below it. */}
+      <div className="flex items-center gap-2 min-h-7 max-sm:flex-wrap">
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 max-sm:basis-full max-sm:flex-wrap">
+          <div className="flex-1 min-w-0 max-sm:basis-3/4">{breadcrumb}</div>
           {description && (
             <button
               type="button"
@@ -111,19 +112,19 @@ const PageHeader = ({
             </button>
           )}
           {meta && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
               {meta}
             </div>
           )}
         </div>
         <AreaSwitch />
         {tabs && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
             {tabs}
           </div>
         )}
         {actions && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
             {actions}
           </div>
         )}

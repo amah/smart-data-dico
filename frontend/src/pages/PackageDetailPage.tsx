@@ -7,7 +7,6 @@ import PackageForm from '../components/PackageForm';
 import Breadcrumbs from '../components/Breadcrumbs';
 import { Button, Chip, PageHeader, Menu, Icon } from '../components/ui';
 import { StyleSwatch } from './ElementStylesPage';
-import { useRecordRecentPackage } from '../hooks/useRecentPackages';
 
 interface PackageDetailPageProps {
   packagePath: string[];
@@ -43,9 +42,6 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     key: 'name',
     dir: 'asc',
   });
-
-  // Track package visits for the "Recently viewed" strip on Home (#102 P3).
-  useRecordRecentPackage(packagePath[0]);
 
   // All package names, for the per-entity "Move to package" picker (#move-entity).
   const [allPackages, setAllPackages] = useState<string[]>([]);

@@ -3,13 +3,15 @@
  *
  * Diagrams and Tables come first: they are the two ways to explore a model, and
  * stay one click away from everywhere. The area you are in shows its pages below
- * it. The menu keeps its size; the package list scrolls on its own.
+ * it, and below them are the user's favorites and recent items. The menu keeps
+ * its size; the package list scrolls on its own.
  */
 import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { usePlace } from '../hooks/usePlace';
 import { isBehaviorView, urlIn } from '../utils/areas';
 import { Icon, type IconName } from './ui';
+import BookmarkMenu, { useVisits } from './BookmarkMenu';
 import PackageExplorer from './PackageExplorer';
 
 interface SidebarProps {
@@ -91,6 +93,7 @@ const isUnder = (pathname: string, start: string) => pathname === start || pathn
 const Sidebar = ({ collapsed = false }: SidebarProps) => {
   const { pathname } = useLocation();
   const place = usePlace();
+  useVisits();
 
   const isIn = (section: Section) => section.to === pathname || section.under.some((start) => isUnder(pathname, start));
   // The pages of one package stay on that package.
@@ -133,6 +136,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
           );
         })}
       </nav>
+      <BookmarkMenu />
       <PackageExplorer />
     </div>
   );
