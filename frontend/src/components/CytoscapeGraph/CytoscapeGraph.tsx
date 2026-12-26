@@ -1,17 +1,24 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { ElementDefinition } from 'cytoscape';
-import type { Attribute } from '../../types';
+import type { Stereotype } from '../../types';
+import type { UmlProperty } from '../../types/uml';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
-import { configApi, servicesApi } from '../../services/api';
+import { configApi, servicesApi, stereotypeApi } from '../../services/api';
+import type { DiagramShape } from '../../utils/diagramShapes';
+import { useStoredState } from '../../hooks/useStoredState';
+import { MAX_DETAILED } from './umlBox';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
+import { isEmbeddable } from './physicalElements';
 import { buildViewElements } from './viewElementBuilders';
+import { stereotypesById, type StereotypesById } from '../../utils/uml';
 import { useCytoscapeInstance } from './useCytoscapeInstance';
 import { useCytoscapeLayout } from './useCytoscapeLayout';
 import { useCytoscapeStyles } from './useCytoscapeStyles';
 import { useCytoscapeInteractions } from './useCytoscapeInteractions';
+import { useEntityInUrl } from './useEntityInUrl';
 import { useFormatPainter, CLEAR_STYLE } from './useFormatPainter';
 import { useCytoscapePersistence } from './useCytoscapePersistence';
 import { useCytoscapeCaseOverlay } from './useCytoscapeCaseOverlay';
@@ -51,31 +58,44 @@ export default function CytoscapeGraph({
   // Element Styles (#element-style): named styles + binding rules, fetched once.
   const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
   const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
+  const [shapes, setShapes] = useState<DiagramShape[]>();
+  const [stereotypes, setStereotypes] = useState<StereotypesById>(new Map());
   useEffect(() => {
     let alive = true;
-    Promise.all([configApi.getElementStyles().catch((): ElementStyle[] => []), configApi.getStyleRules().catch((): StyleRule[] => [])])
-      .then(([s, r]) => { if (alive) { setElementStyles(s); setStyleRules(r); } });
+    Promise.all([
+      configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
+      configApi.getStyleRules().catch((): StyleRule[] => []),
+      configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
+      stereotypeApi.getAll('entity').catch((): Stereotype[] => []),
+    ]).then(([s, r, own, list]) => {
+      if (!alive) return;
+      setElementStyles(s);
+      setStyleRules(r);
+      setShapes(own);
+      setStereotypes(stereotypesById(list));
+    });
     return () => { alive = false; };
   }, []);
   const compiledStyleRules = useMemo(() => compileStyleRules(styleRules), [styleRules]);
 
   // Fetch data
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
+  // Attributes and operations are in the details of a class; in its box only when asked for.
+  // The choice is remembered, but a large diagram starts without them.
+  const [storedMembers, setStoredMembers] = useStoredState('sdd-diagram-attributes', 'hidden', (raw): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden');
+  const [membersChoice, setMembersChoice] = useState<boolean>();
+  const members = membersChoice ?? (storedMembers === 'shown' && nodes.length <= MAX_DETAILED);
+  const toggleMembers = () => {
+    setMembersChoice(!members);
+    setStoredMembers(members ? 'hidden' : 'shown');
+  };
   const { withCreated, addNode, addEdge } = useCreatedElements(nodes, edges);
 
-  // Embeddable entities (orm.embeddable) by name → attributes, so the physical
-  // info panel can flatten an @Embedded field into the owner table's columns.
-  const embeddableIndex = useMemo(() => {
-    const map = new Map<string, Attribute[]>();
-    for (const n of nodes) {
-      const md = n.data?.metadata;
-      const isEmbeddable = md?.some(
-        (e) => e.name === 'orm.embeddable' && (e.value === true || e.value === 'true'),
-      );
-      if (isEmbeddable && n.data) map.set(n.data.name, n.data.attributes ?? []);
-    }
-    return map;
-  }, [nodes]);
+  // Attributes of embeddable classes, so the physical info panel can show the
+  // columns an attribute holding one adds to its owner's table.
+  const embeddables = useMemo(() => new Map<string, UmlProperty[]>(
+    nodes.filter(isEmbeddable).map((n) => [n.id, n.data?.ownedAttributes ?? []]),
+  ), [nodes]);
 
   // Build Cytoscape elements
   const elements = useMemo<ElementDefinition[]>(() => {
@@ -105,15 +125,18 @@ export default function CytoscapeGraph({
       orm: ormOverlay,
       elementStyles,
       compiledStyleRules,
+      stereotypes,
+      members,
     });
     return [...compoundNodes, ...entityElements];
-  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules]);
+  }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypes, members]);
 
   // Styles (theme-aware)
   const { stylesheet, serviceColorMap } = useCytoscapeStyles(
     { current: null } as any, // Will be set after instance creation
     services,
     elementStyles,
+    shapes,
   );
 
   // Create Cytoscape instance
@@ -121,7 +144,7 @@ export default function CytoscapeGraph({
   const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet, refitRef);
 
   // Re-apply styles when cyRef changes (for theme sync)
-  useCytoscapeStyles(cyRef, services, elementStyles);
+  useCytoscapeStyles(cyRef, services, elementStyles, shapes);
 
   // Layout
   const { runLayout } = useCytoscapeLayout(cyRef);
@@ -148,12 +171,14 @@ export default function CytoscapeGraph({
 
   // Interactions — default tap navigates; Alt/Option click opens info panel.
   // Pass `cy` (state) so the hook re-runs when the instance is created.
-  const { tooltip, infoPanel, setInfoPanel, applySearchFilter, focusedId, exitFocus } =
+  const { tooltip, infoPanel, setInfoPanel, applySearchFilter, focusedId, enterFocus, exitFocus } =
     useCytoscapeInteractions(
       cy,
       (packageName) => navigate(`/diagram/${encodeURIComponent(packageName)}`),
       painter.interceptTap,
     );
+
+  useEntityInUrl(cy, infoPanel, setInfoPanel, enterFocus);
 
   const compact = useCompactScreen();
   // Phones need to zoom out further for the whole model to fit.
@@ -269,6 +294,7 @@ export default function CytoscapeGraph({
   const entityCreation = useCytoscapeEntityCreation(cy, {
     packageOptions,
     defaultPackage: service || packageOptions[0] || '',
+    stereotypes,
     onEntityCreated: addNode,
   });
 
@@ -335,6 +361,8 @@ export default function CytoscapeGraph({
         onLayoutChange={handleLayoutChange}
         onDirectionChange={handleDirectionChange}
         onRunLayout={handleRunLayout}
+        members={members}
+        onToggleMembers={toggleMembers}
         onSearch={applySearchFilter}
         layouts={persistence.layouts}
         onSaveLayout={handleSaveLayout}
@@ -411,7 +439,7 @@ export default function CytoscapeGraph({
             data={infoPanel}
             onClose={() => setInfoPanel(null)}
             onNavigate={handleNodeClick}
-            embeddables={embeddableIndex}
+            embeddables={embeddables}
             styles={elementStyles}
             onApplyStyle={applyStyleFromPanel}
             onCopyFormat={(name) => painter.copyAndArm(name)}

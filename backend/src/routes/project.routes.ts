@@ -6,6 +6,11 @@ import { config } from '../kernel/config.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
 import { ACTIVE_PROJECT_FILE } from '../utils/appDir.js';
+import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
+import { wsId } from '../storage/contract/types.js';
+import { UmlStorageBackend } from '../storage/uml/UmlStorageBackend.js';
+import { reloadProject } from '../services/projectReload.js';
+import { ConversionError, convertInPlace, newProject, planConversion, projectName } from '../uml/projectFolder.js';
 import { logger } from '../utils/logger.js';
 
 const router: Router = Router();
@@ -110,7 +115,7 @@ router.get('/api/filesystem/browse', (req, res) => {
   }
 });
 
-router.get('/api/project', (req, res) => {
+router.get('/api/project', async (req, res) => {
   const dataDir = config.dataDir;
   const isOpen = fs.existsSync(path.join(dataDir, 'dico.config.json'));
   res.json({
@@ -119,9 +124,45 @@ router.get('/api/project', (req, res) => {
       name: path.basename(path.dirname(dataDir)) || path.basename(dataDir),
       isOpen,
       profile: config.profile,
+      ...(await formatOf(isOpen)),
     },
   });
 });
+
+/** The project's format and, for UML, the files that can't be read. Saving is off until they are fixed. */
+async function formatOf(isOpen: boolean): Promise<{ format?: 'uml' | 'dictionary'; problems?: string[] }> {
+  if (!isOpen) return {};
+  try {
+    const backend = storageRegistry.getBackend();
+    const { isUml, problems } = backend instanceof UmlStorageBackend ? await backend.status(wsId('dictionaries')) : { isUml: false, problems: [] };
+    return { format: isUml ? 'uml' : 'dictionary', problems };
+  } catch (e) {
+    return { problems: [(e as Error).message] };
+  }
+}
+
+/** What converting the open project to the UML format would do. Changes nothing. */
+router.get('/api/project/conversion', authorizeJwt([UserRole.ADMIN]), (_req, res) => {
+  answerConversion(res, () => planConversion(config.dataDir));
+});
+
+/** Converts the open project to the UML format, where it is. The files it replaces are kept in a backup folder. */
+router.post('/api/project/conversion', authorizeJwt([UserRole.ADMIN]), async (_req, res) => {
+  await answerConversion(res, async () => {
+    const result = convertInPlace(config.dataDir);
+    logger.info(`Project converted to the UML format. Backup: ${result.backup}`);
+    await reloadProject();
+    return result;
+  });
+});
+
+async function answerConversion(res: Response, run: () => unknown): Promise<void> {
+  try {
+    res.json({ data: await run() });
+  } catch (e) {
+    res.status(e instanceof ConversionError ? 409 : 500).json({ message: (e as Error).message });
+  }
+}
 
 router.get('/api/project/status', async (_req, res) => {
   try {
@@ -182,17 +223,13 @@ router.post('/api/project/init', authorizeJwt([UserRole.ADMIN]), (req, res) => {
     ? resolved
     : path.join(resolved, 'data-dictionaries');
   try {
-    // Project marker + .dico/ system folder (#104). Packages live at the
-    // project root and are created on demand (#105).
-    fs.mkdirSync(path.join(dataDir, '.dico'), { recursive: true });
+    // Packages live at the project root and are created on demand (#105).
     fs.mkdirSync(path.join(dataDir, '.dico', 'diagrams'), { recursive: true });
-    const configPath = path.join(dataDir, 'dico.config.json');
-    if (!fs.existsSync(configPath)) {
-      fs.writeFileSync(configPath, JSON.stringify({ version: 1 }, null, 2) + '\n', 'utf-8');
-    }
-    const stereotypesPath = path.join(dataDir, '.dico', 'stereotypes.yaml');
-    if (!fs.existsSync(stereotypesPath)) {
-      fs.writeFileSync(stereotypesPath, '[]', 'utf-8');
+    // A folder that already holds a project is only opened, whatever its format.
+    if (!fs.existsSync(path.join(dataDir, 'dico.config.json'))) {
+      for (const [file, text] of newProject(projectName(dataDir))) {
+        if (!fs.existsSync(path.join(dataDir, file))) fs.writeFileSync(path.join(dataDir, file), text, 'utf-8');
+      }
     }
     // Auto-open the new project (restart in managed mode).
     applyProjectSwitch(req, res, dataDir, `Project initialized and opened: ${dataDir}`);

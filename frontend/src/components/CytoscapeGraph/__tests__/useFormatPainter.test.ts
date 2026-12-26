@@ -6,7 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { labelWithBadge, useFormatPainter, CLEAR_STYLE } from '../useFormatPainter';
+import { nodeLabel } from '../umlLabel';
+import { useFormatPainter, CLEAR_STYLE } from '../useFormatPainter';
 import type { ElementStyle } from '../../../utils/elementStyle';
 
 const setEntityStyle = vi.fn().mockResolvedValue({});
@@ -30,11 +31,13 @@ function fakeNode(initial: Record<string, unknown> = {}) {
 
 beforeEach(() => setEntityStyle.mockClear());
 
-describe('labelWithBadge', () => {
-  it('returns the bare name with no badge', () => expect(labelWithBadge('Order')).toBe('Order'));
-  it('appends a «badge» line', () => expect(labelWithBadge('Order', 'AR')).toBe('Order\n«AR»'));
-  it('replaces a prior badge line', () => expect(labelWithBadge('Order\n«OLD»', 'AR')).toBe('Order\n«AR»'));
-  it('strips the badge when none is given', () => expect(labelWithBadge('Order\n«AR»')).toBe('Order'));
+describe('nodeLabel', () => {
+  const root = { label: 'Order', stereotypes: ['aggregate-root'], keywords: ['Aggregate Root'] };
+  it('is the bare name when there is nothing to say', () => expect(nodeLabel({ label: 'Order' })).toBe('Order'));
+  it('puts a style badge above the name', () => expect(nodeLabel({ label: 'Order' }, { name: 'core', badge: 'C' })).toBe('«C»\nOrder'));
+  it('drops the badge of the stereotype already spelled out', () => expect(nodeLabel(root, { name: 'aggregate-root', badge: 'AR' })).toBe('«Aggregate Root»\nOrder'));
+  it('keeps the badge of another style', () => expect(nodeLabel(root, { name: 'core', badge: 'C' })).toBe('«Aggregate Root, C»\nOrder'));
+  it('uses the class or table name of the view', () => expect(nodeLabel({ label: 'Order', labelBody: 'ORDERS' })).toBe('ORDERS'));
 });
 
 describe('useFormatPainter state', () => {
@@ -75,7 +78,7 @@ describe('applyToNode', () => {
     const node = fakeNode();
     await act(async () => { await result.current.applyToNode(node as never, 'aggregate-root'); });
     expect(node.store.styleName).toBe('aggregate-root');
-    expect(node.store.displayLabel).toBe('Order\n«AR»');
+    expect(node.store.displayLabel).toBe('«AR»\nOrder');
     expect(setEntityStyle).toHaveBeenCalledWith('shop', 'Order', 'aggregate-root');
   });
 

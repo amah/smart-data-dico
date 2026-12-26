@@ -27,7 +27,7 @@ const COMMAND_MAP_KEYS: CommandName[] = [
   'data-dictionary.stereotype.update',
   'data-dictionary.stereotype.delete',
   'data-dictionary.integrity.getReport',
-  'data-dictionary.diff.getLogical',
+  'data-dictionary.diff.getChanges',
   'data-dictionary.diff.getPhysicalConfig',
   'data-dictionary.diff.getPhysicalForService',
   'data-dictionary.diff.getPhysicalAll',

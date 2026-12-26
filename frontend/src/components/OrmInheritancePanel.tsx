@@ -1,50 +1,43 @@
 /**
  * OrmInheritancePanel — shows an entity's ORM inheritance tree, derived from the
- * reserved `orm.extends` metadata: the ancestor chain (this → … → root) and the
+ * `extends` (or the older `orm.extends` metadata): the ancestor chain (this → … → root) and the
  * direct subclasses. Read-only; no model concept beyond the metadata reference.
  */
 import { Link } from 'react-router-dom';
 import { Chip, Icon } from './ui';
-import type { Entity, MetadataEntry, MetadataValue } from '../types';
+import type { Entity } from '../types';
+import { generalizationsOf } from '../utils/uml';
 
 export interface EntityRef { entity: Entity; service: string; }
 
-const meta = (md: MetadataEntry[] | undefined, key: string): MetadataValue | undefined =>
-  (md || []).find(m => m.name === key)?.value;
-const extendsRef = (e: Entity): string => {
-  const v = meta(e.metadata, 'orm.extends');
-  return v === undefined || v === null ? '' : String(v);
-};
 
 export default function OrmInheritancePanel({ current, all }: { current: Entity; all: EntityRef[] }) {
   const byUuid = new Map(all.map(r => [r.entity.uuid, r]));
   const byName = new Map(all.map(r => [r.entity.name, r]));
   const resolve = (ref: string): EntityRef | undefined => byUuid.get(ref) || byName.get(ref);
 
-  // Ancestor chain (current → parent → … → root), guarding against cycles.
+  // Nearest supertypes first. Each is listed once, which also ends a cycle
+  // (the validator reports those).
   const ancestors: EntityRef[] = [];
   const seen = new Set<string>([current.uuid || current.name]);
-  let cur: Entity | undefined = current;
-  while (cur) {
-    const ref = extendsRef(cur);
-    if (!ref) break;
-    const p = resolve(ref);
-    if (!p) break;
-    const id = p.entity.uuid || p.entity.name;
-    if (seen.has(id)) break; // cycle — validator flags this separately
-    seen.add(id);
-    ancestors.push(p);
-    cur = p.entity;
+  let level: Entity[] = [current];
+  while (level.length > 0) {
+    const parents = level.flatMap(generalizationsOf).map(resolve).filter((p): p is EntityRef => {
+      const id = p && (p.entity.uuid || p.entity.name);
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    ancestors.push(...parents);
+    level = parents.map(p => p.entity);
   }
 
-  // Direct subclasses (entities whose orm.extends resolves to current).
+  // Direct subclasses (entities whose supertype resolves to current).
   const curIds = new Set([current.uuid, current.name].filter(Boolean));
-  const children = all.filter(r => {
-    const ref = extendsRef(r.entity);
-    if (!ref) return false;
+  const children = all.filter(r => generalizationsOf(r.entity).some(ref => {
     const target = resolve(ref);
     return target ? curIds.has(target.entity.uuid) || curIds.has(target.entity.name) : false;
-  });
+  }));
 
   if (ancestors.length === 0 && children.length === 0) return null; // not part of any hierarchy
 

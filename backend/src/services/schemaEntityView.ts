@@ -152,6 +152,7 @@ function parseAppliesTo(raw: string | undefined): StereotypeTarget {
  *   Entity.description                → Stereotype.description
  *   metadata['domain'].value          → Stereotype.domain
  *   metadata['appliesTo'].value       → Stereotype.appliesTo   (default 'entity')
+ *   metadata['showInDiagrams'].value  → Stereotype.showInDiagrams (only when false)
  *   Entity.attributes[]               → Stereotype.metadataDefinitions[]
  *
  * Entity.uuid is NOT surfaced through the Stereotype view — it is internal
@@ -191,6 +192,8 @@ export function toLegacyStereotypeView(schemaEntity: Entity): Stereotype {
 
   if (description) (stereotype as any).description = description;
   if (domain) (stereotype as any).domain = domain;
+  const shown = schemaEntity.metadata?.find((m) => m.name === 'showInDiagrams')?.value;
+  if (shown === false || shown === 'false') stereotype.showInDiagrams = false;
 
   return stereotype;
 }
@@ -235,6 +238,9 @@ export function fromLegacyStereotypeView(stereotype: Stereotype): Entity {
   // #165b: if the display name differs from the slug, store it as a metadata entry
   if (stereotype.name && stereotype.name !== stereotype.id) {
     metadata.push({ name: 'displayName', value: stereotype.name });
+  }
+  if (stereotype.showInDiagrams === false) {
+    metadata.push({ name: 'showInDiagrams', value: false });
   }
 
   const attributes: Attribute[] = (stereotype.metadataDefinitions || []).map(

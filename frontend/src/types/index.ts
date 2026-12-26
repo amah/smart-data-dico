@@ -1,3 +1,4 @@
+import type { SearchKind } from '../plugins/search/kinds';
 // Dictionary types
 export interface Dictionary {
   id: string;
@@ -337,11 +338,23 @@ export interface ResolvedNode {
   attributes?: ResolvedAttribute[];
   /** Entity-level metadata for metadata-as-columns in the tree view (#93). */
   metadata?: MetadataEntry[];
+  /** How it is linked to the one above it. */
+  relation?: 'composition' | 'aggregation' | 'association' | 'generalization' | 'realization';
+  /** UML multiplicity at this end of the link, e.g. `0..*`. */
+  multiplicity?: string;
+  /** Path of the same entity, when it is in the case already. */
+  alreadyAt?: string;
+  /** Left out because of the case's maximum depth. */
+  isTooDeep?: boolean;
 }
 
 export interface ResolvedCase extends Case {
   resolvedNodes: ResolvedNode[];
+  /** Paths in `nodes` that lead nowhere any more, such as after an entity was renamed. */
+  lostPaths?: string[];
 }
+
+export type EntityKind = 'class' | 'interface' | 'dataType' | 'enumeration';
 
 export interface Stereotype {
   id: string;
@@ -351,6 +364,14 @@ export interface Stereotype {
   domain?: string;
   appliesTo: StereotypeTarget;
   metadataDefinitions: MetadataDefinition[];
+  /** UML metaclass it extends, e.g. `Class`. */
+  metaclass?: string;
+  /** UML profile that defines it; absent for the project's own stereotypes. */
+  profile?: string;
+  /** Parent stereotype in the profile. Its fields are already included. */
+  specializes?: string;
+  /** False for one that only adds data, such as a security level: diagrams leave it out. */
+  showInDiagrams?: boolean;
 }
 
 /**
@@ -404,13 +425,21 @@ export type EntityAttribute = Attribute;
 /**
  * One end of a relationship
  */
+export type AggregationKind = 'none' | 'shared' | 'composite';
+
 export interface RelationshipEnd {
   entity: string; // UUID of the entity
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. */
+  aggregation?: AggregationKind;
   name?: string; // Navigation property name
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -421,9 +450,15 @@ export interface RelationshipEndNamed {
   entity: string;
   role?: string;
   cardinality: Cardinality;
+  /** Exact UML multiplicity, e.g. `0..1`. Decides `cardinality` when set. */
+  multiplicity?: string;
+  /** UML aggregation, on the end of the whole. */
+  aggregation?: AggregationKind;
   referenceAttributes?: string[];
   /** Endpoint stereotype; `composition` marks this end as the owner/whole. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
 }
 
 /**
@@ -440,6 +475,8 @@ export interface Relationship {
   type?: RelationshipType;
   /** Stereotype id (#94); stereotype must have appliesTo === 'relationship'. */
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
   /** Preferred symmetric shape (#99) — must contain exactly two ends. */
   ends?: RelationshipEndNamed[];
   source: RelationshipEnd;
@@ -527,6 +564,17 @@ export interface Entity {
   name: string;
   description?: string;
   stereotype?: string;
+  /** Further stereotypes; read them together with `stereotypesOf`. */
+  additionalStereotypes?: string[];
+  /** UML classifier kind; a class when absent. */
+  kind?: EntityKind;
+  isAbstract?: boolean;
+  /** Generalization: more general entities, by uuid or name. */
+  extends?: string[];
+  /** Interfaces it implements, by uuid or name. */
+  implements?: string[];
+  /** Values of an enumeration. */
+  literals?: Array<{ name: string; description?: string }>;
   status?: EntityStatus;
   attributes: Attribute[];
   metadata?: MetadataEntry[];
@@ -540,7 +588,7 @@ export interface Entity {
  * Interface for search result
  */
 export interface SearchResult {
-  type: 'entity' | 'attribute' | 'metadata' | 'relationship' | 'package';
+  type: SearchKind;
   entityName: string;
   attributeName?: string;
   service: string;
@@ -549,6 +597,8 @@ export interface SearchResult {
   path: string;
   score?: number;
   matchContext?: string;
+  /** Page that shows it. */
+  route?: string;
 }
 
 export interface ImpactAnalysis {
@@ -595,6 +645,11 @@ export interface GraphEdge {
   label: string;
   sourceCardinality?: string;
   targetCardinality?: string;
+  /** Exact UML multiplicity, when the model has one. */
+  sourceMultiplicity?: string;
+  targetMultiplicity?: string;
+  sourceAggregation?: AggregationKind;
+  targetAggregation?: AggregationKind;
   /** Role / endpoint name at the source end (e.g. "items"). */
   sourceName?: string;
   /** Role / endpoint name at the target end (e.g. "order"). */

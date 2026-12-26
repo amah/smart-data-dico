@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Breadcrumb } from '../types';
+import { placeAt, urlIn } from '../utils/areas';
 
 interface BreadcrumbsProps {
   /** When provided, render these items instead of deriving from the URL. */
@@ -17,7 +18,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
 
     if (pathSegments[0] === 'packages') {
       // Package-based navigation: /packages/root/sub/.../entities/EntityName
-      items.push({ label: 'Packages', path: '/packages' });
+      items.push({ label: 'Tables', path: '/flat/packages' });
 
       const entitiesIndex = pathSegments.indexOf('entities');
       const packageSegments = entitiesIndex > 0
@@ -59,15 +60,18 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
           items.push({ label: pathSegments[3], path: `/services/${pathSegments[1]}/entities/${pathSegments[3]}` });
         }
       }
-    } else if (pathSegments[0] === 'version') {
-      items.push({ label: 'Version Control', path: '/version' });
-      if (pathSegments[1]) {
-        const label = pathSegments[1] === 'history' ? 'History' : pathSegments[1] === 'commit' ? 'Commit Changes' : pathSegments[1];
-        items.push({ label, path: `/version/${pathSegments[1]}` });
-      }
-    } else if (pathSegments[0] === 'diagram') {
-      items.push({ label: 'Diagram', path: '/diagram' });
-      if (pathSegments[1]) items.push({ label: pathSegments[1], path: `/diagram/${pathSegments[1]}` });
+    } else if (pathSegments[0] === 'version' || pathSegments[0] === 'diff') {
+      items.push({ label: 'Changes', path: '/diff/logical' });
+      const labels: Record<string, string> = { logical: 'Compare versions', physical: 'Compare with a database', history: 'History', save: 'Save and publish', merge: 'Merge' };
+      const page = pathSegments[1];
+      if (page) items.push({ label: labels[page] ?? page.charAt(0).toUpperCase() + page.slice(1), path: `/${pathSegments[0]}/${page}` });
+    } else if (pathSegments[0] === 'diagram' || pathSegments[0] === 'flat') {
+      const place = placeAt(location.pathname, location.search)!;
+      const table = place.area === 'tables' ? pathSegments[1] : undefined;
+      items.push(table ? { label: 'Tables', path: '/flat/packages' } : { label: 'Diagrams', path: '/diagram' });
+      if (place.package) items.push({ label: place.package, path: urlIn(place.area, { package: place.package, view: place.view }) });
+      if (place.entity) items.push({ label: place.entity.name, path: urlIn(place.area, place) });
+      else if (table) items.push({ label: table.charAt(0).toUpperCase() + table.slice(1).replace(/-/g, ' '), path: location.pathname });
     } else {
       // Default: capitalize each segment
       let currentPath = '';
@@ -78,7 +82,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
     }
 
     return items;
-  }, [location.pathname, itemsProp]);
+  }, [location.pathname, location.search, itemsProp]);
 
   if (breadcrumbs.length <= 1) return null;
 
@@ -88,7 +92,8 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
         {breadcrumbs.map((breadcrumb, index) => {
           const isLast = index === breadcrumbs.length - 1;
           return (
-            <li key={breadcrumb.path}>
+            // A phone only has room for the last two.
+            <li key={index} className={index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : index === breadcrumbs.length - 2 ? 'max-sm:before:!hidden' : undefined}>
               {!isLast ? (
                 <Link to={breadcrumb.path}>{breadcrumb.label}</Link>
               ) : (

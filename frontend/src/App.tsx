@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';
 import CreateDictionaryPage from './pages/CreateDictionaryPage';
 import StereotypesPage from './pages/StereotypesPage';
+import MetamodelPage from './pages/MetamodelPage';
 import SavePublishPage from './pages/SavePublishPage';
 import WorkspacesPage from './pages/WorkspacesPage';
 import MergePage from './pages/MergePage';
@@ -24,12 +25,13 @@ import ServiceList from './components/ServiceList';
 import EntityFlatTable from './components/EntityFlatTable';
 import PackageFlatTable from './components/PackageFlatTable';
 import AttributeFlatTable from './components/AttributeFlatTable';
+import BehaviorFlatTable from './components/BehaviorFlatTable';
+import SystemFlatTable from './components/SystemFlatTable';
 
 // Search Component
 import SearchComponent from './components/SearchComponent';
 
 // Version Control Components
-import CommitChanges from './components/CommitChanges';
 import CommitHistory from './components/CommitHistory';
 
 // Authentication Components
@@ -115,15 +117,23 @@ function App() {
 
         {/* Stereotypes */}
         <Route path="stereotypes" element={<StereotypesPage />} />
+        <Route path="metamodel" element={<MetamodelPage />} />
 
         {/* Search */}
         <Route path="search" element={<SearchComponent />} />
         
         {/* Flat Views */}
         <Route path="entities/flat" element={<EntityFlatTable />} />
+        <Route path="flat" element={<Navigate to="/flat/packages" replace />} />
         <Route path="flat/packages" element={<PackageFlatTable />} />
         <Route path="flat/entities" element={<EntityFlatTable />} />
         <Route path="flat/attributes" element={<AttributeFlatTable />} />
+        <Route path="flat/state-machines" element={<BehaviorFlatTable key="state-machines" kind="state-machines" />} />
+        <Route path="flat/activities" element={<BehaviorFlatTable key="activities" kind="activities" />} />
+        <Route path="flat/use-cases" element={<SystemFlatTable key="use-case" view="use-case" />} />
+        <Route path="flat/components" element={<SystemFlatTable key="component" view="component" />} />
+        <Route path="flat/deployment" element={<SystemFlatTable key="deployment" view="deployment" />} />
+        <Route path="flat/events" element={<BehaviorFlatTable key="events" kind="events" />} />
 
         {/* Validation Rules (#74) — kept for back-compat; the Integrity page is the new home */}
         <Route path="rules" element={<RuleBrowserPage />} />
@@ -154,11 +164,7 @@ function App() {
               <MergePage />
             </AuthGuard>
           } />
-          <Route path="commit" element={
-            <AuthGuard roles={['admin', 'editor']}>
-              <CommitChanges />
-            </AuthGuard>
-          } />
+          <Route path="commit" element={<Navigate to="/version/save" replace />} />
         </Route>
         
         {/* User Profile & Settings */}

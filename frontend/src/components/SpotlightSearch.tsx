@@ -4,8 +4,8 @@
  * Server-first (#search-index): typing queries the backend FTS5 index via
  * `entityApi.suggest()`, which is always fresh and never ships the whole model
  * to the browser. If the index isn't built yet (`ready:false`) or the request
- * fails, it falls back to the legacy client-side Fuse.js index (built lazily
- * from `getAllPackages()` and cached in a module singleton).
+ * fails, it falls back to a client-side Fuse.js index (built lazily from
+ * `searchApi.getRecords()` and cached in a module singleton).
  *
  * - Typeahead: fuzzy, case-insensitive suggestions update as you type.
  * - ↑/↓ moves the active suggestion, Enter opens it, Esc closes.
@@ -18,10 +18,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Fuse from 'fuse.js';
-import { entityApi, stereotypeApi, type SearchSuggestHit } from '../services/api';
+import { entityApi, searchApi, type SearchSuggestHit } from '../services/api';
 import { Icon } from './ui';
+import { usePlace } from '../hooks/usePlace';
+import { within } from '../utils/areas';
+import { SEARCH_KINDS, type SearchKind } from '../plugins/search/kinds';
 import {
-  buildRecords,
   createSearchIndex,
   rankedSearch,
   type IndexRecord,
@@ -30,7 +32,7 @@ import {
 /** Unified display row produced by both the server and the Fuse fallback. */
 export interface SpotlightHit {
   id: string;
-  kind: string;
+  kind: SearchKind;
   name: string;
   entityName?: string;
   service: string;
@@ -71,11 +73,8 @@ export function rankSpotlightHits(hits: SpotlightHit[], query: string): Spotligh
     .map(({ hit }) => hit);
 }
 
-const fromServer = (h: SearchSuggestHit): SpotlightHit => ({
+const toHit = (h: SearchSuggestHit | IndexRecord): SpotlightHit => ({
   id: h.id, kind: h.kind, name: h.name, entityName: h.entityName || undefined, service: h.package, route: h.route,
-});
-const fromRecord = (r: IndexRecord): SpotlightHit => ({
-  id: r.id, kind: r.kind, name: r.name, entityName: r.entityName, service: r.service, route: r.route,
 });
 
 /** Module-level cache so the Fuse fallback index survives remounts. */
@@ -88,11 +87,7 @@ async function getFuseIndex(): Promise<Fuse<IndexRecord>> {
   if (cachedIndex) return cachedIndex;
   if (buildingPromise) return buildingPromise;
   buildingPromise = (async () => {
-    const [packages, stereotypes] = await Promise.all([
-      entityApi.getAllPackages().catch(() => []),
-      stereotypeApi.getAll('entity').catch(() => []),
-    ]);
-    cachedIndex = createSearchIndex(buildRecords(packages, stereotypes));
+    cachedIndex = createSearchIndex(await searchApi.getRecords().catch(() => []));
     return cachedIndex;
   })();
   return buildingPromise;
@@ -105,26 +100,12 @@ export function resetSpotlightIndex(): void {
   preferFuse = false;
 }
 
-const KIND_LABEL: Record<string, string> = {
-  entity: 'Entity',
-  attribute: 'Attribute',
-  package: 'Package',
-  relationship: 'Relationship',
-  rule: 'Rule',
-  metadata: 'Metadata',
-  case: 'Case',
-  stereotype: 'Stereotype',
-};
-
-const KIND_BADGE: Record<string, string> = {
+const KIND_BADGE: Partial<Record<SearchKind, string>> = {
   entity: 'var(--accent)',
   attribute: 'var(--info, #3b82f6)',
   package: 'var(--warning, #d97706)',
   relationship: 'var(--success, #16a34a)',
   rule: 'var(--success, #16a34a)',
-  metadata: 'var(--text-subtle)',
-  case: 'var(--text-subtle)',
-  stereotype: 'var(--text-subtle)',
 };
 
 /**
@@ -136,19 +117,20 @@ async function runSearch(q: string): Promise<SpotlightHit[]> {
   if (!preferFuse) {
     try {
       const { ready, hits } = await entityApi.suggest(q, CANDIDATE_LIMIT);
-      if (ready) return rankSpotlightHits(hits.map(fromServer), q).slice(0, DISPLAY_LIMIT);
+      if (ready) return rankSpotlightHits(hits.map(toHit), q).slice(0, DISPLAY_LIMIT);
       // Index not built yet — fall through to the client index this round.
     } catch {
       preferFuse = true; // server unreachable → use Fuse for the rest of the session
     }
   }
   const fuse = await getFuseIndex();
-  const hits = rankedSearch(fuse, q, CANDIDATE_LIMIT).map(fromRecord);
+  const hits = rankedSearch(fuse, q, CANDIDATE_LIMIT).map(toHit);
   return rankSpotlightHits(hits, q).slice(0, DISPLAY_LIMIT);
 }
 
 export default function SpotlightSearch() {
   const navigate = useNavigate();
+  const area = usePlace()?.area;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<SpotlightHit[]>([]);
@@ -214,7 +196,7 @@ export default function SpotlightSearch() {
     setQuery('');
     setResults([]);
     inputRef.current?.blur();
-    navigate(record.route);
+    navigate(within(area && { area }, record.route));
   };
 
   const seeAll = () => {
@@ -320,7 +302,7 @@ export default function SpotlightSearch() {
                     padding: '1px 5px', flexShrink: 0, minWidth: 62, textAlign: 'center',
                   }}
                 >
-                  {KIND_LABEL[r.kind] ?? r.kind}
+                  {SEARCH_KINDS[r.kind] ?? r.kind}
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ color: 'var(--text)', fontSize: 'var(--fs-sm)', fontWeight: 500 }}>

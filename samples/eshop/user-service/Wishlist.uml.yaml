@@ -1,0 +1,84 @@
+package: user-service
+packagedElements:
+  - metaclass: Class
+    id: 6012847c-284f-45d8-9292-43c99c8b4039
+    name: Wishlist
+    description: User wishlist for saving favorite products
+    appliedStereotypes:
+      dico::Preserved:
+        id: wishlist-1
+        microservice: user-service
+        version: 1.0.0
+        relationships:
+          - name: user
+            description: User who owns this wishlist item
+            type: belongsTo
+            target: user-service.User
+            inverseName: wishlistItems
+            required: true
+            foreignKey: userId
+            uuid: 8a4c550e-0097-4605-97fe-b82095758e31
+          - name: product
+            description: Product in the wishlist
+            type: belongsTo
+            target: product-service.Product
+            inverseName: wishlistItems
+            required: true
+            foreignKey: productId
+            uuid: 67f3f633-eb70-4c5a-8b91-188d82021916
+    ownedAttributes:
+      - id: bb587c3d-80b0-4a28-8f30-141be06ed1ba
+        name: id
+        description: Unique identifier for the wishlist entry
+        type: String
+        multiplicity: 1
+        isID: true
+        appliedStereotypes:
+          persistence::Column: { unique: true }
+      - id: 03a7cfe7-0b81-477a-bbe6-0126773e26cc
+        name: userId
+        description: ID of the user who owns the wishlist
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::Column: { isForeignKey: true }
+      - id: 6ee3aab9-e085-4f52-83d6-08d177243be2
+        name: productId
+        description: ID of the product in the wishlist
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::Column: { isForeignKey: true }
+      - id: 61c7f0ca-657b-4af8-b14b-72aeae407219
+        name: notes
+        description: Personal notes about the product
+        type: String
+        multiplicity: 0..1
+        appliedStereotypes:
+          validation::Text: { maxLength: 500 }
+      - id: 85b903ce-e02a-4ef2-9bf0-54d2c45e8a59
+        name: priority
+        description: Priority level for the wishlist item
+        type: Priority
+        multiplicity: 1
+        defaultValue: MEDIUM
+      - id: 42eb6739-ad93-4c67-8112-6d1d0fb5f775
+        name: isPublic
+        description: Whether this wishlist item is visible to others
+        type: Boolean
+        multiplicity: 1
+        defaultValue: false
+      - id: 549f88cf-0cae-405e-8d5c-a9b8249f746a
+        name: createdAt
+        description: Timestamp when the item was added to wishlist
+        type: DateTime
+        multiplicity: 1
+      - id: f264ccf9-b851-435a-9324-770d83a46143
+        name: updatedAt
+        description: Timestamp when the wishlist item was last updated
+        type: DateTime
+        multiplicity: 1
+    nestedClassifiers:
+      - metaclass: Enumeration
+        name: Priority
+        ownedLiterals: [ LOW, MEDIUM, HIGH ]

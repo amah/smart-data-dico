@@ -337,108 +337,130 @@ GET /search?q={query}
 
 ### Version Control
 
-#### Get Commit History
-
-Retrieves the commit history.
+#### Get the history
 
 ```http
-GET /history
+GET /git/dictionaries/log/.?maxCount=20
 ```
-
-**Optional Parameters**:
-- `limit`: Maximum number of commits to return (default: 10)
-- `offset`: Number of commits to skip (default: 0)
-
-**Response**:
-
-```json
-[
-  {
-    "hash": "abc123",
-    "message": "Updated User entity",
-    "author": "John Doe",
-    "date": "2023-01-01T12:00:00Z",
-    "changes": {
-      "added": [],
-      "modified": ["user-service/User.yaml"],
-      "deleted": []
-    }
-  },
-  {
-    "hash": "def456",
-    "message": "Added Product entity",
-    "author": "Jane Smith",
-    "date": "2022-12-31T10:30:00Z",
-    "changes": {
-      "added": ["product-service/Product.yaml"],
-      "modified": [],
-      "deleted": []
-    }
-  }
-]
-```
-
-#### Create Commit
-
-Creates a new commit with the current changes.
-
-```http
-POST /commit
-Content-Type: application/json
-Authorization: Bearer your-token
-
-{
-  "message": "Commit message",
-  "author": "Author Name"
-}
-```
-
-**Response**:
 
 ```json
 {
-  "message": "Changes committed successfully",
-  "commit": {
-    "hash": "ghi789",
-    "message": "Commit message",
-    "author": "Author Name",
-    "date": "2023-01-02T09:15:00Z",
-    "changes": {
-      "added": ["new-service/NewEntity.yaml"],
-      "modified": ["user-service/User.yaml"],
-      "deleted": []
-    }
-  }
+  "commits": [
+    { "hash": "abc123…", "hashAbbrev": "abc123", "author": "John Doe", "date": "2026-01-01T12:00:00Z", "message": "Add suppliers" }
+  ],
+  "total": 1
 }
 ```
 
-#### Revert to Commit
+#### List behaviors
 
-Reverts to a previous commit.
+The state machines, activities (operations with steps) and events of the model, with the package and
+class each belongs to, and the ids of what they call, send and receive.
 
 ```http
-POST /revert
-Content-Type: application/json
-Authorization: Bearer your-token
+GET /uml/behaviors
+```
+
+#### Favorites and recent items
+
+The user's own, in the open project. Every call answers with both lists, using the names of today; a
+favorite that isn't in the model has `missing: true`. For any role.
+
+```http
+GET /bookmarks
+POST /bookmarks/favorites
+DELETE /bookmarks/favorites?key=<key>
+POST /bookmarks/recent
+```
+
+The body says what it is: `{ "kind": "package", "package": "orders" }`,
+`{ "kind": "class", "package": "orders", "name": "Order" }`, `{ "kind": "state-machine", "id": "…" }` (or
+`activity`), or `{ "kind": "page", "address": "/flat/events", "name": "Events" }`.
+
+#### Preview a save
+
+What saving would put in the new version. Changes nothing. Compare `head` with the current files to see
+the changes of the model: `GET /uml/changes?before=<head>&after=`. Editor or administrator.
+
+```http
+GET /save/preview
+```
+
+```json
+{ "data": { "head": "abc123…", "files": [{ "path": "product-service/Supplier.uml.yaml", "status": "added" }] } }
+```
+
+`status` is `added`, `removed` or `changed`.
+
+#### Save
+
+Saves all changed, new and deleted files of the project as a new version. Answers 409 when there is
+nothing to save. Editor or administrator.
+
+```http
+POST /save
+
+{ "message": "Add suppliers" }
+```
+
+```json
+{ "data": { "commit": "ghi789…", "files": ["product-service/Supplier.uml.yaml"] } }
+```
+
+#### Compare two versions
+
+```http
+POST /diff/logical
 
 {
-  "commitId": "abc123"
+  "left": { "type": "git-ref", "ref": "HEAD" },
+  "right": { "type": "all-services" }
 }
 ```
 
-**Response**:
+A side is `{ "type": "git-ref", "ref" }` (a branch, tag, commit or tree, optionally with `service` for
+one package), `{ "type": "all-services" }` or `{ "type": "service", "name" }` for the current files.
+A version that can't be read answers 422 with the reason, never an empty result. State machines,
+actions, cases and events are not compared here; use the tree of changes for those.
+
+The tree of changes compares every kind of element, and sends only what changed. `before` and `after`
+are refs; an empty one is the current files. Each node has a `status` (`unchanged` when only something
+inside it changed), `properties` with `before` and `after`, and `children`:
+
+```http
+GET /uml/changes?before=HEAD&after=
+```
+
+#### Merge a workspace, or undo a version
+
+Both have a preview that changes nothing:
+
+```http
+POST /merge/preview    { "source": "workspace/draft" }
+POST /revert/preview   { "commitHash": "abc123" }
+```
 
 ```json
 {
-  "message": "Reverted to commit abc123",
-  "commit": {
-    "hash": "jkl012",
-    "message": "Revert to: Updated User entity",
-    "author": "System",
-    "date": "2023-01-03T14:20:00Z"
+  "data": {
+    "head": "…", "result": "…",
+    "files": ["product-service/Supplier.uml.yaml"], "filesOutside": [],
+    "conflicts": [], "unsaved": [], "empty": false
   }
 }
 ```
+
+`head` and `result` can be compared as git refs. `problem` is there when the resulting model couldn't
+be used. Send both back to apply exactly what was previewed:
+
+```http
+POST /merge    { "source": "workspace/draft", "head": "…", "result": "…" }
+POST /revert   { "commitHash": "abc123", "head": "…", "result": "…" }
+```
+
+They answer 409, with the project unchanged, for unsaved changes, conflicts, a model that would be
+broken, or a project that changed since the preview. Merging needs an editor or administrator, undoing
+an administrator. `/revert` undoes that one version with a new one; later versions stay.
 
 ### State Machines
 
@@ -546,6 +568,57 @@ Requires the administrator role. Returns `404` when absent.
 The validation above applies to API writes. Direct YAML loading only detects duplicate machine
 UUIDs and duplicate `(ownerRef, name)` pairs; it does not perform the same reference and structural
 validation, and ignores entries missing `uuid`, `name`, or `ownerRef`.
+
+### UML Model
+
+The model as UML, for display. The same for a project in either file format. Names
+that refer to other elements come resolved: `{ "name", "id", "metaclass", "package" }`.
+
+```http
+GET /uml/diagram?package={path}&classifier={name}
+```
+
+What a diagram draws: `data.packages`, `data.classifiers` and `data.associations`.
+Without parameters it is the whole model. With both, it is that classifier and its
+neighbours, whichever package they are in. Hidden elements are left out. A classifier
+carries its operations (`ownedOperations`, their steps in `method`) and state machines
+(`ownedBehaviors`), with the operations and signals these name resolved too.
+
+```http
+GET /uml/packages
+```
+
+Returns every package with the names of its entities and cases, and which packages need which others
+(`dependencies`: `from`, `to`, `count`, and up to 50 `uses`).
+
+```http
+GET /uml/classifier?package={path}&name={name}
+```
+
+One classifier: `data.classifier`, its `data.associations` from every package, and
+what refers to it (`data.specializations`, `data.usedBy`).
+
+Both answer `404` when the package or classifier doesn't exist.
+
+```http
+GET /uml/system
+POST /uml/system
+DELETE /uml/system/{id}
+```
+
+What is around the classes: `data.elements` (actors, use cases, components, artifacts and nodes) and
+`data.links` between them, with the `interfaces` and `classes` they can refer to. `canHold` is false for
+a project in the earlier format, which can only be read.
+
+`POST` adds an element, or replaces the one with the `id` given, and answers with its `id`. It refers to
+others by id, and `linked` lists those it is linked to:
+
+```json
+{ "metaclass": "UseCase", "package": "orders", "name": "Place an order", "includes": ["<id>"], "linked": ["<id of an actor>"] }
+```
+
+A change the model can't hold is refused with the reason in `message`, and nothing is written. `DELETE`
+also removes what refers to the element. Both are for editors and administrators.
 
 ### Graph Data
 

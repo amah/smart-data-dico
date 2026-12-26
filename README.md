@@ -70,7 +70,7 @@ Order/billingAddress/postalCode    -- same attribute, different path
 ```
 
 **PerspectiveNode** annotations on any path:
-- **`traverse: false`** -- frontier node (include but stop BFS here)
+- **`traverse: true`** -- add an entity that is linked to the case (parts are in by themselves; `false` leaves one out)
 - **`exclude: true`** -- prune this path entirely
 - **`metadata`** -- path-scoped annotations (not overrides -- new metadata specific to this perspective usage)
 
@@ -116,8 +116,8 @@ The quality dashboard tracks documentation completeness:
 > *Bob captures the billing-specific view of the data model.*
 
 1. **Create perspective** -- "Billing" with `Invoice` and `Payment` as root entities
-2. **Review resolved paths** -- BFS walks relationships, discovers `Order`, `Customer`, `LineItem`
-3. **Set frontiers** -- Mark `Product` as frontier (`traverse: false`) -- include but don't follow further
+2. **Review what is in it** -- the case finds the parts such as `LineItem`, and lists linked entities such as `Order` and `Customer`
+3. **Extend it** -- Choose **Add** on `Order` and `Customer`; what they are linked to can then be added too
 4. **Exclude paths** -- Exclude `Order/audit` (not relevant to billing)
 5. **Add annotations** -- On `Order/billingAddress/postalCode`, add validation rule "Must match payment country"
 6. **Visualize** -- Graph overlay highlights perspective members, dims others
@@ -201,16 +201,20 @@ Perspective (uuid, name, rootEntities[], nodes[], maxDepth)
 ### Persistence
 
 ```
-data-dictionaries/
-  microservices/{package}/
-    {uuid}_{name}.yaml          -- entity files
-    {uuid}.comments.yaml        -- review comments (sidecar)
-    relationships.yaml          -- package-level relationships
-    metadata.yaml               -- package metadata
-  perspectives/{uuid}.yaml      -- perspective definitions
-  stereotypes.yaml              -- stereotype definitions
-  diagrams/{id}.json            -- saved diagram layouts
+my-project/
+  dico.config.json              -- project marker ("format": "uml") and settings
+  model.uml.yaml                -- model name, applied profiles, global rules
+  types.uml.yaml                -- shared data types
+  .dico/profiles/*.profile.yaml -- your stereotypes
+  .dico/diagrams/{id}.json      -- saved diagram layouts
+  {package}/
+    package.uml.yaml            -- the package and its rules
+    {Class}.uml.yaml            -- a class, its operations and state machines
+    associations.uml.yaml       -- relationships
+    {Case}.case.uml.yaml        -- business views
 ```
+
+The model is UML 2.5.1 in YAML, see [UML format](docs/uml-format.md). Projects in the [earlier format](docs/format-reference.md) still open, and the app offers to convert them.
 
 All files are git-tracked for versioning, branching, and collaboration.
 
@@ -304,7 +308,7 @@ CLI flags:
 | `--no-open` | — | Don't auto-open the browser |
 | `-h, --help` | — | Show help |
 
-On first run, the CLI creates `<data-dir>/dico.config.json` and `<data-dir>/.dico/` if they don't exist. Point it at an existing project folder to keep working on the data you already have.
+On first run, the CLI creates an empty UML project in `<data-dir>` if the folder doesn't exist. Point it at an existing project folder to keep working on the data you already have.
 
 ### Option B — Run from source (contributors)
 
@@ -512,7 +516,8 @@ The flip side of the above: the in-app chat can also consume external MCP server
 
 | Doc | What it covers |
 |-----|----------------|
-| [Format reference](docs/format-reference.md) | Authoritative spec for the on-disk format — project layout, `dico.config.json`, entities, validation, constraints, relationships, stereotypes, rules, cases, actions, state machines |
+| [UML format](docs/uml-format.md) | Spec for the on-disk format of new projects: classes, associations, behaviour, profiles, and converting from the earlier format |
+| [Earlier format](docs/format-reference.md) | Spec for the format before UML — project layout, `dico.config.json`, entities, validation, constraints, relationships, stereotypes, rules, cases, actions, state machines |
 | [User guide](docs/user-guide.md) | Task-oriented walkthrough of the app |
 | [API reference](docs/api-reference.md) | REST endpoints (live Swagger UI at `/api-docs` when the backend is running) |
 | [Deployment](docs/deployment.md) | Desktop vs. server modes, file layout, configuration |

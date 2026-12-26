@@ -1,196 +1,127 @@
-/**
- * #155-diff — LogicalDiffPage page test.
- *
- * Covers spec acceptance criterion #12:
- *   - bootstrapApplication() in beforeAll.
- *   - MSW handlers for GET /api/services and GET /api/history.
- *   - Renders inside <Provider store={getStore()}> + <MemoryRouter>.
- *   - Selecting a service enables comparison.
- *   - HEAD/working-copy operand construction and rendered change-row coverage.
- *
- * Criterion #14: does NOT use vi.mock('../../services/api', ...).
- * The legacy diff API export is gone; the page uses useService(DIFF_SERVICE_TOKEN).
- */
-
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { Provider } from 'react-redux';
-import React from 'react';
-
-import { bootstrapApplication, getStore } from '../../kernel/bootstrap';
-import LogicalDiffPage, { buildChangeRows, buildLogicalOperand, buildRefOptions } from '../LogicalDiffPage';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { bootstrapApplication } from '../../kernel/bootstrap';
 import { server } from '../../test/setup';
+import type { ChangeNode } from '../../types/changes';
+import { EMPTY_TREE } from '../../utils/versionLinks';
+import LogicalDiffPage, { buildRefOptions, withRef } from '../LogicalDiffPage';
 
-// ──────────────── Fixtures ────────────────
-
-const SERVICES_FIXTURE = ['user-service', 'order-service'];
-
-const HISTORY_FIXTURE = [
-  { hash: 'abc1234', message: 'feat: add user entity', author: 'Alice', date: '2026-01-01' },
-  { hash: 'def5678', message: 'fix: update order total', author: 'Bob', date: '2026-01-02' },
+const node = (key: string, metaclass: string, status: ChangeNode['status'], more: Partial<ChangeNode> = {}): ChangeNode =>
+  ({ key, metaclass, status, name: key, properties: [], children: [], ...more });
+const changes = [
+  node('orders', 'Package', 'unchanged', { children: [
+    node('Order', 'Class', 'unchanged', { id: 'o', children: [
+      node('notes', 'Property', 'changed', { properties: [{ name: 'multiplicity', before: '0..1', after: '1', breaking: 'A value is now required' }] }),
+      node('refund', 'Operation', 'changed', { properties: [{ name: 'method', before: 'set a = 1', after: 'set a = 1\nsend done' }] }),
+    ] }),
+    node('Order – User', 'Association', 'unchanged', { ends: [{ id: 'o', name: 'Order', package: 'orders' }, { id: 'u', name: 'User', package: 'users' }], children: [
+      node('customer', 'Property', 'changed', { oldName: 'user', properties: [{ name: 'name', before: 'user', after: 'customer' }] }),
+    ] }),
+  ] }),
+  node('users', 'Package', 'unchanged', { children: [node('Wishlist', 'Class', 'removed', { breaking: 'What uses it no longer finds it', properties: [{ name: 'description', before: 'Wanted things' }] })] }),
 ];
 
-// A minimal LogicalDiff result that produces at least one change row so a
-// severity tile renders with a non-zero count.
-const DIFF_RESULT_FIXTURE = {
-  packages: [
-    {
-      status: 'changed',
-      packageName: 'user-service',
-      entities: [
-        {
-          status: 'changed',
-          entityUuid: 'e-user',
-          entityName: 'User',
-          attributes: [
-            {
-              status: 'removed',
-              attributeUuid: 'a-old',
-              attributeName: 'legacyField',
-              changedFields: [],
-            },
-          ],
-          constraints: [],
-          changedFields: [],
-        },
-      ],
-      relationships: [],
-      rules: [],
-      counts: {},
-    },
-  ],
-  summary: {
-    packages: { changed: 1 },
-    entities: { changed: 1 },
-    attributes: { removed: 1 },
-    relationships: {},
-    rules: {},
-  },
-};
-
-// ──────────────── Bootstrap + handler setup ────────────────
-
-// ──────────────── Helpers ────────────────
-
-const renderPage = () => {
-  const store = getStore();
-  return render(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    React.createElement(
-      Provider as any,
-      { store },
-      React.createElement(
-        MemoryRouter,
-        null,
-        React.createElement(LogicalDiffPage),
-      ),
-    ),
+let asked: string[];
+beforeAll(async () => { await bootstrapApplication(); });
+beforeEach(() => {
+  asked = [];
+  server.use(
+    http.get('/api/uml/changes', ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json({ data: { changes, count: 4 } });
+    }),
+    http.get('/api/git/dictionaries/branches/.', () => HttpResponse.json({ current: 'main', local: ['main'] })),
+    http.get('/api/git/dictionaries/log/.', () => HttpResponse.json({ commits: [] })),
   );
-};
-
-// ──────────────── Tests ────────────────
-
-describe('LogicalDiffPage — rendered behavior', () => {
-  beforeAll(async () => {
-    await bootstrapApplication();
-  });
-
-  beforeEach(() => {
-    server.use(
-      http.get('/api/services', () => {
-        return HttpResponse.json({ data: SERVICES_FIXTURE });
-      }),
-      http.get('/api/history', () => {
-        return HttpResponse.json({ data: HISTORY_FIXTURE });
-      }),
-    );
-  });
-
-  it('renders the page heading without crashing', () => {
-    renderPage();
-    expect(screen.getByRole('heading', { name: /Model diff/i })).toBeInTheDocument();
-  });
-
-  it('renders the Compare button in a disabled state before a service is selected', () => {
-    renderPage();
-    const compareBtn = screen.getByRole('button', { name: /Compare/i });
-    expect(compareBtn).toBeDisabled();
-  });
-  it('selecting a service enables the Compare button', async () => {
-    renderPage();
-
-    // Wait for the services dropdown to be populated from the MSW handler.
-    await waitFor(() => {
-      const select = screen.getAllByRole('combobox')[0];
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
-    });
-
-    const serviceSelect = screen.getAllByRole('combobox')[0];
-    fireEvent.change(serviceSelect, { target: { value: 'user-service' } });
-
-    const compareBtn = screen.getByRole('button', { name: /Compare/i });
-    expect(compareBtn).not.toBeDisabled();
-  });
-
 });
 
-describe('LogicalDiffPage — diff projection', () => {
-  it('groups local and remote branches before individual commits', () => {
-    const options = buildRefOptions(
-      {
-        current: 'main',
-        local: ['main', 'feature/orders'],
-        remote: ['remotes/origin/main'],
-      },
-      [{ hash: 'abc123456', message: 'feat: add orders' }],
-    );
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+const open = (search = '') => render(<MemoryRouter initialEntries={[`/diff/logical${search}`]}><LogicalDiffPage /><Address /></MemoryRouter>);
+const row = (name: RegExp) => screen.getByRole('button', { name });
 
-    expect(options).toEqual(expect.arrayContaining([
-      { value: 'main', label: 'main (current)', group: 'Local branches' },
-      { value: 'feature/orders', label: 'feature/orders', group: 'Local branches' },
-      { value: 'remotes/origin/main', label: 'origin/main', group: 'Remote branches' },
-      { value: 'abc123456', label: 'abc1234 — feat: add orders', group: 'Commits' },
-    ]));
+describe('Compare versions', () => {
+  it('compares the last saved version with the current files, and shows each change where it is in the model', async () => {
+    open();
+    const order = await screen.findByRole('button', { name: /^Order class/ });
+    expect(asked).toEqual(['?before=HEAD&after=']);
+    const inside = within(order.closest('li')!);
+    expect(inside.getByRole('button', { name: /Changed notes attribute/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(inside.getByText('0..1').tagName).toBe('DEL');
+    expect(inside.getByText('1').tagName).toBe('INS');
+    expect(inside.getByText('A value is now required')).toBeInTheDocument();
+    // An activity shows its lines, only the new one marked.
+    expect(inside.getByText('send done')).toHaveClass('change-line-added');
+    expect(inside.getByText('set a = 1')).not.toHaveClass('change-line-added');
+    expect(row(/Changed customer was user association end/)).toBeInTheDocument();
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('4 changes');
   });
 
-  it('maps the default comparison to a real HEAD snapshot before the working copy', () => {
-    expect(buildLogicalOperand('user-service', 'HEAD')).toEqual({ type: 'git-ref', ref: 'HEAD', service: 'user-service' });
-    expect(buildLogicalOperand('user-service', '')).toEqual({ type: 'service', name: 'user-service' });
+  it('keeps what a removed element had closed, and has a link only to what still exists', async () => {
+    open();
+    const removed = await screen.findByRole('button', { name: /Removed Wishlist/ });
+    expect(removed).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Open Wishlist' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Order' })).toHaveAttribute('href', '/packages/orders/entities/Order');
+    fireEvent.click(removed);
+    expect(screen.getByText('Wanted things')).toBeInTheDocument();
   });
 
-  it('builds visible rows for empty package removal and constraint changes', () => {
-    const rows = buildChangeRows({
-      packages: [
-        { status: 'removed', packageName: 'legacy-service', entities: [], relationships: [], rules: [], counts: {} },
-        {
-          status: 'changed', packageName: 'user-service', relationships: [], counts: {},
-          rules: [{
-            status: 'changed', ruleUuid: 'r-positive', ruleName: 'order-total-positive',
-            left: { name: 'order-total-positive' },
-            right: { name: 'order-total-positive', enforcement: 'advisory' },
-            changedFields: ['enforcement'],
-          }],
-          entities: [{
-            status: 'changed', entityUuid: 'e-user', entityName: 'User', attributes: [], changedFields: [],
-            constraints: [{
-              status: 'added', key: 'name:uq_user_email',
-              right: { kind: 'unique', name: 'uq_user_email', columns: ['email'] },
-            }],
-          }],
-        },
-      ],
-      summary: DIFF_RESULT_FIXTURE.summary,
-    } as any);
+  it('filters, and keeps the filters in the address', async () => {
+    open('?left=v1&right=v2');
+    fireEvent.click(await screen.findByRole('button', { name: /May break 2/ }));
+    expect(screen.queryByRole('button', { name: /refund/ })).not.toBeInTheDocument();
+    expect(row(/notes/)).toBeInTheDocument();
+    fireEvent.click(row(/^Removed 1/));
+    expect(screen.queryByRole('button', { name: /notes/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('?left=v1&right=v2&breaking=1&status=removed');
+    fireEvent.change(screen.getByLabelText('Filter by name'), { target: { value: 'nothing like it' } });
+    expect(screen.getByText('No change matches the filters')).toBeInTheDocument();
+    fireEvent.click(row(/Clear filters/));
+    expect(row(/refund/)).toBeInTheDocument();
+  });
 
-    expect(rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ scope: 'package', subject: 'legacy-service', before: 'legacy-service', after: undefined }),
-      expect.objectContaining({ scope: 'constraint', subject: 'uq_user_email', before: '', after: 'uq_user_email (email)' }),
-      expect.objectContaining({
-        scope: 'rule', subject: 'order-total-positive',
-        before: 'enforcement: Not set', after: 'enforcement: advisory',
-      }),
-    ]));
+  it('goes through the tree with the arrow keys', async () => {
+    open();
+    const first = await screen.findByRole('button', { name: /^orders package/ });
+    first.focus();
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    press('ArrowDown');
+    expect(document.activeElement).toHaveTextContent('Order');
+    press('ArrowRight');
+    expect(document.activeElement).toHaveTextContent('notes');
+    press('ArrowLeft');
+    expect(document.activeElement).toHaveAttribute('aria-expanded', 'false');
+    press('ArrowLeft');
+    expect(document.activeElement).toHaveTextContent('Order');
+  });
+
+  it('understands links made before, with the package as `service`', async () => {
+    open('?service=users&left=v1&right=');
+    expect(await screen.findByRole('button', { name: /Wishlist/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Order/ })).not.toBeInTheDocument();
+  });
+
+  it('shows why a version cannot be read, and no result', async () => {
+    server.use(http.get('/api/uml/changes', () => HttpResponse.json({ message: 'Version "x" can\'t be read.' }, { status: 422 })));
+    open('?left=x');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Version "x" can\'t be read.');
+    expect(screen.queryByText('No differences')).not.toBeInTheDocument();
+  });
+});
+
+describe('versions to choose from', () => {
+  it('puts branches before single versions', () => {
+    const options = buildRefOptions({ current: 'main', local: ['main'], remote: ['remotes/origin/main'] }, [{ hash: 'abc123456', message: 'add orders' }]);
+    expect(options.map((o) => o.label)).toEqual(['Last saved version', 'Current files, also unsaved', 'main (current)', 'origin/main', 'add orders (abc1234)']);
+  });
+
+  it('names a version that a link asks for and the lists do not have', () => {
+    const id = 'a'.repeat(40);
+    expect(withRef([], id)[0].label).toBe('aaaaaaa');
+    expect(withRef([], `${id}^`)[0].label).toBe('Before aaaaaaa');
+    expect(withRef([], EMPTY_TREE)[0].label).toBe('Before the first version');
+    expect(withRef([{ value: 'HEAD', label: 'x' }], 'HEAD')).toHaveLength(1);
   });
 });

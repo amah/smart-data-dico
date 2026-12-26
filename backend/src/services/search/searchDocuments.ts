@@ -1,18 +1,20 @@
 /**
- * Search-document model (#search-index).
- *
- * A pure, storage-agnostic flattening of a loaded `Package` into the flat
- * `SearchDoc[]` that the FTS5 index stores and queries. This is the backend
- * mirror of the frontend `plugins/search/services/searchIndex.ts:buildRecords`
- * — same kinds, same weighting intent, same route conventions — so the top-bar
- * (once it moves server-side), the `/api/search` endpoint and the AI
- * `searchModel` tool all describe the model the same way.
+ * What can be found by searching (#search-index): flattens the UML model into
+ * the `SearchDoc[]` that the FTS5 index stores and queries. The top bar, the
+ * search page, `/api/search` and the AI `searchModel` tool all use it.
  *
  * Kept free of `node:sqlite` so it can be unit-tested in isolation and reused by
  * any index backend.
  */
-import type { Package } from '../../models/Dictionary.js';
-import type { Entity } from '../../models/EntitySchema.js';
+import { profileToUml } from '../../uml/fromDictionary.js';
+import { metadataOfTag } from '../../uml/library.js';
+import { joinName, packageScope } from '../../uml/names.js';
+import type { ModelReader } from '../../uml/reader.js';
+import { BUILT_IN_PROFILES } from '../../uml/stereotypes.js';
+import { isSystemLink } from '../../uml/system.js';
+import {
+  isClassifier, isSystemElement, type SystemMetaclass, type UmlSystemElement, type UmlAssociation, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlPackage, type UmlProfile, type UmlStateMachine, type UmlVertex,
+} from '../../uml/types.js';
 
 export type SearchKind =
   | 'entity'
@@ -22,6 +24,19 @@ export type SearchKind =
   | 'rule'
   | 'metadata'
   | 'case'
+  | 'stereotype'
+  | 'type'
+  | 'literal'
+  | 'operation'
+  | 'signal'
+  | 'state-machine'
+  | 'actor'
+  | 'use-case'
+  | 'component'
+  | 'artifact'
+  | 'node'
+  | 'state'
+  | 'constraint'
   | 'document'
   | 'documentation-chunk';
 
@@ -53,20 +68,33 @@ export interface SearchDoc {
 }
 
 /**
- * Per-kind ranking tier — lower is more important. Mirrors the frontend
- * `KIND_TIER`: primary modelling objects (entity → attribute → package) float
- * above incidental matches of equal textual quality.
+ * Per-kind ranking tier — lower is more important: primary modelling objects
+ * (entity → attribute → package) float above incidental matches of equal
+ * textual quality.
  */
 export const KIND_TIER: Record<SearchKind, number> = {
   entity: 0,
   attribute: 1,
   package: 2,
+  type: 2,
   document: 2,
   'documentation-chunk': 3,
   relationship: 3,
   case: 3,
   rule: 3,
+  operation: 3,
+  signal: 3,
+  'state-machine': 3,
+  actor: 2,
+  'use-case': 2,
+  component: 2,
+  artifact: 3,
+  node: 3,
+  literal: 3,
+  state: 4,
+  constraint: 4,
   metadata: 4,
+  stereotype: 4,
 };
 
 /** Minimal structural types keep this converter independent of the parser implementation. */
@@ -187,124 +215,193 @@ const withSplit = (keywords: string, name: string): string => {
   return extra ? `${keywords} ${extra}`.trim() : keywords;
 };
 
-/**
- * Flatten one loaded package tree into search documents. `packagePath` is the
- * routable path from the root package (for example `sales/reference/codes`).
- * The dictionary loader returns subpackages nested under their root, so this
- * function must recurse; otherwise large hierarchical projects silently index
- * only their root-level entities.
- */
-export function packageToSearchDocs(pkg: Package, packagePath: string = pkg.name): SearchDoc[] {
-  const docs: SearchDoc[] = [];
-  const service = packagePath;
+/** Tab of the entity page that shows it. */
+const tab = (route: string, name: string): string => (route.includes('/entities/') ? `${route}?tab=${name}` : route);
 
-  docs.push({
-    id: `package:${service}`,
-    kind: 'package',
-    name: service,
-    description: pkg.description ?? '',
-    package: service,
-    entityName: '',
-    keywords: `package ${pkg.type ?? ''}`.trim(),
-    route: `/packages/${service}`,
-  });
+const words = (...parts: Array<string | undefined>): string => parts.filter(Boolean).join(' ');
 
-  for (const entity of pkg.entities ?? []) {
-    const route = entityRoute(service, entity.name);
-    docs.push({
-      id: `entity:${service}:${entity.name}`,
-      kind: 'entity',
-      name: entity.name,
-      description: entity.description ?? '',
-      package: service,
-      entityName: entity.name,
-      keywords: withSplit(`entity ${entity.stereotype ?? ''} ${entity.status ?? ''}`.trim(), entity.name),
-      route,
-    });
-
-    for (const attr of entity.attributes ?? []) {
-      docs.push({
-        id: `attr:${service}:${entity.name}:${attr.name}`,
-        kind: 'attribute',
-        name: attr.name,
-        description: attr.description ?? '',
-        package: service,
-        entityName: entity.name,
-        keywords: withSplit(`attribute ${entity.name} ${attr.type ?? ''}`.trim(), attr.name),
-        route,
-      });
-    }
-
-    for (const meta of entity.metadata ?? []) {
-      docs.push({
-        id: `meta:${service}:${entity.name}:${meta.name}`,
-        kind: 'metadata',
-        name: meta.name,
-        description: String(meta.value ?? ''),
-        package: service,
-        entityName: entity.name,
-        keywords: `metadata ${entity.name}`,
-        route,
-      });
-    }
-
-    // Inline entity-scoped rules (#106). Loosely typed — `rules` is `Rule[]`.
-    for (const rule of (entity.rules ?? []) as Array<{ uuid?: string; name?: string; description?: string; expression?: string }>) {
-      const rid = rule.uuid ?? `${entity.name}:${rule.name ?? 'rule'}`;
-      docs.push({
-        id: `rule:${service}:${rid}`,
-        kind: 'rule',
-        name: rule.name ?? 'rule',
-        description: rule.description || rule.expression || '',
-        package: service,
-        entityName: entity.name,
-        keywords: `rule ${entity.name}`,
-        route,
-      });
-    }
-  }
-
-  for (const rel of pkg.relationships ?? []) {
-    const label = rel.description || rel.type || 'relationship';
-    docs.push({
-      id: `rel:${service}:${rel.uuid}`,
-      kind: 'relationship',
-      name: label,
-      description: rel.description ?? '',
-      package: service,
-      entityName: '',
-      keywords: `relationship ${rel.type ?? ''} ${rel.stereotype ?? ''}`.trim(),
-      route: `/packages/${service}`,
-    });
-  }
-
-  for (const c of pkg.cases ?? []) {
-    docs.push({
-      id: `case:${c.uuid}`,
-      kind: 'case',
-      name: c.name,
-      description: c.description ?? '',
-      package: service,
-      entityName: '',
-      keywords: 'case',
-      route: `/cases/${c.uuid}`,
-    });
-  }
-
-  for (const subPackage of pkg.subPackages ?? []) {
-    docs.push(...packageToSearchDocs(subPackage, `${packagePath}/${subPackage.name}`));
-  }
-
-  return docs;
+/** Search documents of the whole model, or of one top-level package and the packages inside it. */
+export function modelToSearchDocs(reader: ModelReader, topPackage?: string): SearchDoc[] {
+  const docs = reader.model.packages
+    .filter((p) => topPackage === undefined || p.path.split('/')[0] === topPackage)
+    .flatMap((p) => new PackageDocs(reader, p).all());
+  return topPackage === undefined ? [...sharedDocs(reader), ...docs] : docs;
 }
 
-/** Convenience for callers holding an entity list rather than a Package. */
-export function entitiesToSearchDocs(pkgName: string, entities: Entity[]): SearchDoc[] {
-  return packageToSearchDocs({
-    id: pkgName,
-    name: pkgName,
-    entities,
-    subPackages: [],
-    relationships: [],
-  } as Package);
+/** What belongs to no package: shared data types, global rules and stereotypes. */
+function sharedDocs({ model }: ModelReader): SearchDoc[] {
+  const doc = (kind: SearchKind, id: string, name: string, description: string | undefined, keywords: string, route: string): SearchDoc =>
+    ({ id: `${kind}::${id}`, kind, name, description: description ?? '', package: '', entityName: '', keywords: withSplit(keywords, name), route });
+  return [
+    ...model.packagedElements.flatMap((t) => [
+      doc('type', t.name, t.name, t.description, words('type', t.metaclass, ...(t.generalizations ?? [])), '/types'),
+      ...literalsOf(t).map((l) => doc('literal', `${t.name}:${l.name}`, l.name, l.text, words('literal', t.name), '/types')),
+    ]),
+    ...(model.ownedRules ?? []).map((r, i) => doc('rule', r.id ?? `${i}`, r.name ?? 'rule', textOf(r), 'rule', '/rules')),
+    ...profilesInUse(model).flatMap((p) => p.stereotypes.map((s) =>
+      doc('stereotype', `${p.name}:${s.name}`, s.label ?? s.name, s.description, words('stereotype', p.label ?? p.name, s.domain, s.name), '/stereotypes'))),
+  ];
+}
+
+function profilesInUse(model: UmlModel): UmlProfile[] {
+  const wanted = new Set([...model.profileApplications, ...model.profiles.flatMap((p) => p.imports ?? [])]);
+  return [...BUILT_IN_PROFILES.map(profileToUml).filter((p) => wanted.has(p.name)), ...model.profiles.filter((p) => p.origin !== 'metadata')];
+}
+
+/** What each is called here, and the diagram it is on. */
+const SYSTEM_KINDS: Record<SystemMetaclass, [SearchKind, string]> = {
+  Actor: ['actor', 'use-case'], UseCase: ['use-case', 'use-case'], Component: ['component', 'component'],
+  Artifact: ['artifact', 'deployment'], Node: ['node', 'deployment'], Device: ['node', 'deployment'], ExecutionEnvironment: ['node', 'deployment'],
+};
+
+class PackageDocs {
+  private readonly docs: SearchDoc[] = [];
+  private readonly path: string;
+  private readonly scope: string;
+
+  constructor(private readonly reader: ModelReader, private readonly pkg: UmlPackage) {
+    this.path = pkg.path;
+    this.scope = packageScope(pkg.path);
+  }
+
+  all(): SearchDoc[] {
+    const { pkg, path } = this;
+    const route = `/packages/${path}`;
+    const unit = pkg.appliedStereotypes?.['governance::Unit']?.kind;
+    this.add('package', `package:${path}`, path, pkg.description, words('package', unit as string | undefined), route);
+    this.rules(pkg.ownedRules, '', route);
+    for (const e of pkg.packagedElements) {
+      if (isSystemElement(e)) this.systemElement(e);
+      else if (isSystemLink(e, this.scope, this.reader.index)) continue; // found by what it links
+      else if (e.metaclass === 'Association') this.association(e);
+      else if (e.metaclass === 'Package') {
+        const at = `/cases/${e.id}`;
+        this.add('case', `case:${e.id}`, e.name, e.description, words('case', ...(e.elementImports ?? [])), at);
+        this.rules(e.ownedRules, '', at);
+      } else if (e.metaclass === 'Signal') this.signal(e, '', route);
+      else if (isClassifier(e)) this.entity(e);
+    }
+    return this.docs;
+  }
+
+  private add(kind: SearchKind, id: string, name: string, description: string | undefined, keywords: string, route: string, entityName = ''): void {
+    this.docs.push({ id, kind, name, description: description ?? '', package: this.path, entityName, keywords: withSplit(keywords, name), route });
+  }
+
+  private entity(c: UmlClassifier): void {
+    const route = entityRoute(this.path, c.name);
+    const status = c.appliedStereotypes?.['governance::Lifecycle']?.status as string | undefined;
+    this.add('entity', `entity:${this.path}:${c.name}`, c.name, c.description,
+      words('entity', c.metaclass, ...this.stereotypes(c), status, ...(c.generalizations ?? []), ...(c.interfaceRealizations ?? [])), route, c.name);
+    this.contents(c, c.name, route, joinName(this.scope, c.name));
+    this.taggedValues(c, route);
+  }
+
+  /** What is inside a classifier. `owner` is the class whose page shows it, for one nested in it. */
+  private contents(c: UmlClassifier, owner: string, route: string, scope: string): void {
+    const nested = c.name === owner ? '' : c.name;
+    const id = (kind: string, name: string | undefined) => [kind, this.path, owner, ...(nested ? [nested] : []), name].join(':');
+    for (const a of c.ownedAttributes ?? []) {
+      const type = a.type === undefined ? undefined : this.reader.ref(a.type, scope).name;
+      this.add('attribute', id('attr', a.name), a.name ?? '', a.description, words('attribute', owner, nested, type, ...this.stereotypes(a), ...tagTexts(a)), route, owner);
+    }
+    literalsOf(c).forEach((l) => this.add('literal', id('literal', l.name), l.name, l.text, words('literal', owner, nested), route, owner));
+    for (const o of c.ownedOperations ?? []) {
+      this.add('operation', `operation:${o.id ?? id('', o.name)}`, o.name ?? '', o.description, words('operation action', owner, ...(o.ownedParameters ?? []).map((p) => p.name)), tab(route, 'actions'), owner);
+    }
+    c.ownedBehaviors?.forEach((m) => this.stateMachine(m, owner, route));
+    this.rules(c.ownedRules, owner, route);
+    for (const n of c.nestedClassifiers ?? []) {
+      if (n.metaclass === 'Signal') { this.signal(n, owner, route); continue; }
+      this.add('type', id('type', n.name), n.name, n.description, words('type', n.metaclass, owner), route, owner);
+      this.contents(n, owner, route, joinName(scope, n.name));
+    }
+  }
+
+  private signal(s: UmlClassifier, owner: string, route: string): void {
+    const payload = (s.ownedAttributes ?? []).map((a) => a.name);
+    this.add('signal', `signal:${s.id}`, s.name, s.description, words('signal event', owner, ...payload), tab(route, 'events'), owner);
+  }
+
+  private stateMachine(m: UmlStateMachine, owner: string, page: string): void {
+    const route = tab(page, 'state-machines');
+    const triggers = (m.transitions ?? []).flatMap((t) => [t.trigger, t.guard]);
+    this.add('state-machine', `state-machine:${m.id}`, m.name ?? '', m.description, words('state machine', owner, ...new Set(triggers)), route, owner);
+    const states = (list: UmlVertex[] = []): UmlVertex[] => list.flatMap((v) => [
+      ...(v.metaclass === 'Pseudostate' || v.appliedStereotypes?.['dico::AnyState'] ? [] : [v]), ...states(v.subvertices),
+    ]);
+    states(m.subvertices).forEach((v) => this.add('state', `state:${m.id}:${v.name}`, v.name ?? '', v.description, words('state', owner, m.name), route, owner));
+  }
+
+  private rules(list: UmlConstraint[] | undefined, owner: string, route: string): void {
+    list?.forEach((r, i) => {
+      const kind = r.appliedStereotypes?.['governance::BusinessRule'] ? 'rule' : 'constraint';
+      const name = r.name ?? kind;
+      this.add(kind, `${kind}:${this.path}:${r.id ?? `${owner}:${i}:${name}`}`, name, textOf(r), words(kind, owner, ...tagTexts(r)), kind === 'rule' ? tab(route, 'rules') : route, owner);
+    });
+  }
+
+  private systemElement(e: UmlSystemElement): void {
+    const [kind, view] = SYSTEM_KINDS[e.metaclass];
+    this.add(kind, `${kind}:${e.id}`, e.name, e.description, words(kind.replace('-', ' '), e.metaclass, ...this.stereotypes(e), ...(e.extensionPoints ?? [])),
+      `/diagram/${encodeURIComponent(this.path)}?view=${view}&of=${encodeURIComponent(e.id ?? '')}`);
+  }
+
+  private association(a: UmlAssociation): void {
+    const ends = a.memberEnds.map((end) => {
+      const type = end.type === undefined ? undefined : this.reader.ref(end.type, this.scope);
+      return { role: end.name, type: type?.name ?? '', many: end.multiplicity ?? '1', package: type?.package };
+    });
+    // The first end belongs to the class at the second one.
+    const [first, second] = ends;
+    const text = a.description ?? `${second.type} ${second.many} — ${first.type} ${first.many}`;
+    const lineage = a.appliedStereotypes?.['governance::Lineage'] ? 'lineage' : undefined;
+    this.add('relationship', `rel:${this.path}:${a.id}`, a.name ?? text, text,
+      words('relationship association', lineage, ...ends.flatMap((e) => [e.role, e.type]), ...this.stereotypes(a)),
+      second.package ? tab(entityRoute(second.package, second.type), 'relationships') : `/packages/${this.path}`);
+  }
+
+  /** Values recorded by the stereotypes of a class, each findable by its own name. */
+  private taggedValues(c: UmlClassifier, route: string): void {
+    for (const [key, tags] of Object.entries(c.appliedStereotypes ?? {})) {
+      if (key === 'governance::Lifecycle' || key === 'governance::TagSeverity') continue;
+      const [, stereotype] = key.split('::');
+      const isDefined = this.reader.stereotypes.isDefined(key);
+      const isKept = key === 'dico::Preserved';
+      for (const [tag, value] of Object.entries(isKept ? keptMetadata(tags) : tags ?? {})) {
+        const earlier = metadataOfTag('entity', key, tag);
+        this.add('metadata', `meta:${this.path}:${c.name}:${key}.${tag}`, isDefined && !isKept ? `${stereotype}.${tag}` : tag,
+          valueText(value), words('metadata tagged value', c.name, tag, earlier), tab(route, 'metadata'), c.name);
+      }
+    }
+  }
+
+  private stereotypes(e: UmlElement): string[] {
+    return this.reader.stereotypes.of(e.appliedStereotypes);
+  }
+}
+
+function keptMetadata(kept: Record<string, unknown>): Record<string, unknown> {
+  const list = Array.isArray(kept?.metadata) ? kept.metadata as Array<{ name?: string; value?: unknown }> : [];
+  return Object.fromEntries(list.filter((m) => m?.name).map((m) => [m.name, m.value]));
+}
+
+const textOf = (r: UmlConstraint): string | undefined =>
+  r.description ?? (typeof r.specification === 'object' ? r.specification.body : r.specification);
+
+function literalsOf(c: UmlClassifier): Array<{ name: string; text: string }> {
+  return (c.ownedLiterals ?? []).map((l) => (typeof l === 'string' ? { name: l, text: '' } : { name: l.name, text: words(l.label, l.description) }));
+}
+
+function valueText(value: unknown): string {
+  if (Array.isArray(value)) return value.map(valueText).join(', ');
+  return value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
+}
+
+/** Texts and lists of texts among an element's tagged values, such as its column name. */
+function tagTexts(e: UmlElement): string[] {
+  return Object.entries(e.appliedStereotypes ?? {})
+    .filter(([key]) => key !== 'dico::Preserved' && key !== 'governance::Lifecycle')
+    .flatMap(([, tags]) => Object.values(tags ?? {}).flat())
+    .filter((v): v is string => typeof v === 'string');
 }

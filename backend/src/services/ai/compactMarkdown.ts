@@ -16,6 +16,18 @@ const compactJson = (value: unknown): string => {
   return serialized === '{}' || serialized === '[]' ? '—' : code(serialized);
 };
 
+function umlLines(details: Record<string, any>): string[] {
+  const list = (refs: string[] | undefined) => (refs ?? []).map(code).join(', ');
+  const facts = [
+    details.kind && (details.kind !== 'class' || details.isAbstract) && `Kind: ${details.isAbstract ? 'abstract ' : ''}${details.kind}`,
+    details.extends?.length && `Extends: ${list(details.extends)}`,
+    details.implements?.length && `Implements: ${list(details.implements)}`,
+    details.literals?.length && `Literals: ${list(details.literals.map((l: any) => l.name))}`,
+    details.taggedValues?.length && `Tagged values: ${details.taggedValues.map((t: any) => `${code(t.name)} = ${compactJson(t.value)}`).join(', ')}`,
+  ];
+  return facts.flatMap((fact) => (fact ? ['', fact] : []));
+}
+
 export function entityDetailsToMarkdown(details: Record<string, any>): string {
   if (details.error) return `> Error: ${text(details.error)}`;
   if (details.ambiguous) {
@@ -46,7 +58,9 @@ export function entityDetailsToMarkdown(details: Record<string, any>): string {
     '',
     text(details.description) || '_No description._',
   ];
-  if (details.stereotype) lines.push('', `Stereotype: ${code(details.stereotype)}`);
+  const stereotypes = stereotypesOf(details);
+  if (stereotypes.length > 0) lines.push('', `Stereotype${stereotypes.length > 1 ? 's' : ''}: ${stereotypes.map(code).join(', ')}`);
+  lines.push(...umlLines(details));
   if (physical) {
     const qualified = [physical.schema, physical.tableName].filter(Boolean).join('.');
     lines.push('', `Physical table: ${code(qualified)}`);
@@ -59,6 +73,17 @@ export function entityDetailsToMarkdown(details: Record<string, any>): string {
     '|---|---|---|---|---|---|',
     ...(attrs.length ? attrs : ['| — | — | — | — | — | — |']),
   );
+  if (details.relationships?.length) {
+    lines.push(
+      '',
+      `## Relationships (${details.relationships.length})`,
+      '',
+      `| To | Role | Multiplicity there | Multiplicity here | This entity is | Stored as | Description |`,
+      '|---|---|---|---|---|---|---|',
+      ...details.relationships.map((r: any) =>
+        `| ${code(r.to)} | ${code(r.role)} | ${code(r.multiplicity)} | ${code(r.otherMultiplicity)} | ${r.is ? `${r.is} (${r.aggregation})` : '—'} | ${r.stored} | ${text(r.description) || '—'} |`),
+    );
+  }
   if (details.constraints?.length) {
     lines.push('', '## Constraints', '', ...details.constraints.map((constraint: unknown) => `- ${compactJson(constraint)}`));
   }
@@ -103,4 +128,5 @@ export function sqlSchemaToMarkdown(schema: Record<string, any>): string {
   }
   if (schema.note) lines.push('', `> ${text(schema.note)}`);
   return lines.join('\n');
-}
+}import { stereotypesOf } from '../../models/umlStructure.js';
+

@@ -4,27 +4,10 @@
  * without touching disk. Skips gracefully if node:sqlite is unavailable.
  */
 import { SearchIndex, toMatchQuery, searchIndexPathFor } from '../searchIndex.js';
-import type { Package } from '../../../models/Dictionary.js';
-import { documentationToSearchDocs } from '../searchDocuments.js';
+import { documentationToSearchDocs, modelToSearchDocs } from '../searchDocuments.js';
+import { readerOf, SHOP } from './shopModel.js';
 
-const ordering = {
-  id: 'ordering', name: 'ordering', description: 'Order lifecycle', subPackages: [], relationships: [],
-  entities: [
-    { uuid: 'u1', name: 'Order', description: 'Customer order containing items', attributes: [
-      { uuid: 'a1', name: 'orderTotal', description: 'total amount', type: 'decimal', required: true },
-    ], metadata: [] },
-    { uuid: 'u2', name: 'OrderItem', description: 'Line item within an order', attributes: [], metadata: [] },
-  ],
-} as unknown as Package;
-
-const catalog = {
-  id: 'catalog', name: 'catalog', description: 'Product catalog', subPackages: [], relationships: [],
-  entities: [
-    { uuid: 'u3', name: 'Product', description: 'A product for sale', attributes: [
-      { uuid: 'a2', name: 'sku', description: 'stock keeping unit', type: 'string', required: true },
-    ], metadata: [] },
-  ],
-} as unknown as Package;
+const shop = modelToSearchDocs(readerOf(SHOP));
 
 describe('toMatchQuery', () => {
   it('makes each token a prefix and ANDs them; strips metacharacters', () => {
@@ -66,7 +49,7 @@ describe('SearchIndex (in-memory)', () => {
 
   it('indexes and finds entities, ranking the name match first', () => {
     if (!guard()) return;
-    idx.rebuildFrom([ordering, catalog]);
+    idx.rebuildFrom(shop);
     expect(idx.count()).toBeGreaterThan(0);
     const hits = idx.search('order');
     expect(hits.length).toBeGreaterThan(0);
@@ -117,11 +100,8 @@ describe('SearchIndex (in-memory)', () => {
 
   it('reindexes a single package incrementally without touching others', () => {
     if (!guard()) return;
-    const renamed = {
-      ...ordering,
-      entities: [{ uuid: 'u1', name: 'PurchaseOrder', description: 'renamed', attributes: [], metadata: [] }],
-    } as unknown as Package;
-    idx.reindexPackage(renamed);
+    const renamed = { ...SHOP, 'ordering/package.uml.yaml': 'package: ordering\npackagedElements: [{ metaclass: Class, name: PurchaseOrder }]' };
+    idx.reindexPackage('ordering', modelToSearchDocs(readerOf(renamed), 'ordering'));
     expect(idx.search('PurchaseOrder').some((h) => h.name === 'PurchaseOrder')).toBe(true);
     expect(idx.search('OrderItem').some((h) => h.name === 'OrderItem')).toBe(false); // gone
     expect(idx.search('Product').some((h) => h.name === 'Product')).toBe(true); // catalog untouched
@@ -129,29 +109,22 @@ describe('SearchIndex (in-memory)', () => {
 
   it('removes a package entirely', () => {
     if (!guard()) return;
-    idx.removePackage('catalog');
+    idx.reindexPackage('catalog', []);
     expect(idx.search('Product')).toHaveLength(0);
   });
 
   it('reindexes and removes an entire nested package subtree', () => {
     if (!guard()) return;
-    const nested = {
-      ...ordering,
-      entities: [],
-      subPackages: [{
-        id: 'child', name: 'child', relationships: [], subPackages: [],
-        entities: [{ uuid: 'nested-1', name: 'NestedEntity', attributes: [], metadata: [] }],
-      }],
-    } as unknown as Package;
-    idx.rebuildFrom([nested]);
-    expect(idx.search('NestedEntity')[0]).toMatchObject({ package: 'ordering/child' });
+    idx.rebuildFrom(shop);
+    expect(idx.search('ArchivedOrder')[0]).toMatchObject({ package: 'ordering/archive' });
 
-    idx.reindexPackage({ ...nested, subPackages: [] } as unknown as Package);
-    expect(idx.search('NestedEntity')).toHaveLength(0);
+    const { 'ordering/archive/package.uml.yaml': _archive, ...rest } = SHOP;
+    idx.reindexPackage('ordering', modelToSearchDocs(readerOf(rest), 'ordering'));
+    expect(idx.search('ArchivedOrder')).toHaveLength(0);
 
-    idx.rebuildFrom([nested]);
-    idx.removePackage('ordering');
-    expect(idx.search('NestedEntity')).toHaveLength(0);
+    idx.rebuildFrom(shop);
+    idx.reindexPackage('ordering', []);
+    expect(idx.search('ArchivedOrder')).toHaveLength(0);
   });
 
   it('returns [] for a blank query', () => {

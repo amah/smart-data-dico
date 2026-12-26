@@ -10,13 +10,12 @@
 //
 // Total: 47 typed commands, including physical impact preview and migration export.
 
+import type { ModelChanges } from '../types/changes';
 import { host } from './bootstrap';
 import type { Stereotype, Case, ResolvedCase, GraphData, Rule } from '../types';
 import type { RuleListFilters } from '../plugins/data-dictionary/services/RuleService';
 import type {
-  LogicalDiffOperand,
   PhysicalDiffSource,
-  LogicalDiffResult,
   PhysicalDiffResult,
   PhysicalDiffAllResult,
   PhysicalConfig,
@@ -46,7 +45,7 @@ import type {
   GitBranchListDTO,
   GitLogEntryDTO,
 } from '../plugins/git/services/GitService';
-import type { SaveResult } from '../plugins/data-dictionary/services/PublishService';
+import type { PreviewedResult, SavePreview, SaveResult, VersionChangePreview } from '../plugins/data-dictionary/services/PublishService';
 import type { SearchCommandResult } from '../plugins/search/searchPlugin';
 
 export interface CommandMap {
@@ -77,9 +76,9 @@ export interface CommandMap {
   };
 
   // ── Diff (data-dictionary) ───────────────────────────────────────────
-  'data-dictionary.diff.getLogical': {
-    input: { left: LogicalDiffOperand; right: LogicalDiffOperand };
-    output: LogicalDiffResult;
+  'data-dictionary.diff.getChanges': {
+    input: { before: string; after: string };
+    output: ModelChanges;
   };
   'data-dictionary.diff.getPhysicalConfig': {
     input: { service: string };
@@ -167,10 +166,14 @@ export interface CommandMap {
   'data-dictionary.git.push': { input: { remote?: string }; output: void; };
 
   // ── Save & Publish (PublishService composites) ──────────────────────────
+  'data-dictionary.publish.previewSave': { input: void; output: SavePreview; };
   'data-dictionary.publish.save': { input: { message: string }; output: SaveResult; };
   'data-dictionary.publish.publish': { input: { remote?: string }; output: void; };
   'data-dictionary.publish.sync': { input: { remote?: string }; output: void; };
-  'data-dictionary.publish.revert': { input: { commitHash: string }; output: { newCommitHash?: string }; };
+  'data-dictionary.publish.previewRevert': { input: { commitHash: string }; output: VersionChangePreview; };
+  'data-dictionary.publish.revert': { input: { commitHash: string; previewed?: PreviewedResult }; output: { newCommitHash?: string }; };
+  'data-dictionary.publish.previewMerge': { input: { source: string }; output: VersionChangePreview; };
+  'data-dictionary.publish.merge': { input: { source: string; previewed: PreviewedResult }; output: { commit: string }; };
 
   // ── Cases (data-dictionary) — #161 ───────────────────────────────────
   'data-dictionary.case.list': { input: void; output: Case[]; };

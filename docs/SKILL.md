@@ -11,11 +11,15 @@ These dictionary projects are usually separate from the application source: they
 the data files, not the app's TypeScript. This skill works in any such project.
 
 This skill folder bundles the project's docs. The authoritative format spec is
-**`format-reference.md`** (read it first); `user-guide.md`, `api-reference.md`,
+**`uml-format.md`** for projects in the UML format and **`format-reference.md`** for the earlier one; `user-guide.md`, `api-reference.md`,
 `deployment.md`, and `adr/` provide supporting context.
 
 ## Step 0 — orient
 
+0. Open `dico.config.json`. If it has `"format": "uml"`, the model is in `*.uml.yaml` files: follow
+   **`uml-format.md`** instead, and ignore the file layout, key names and UUID rules below. Never
+   add `*.model.yaml` or `package.yaml` files to such a project. The three governance concepts
+   still apply. Everything else on this page is about the earlier format.
 1. Read **`format-reference.md`** (in this skill's directory) for the section you're touching.
 2. If an example already exists in the project (another package's `*.model.yaml`,
    `relationships.model.yaml`, etc.), mirror its style and conventions.
@@ -61,21 +65,28 @@ This skill folder bundles the project's docs. The authoritative format spec is
 
 - **Entity** (`entities:` in `<Name>.model.yaml`): `uuid`, `name`, `attributes` required. Use
   `type: object` → `properties:` (keyed map) and `type: array` → `items:` for nested shapes; every
-  nested attribute still needs its own `uuid`. Avoid legacy `id`/`microservice`/`version`/inline
+  nested attribute still needs its own `uuid`. An entity is a UML class by default; optional
+  fields say more (`format-reference.md` §3.1): `kind` (`interface`, `dataType`, `enumeration`),
+  `isAbstract`, `extends` (same kind, no cycles), `implements` (interfaces only) and `literals`
+  (an enumeration's values). Avoid legacy `id`/`microservice`/`version`/inline
   `relationships` fields some older files still carry.
 - **Attribute type**: a standard `AttributeType` (`string number integer boolean datetime date
   time date-time timestamp duration enum object array uuid`) **or** a derived-type name declared
   in `dico.config.json.types[]`. For a reusable validated type, add it there (`basedOn` +
   `validation`) instead of repeating validation on every attribute.
 - **Relationship** (`relationships.model.yaml`): prefer the symmetric `ends: [ {entity,
-  cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`. Keep `source`/`target` only
+  cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`; an exact UML `multiplicity`
+  (`1`, `0..1`, `1..*`, `2..5`, `"*"`) can replace it. Each end describes its own entity: `role` is
+  that entity's field for reaching the other end, and `aggregation: composite|shared` goes on the
+  end of the whole, whose multiplicity is then `1` or `0..1` when composite. Keep `source`/`target` only
   when matching existing legacy data in the same file.
 - **Rule** (`rules.model.yaml` or inlined on the entity): kebab-case `name`, markdown
   `description`, `severity` (info|warning|error), `enforcement` (save|process|advisory), `scope`,
   and ≥1 `targets[]`. Scope-specific field required: `entityUuid` / `packageName` / `caseUuid`.
   `process` enforcement needs a `process-stage-field` metadata entry.
 - **Case** (`<Name>.case.yaml`): `uuid`, `name`, `rootEntities` (entity UUIDs); annotate paths via
-  `nodes[]` (`traverse`/`exclude`/`metadata`).
+  `nodes[]`. Parts come along by themselves; `traverse: true` adds a linked entity, `traverse: false`
+  leaves a part out, `exclude: true` hides it, and `metadata` notes something.
 - **Action** (`<Name>.actions.yaml`): `uuid`, `name`, `ownerRef` (entity UUID); flow steps must use
   a valid `kind` (`assign emitEvent invokeAction branch wait callExternal`) with that kind's fields.
   `invokeAction.actionRef` must resolve within the package. Modeling only — strings are opaque.
@@ -91,7 +102,12 @@ This skill folder bundles the project's docs. The authoritative format spec is
   expanding wildcard edges. State machines are modeling-only and are not executed.
 - **Stereotype**: canonical form is a **schema-entity** under `.dico/schemas/<slug>.entity.yaml`
   tagged `stereotype: metadata-schema`, with an `appliesTo` metadata entry and `displayName` when
-  the label differs from the slug. UUIDs are minted once and never regenerated. The legacy
+  the label differs from the slug. Stereotypes can also come from a UML profile: the built-in `ddd`
+  (`"profiles": ["ddd"]` in `dico.config.json`) or the project's own in `.dico/profiles/<name>.yaml`
+  (§8.1). Use one that fits the element's kind and store its required tagged values in the
+  element's `metadata`. An element can have several: `stereotype` is the main one and
+  `additionalStereotypes` lists the others. A stereotype that only records data (security level,
+  ownership…) has `showInDiagrams: false`, so diagrams don't show it. UUIDs are minted once and never regenerated. The legacy
   `.dico/stereotypes.yaml` is usually `[]`.
 
 ## Views — hiding & styling (non-destructive, `dico.config.json` + reserved metadata)

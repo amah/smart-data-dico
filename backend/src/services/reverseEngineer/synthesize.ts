@@ -13,12 +13,16 @@
  * provenance/drift land as `re.*` metadata.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { createHash } from 'crypto';
 import { parse as yamlParse, stringify as yamlStringify } from 'yaml';
 import { AttributeType } from '../../models/EntitySchema.js';
 import type { CIRElement } from './types.js';
 import type { JiraIssue } from './jira.js';
+import { dictionaryToUml } from '../../uml/convert.js';
+import { CONFIG, UmlProject } from '../../uml/project.js';
+import { projectName, readProject } from '../../uml/projectFolder.js';
 
 interface Meta { name: string; value: unknown }
 
@@ -139,11 +143,49 @@ function mergeMeta(existing: Meta[] | undefined, desired: Meta[]): Meta[] {
   return [...human, ...desired];
 }
 
+/**
+ * New projects are in the UML format, and one that exists keeps its format.
+ * The emitter below writes the earlier format, so for UML it works on a
+ * temporary copy, and what it changed there goes into the UML files.
+ */
 export function emitDicoProject(elements: CIRElement[], outDir: string, opts: EmitOptions = {}): EmitResult {
+  const root = path.resolve(outDir);
+  const texts = fs.existsSync(path.join(root, CONFIG)) ? readProject(root).text : undefined;
+  if (texts && JSON.parse(texts.get(CONFIG)!).format !== 'uml') return emitDictionary(elements, root, opts);
+
+  const project = texts && UmlProject.open(texts);
+  const before = new Map([...(project?.view ?? [])].map(([file, doc]) => [file, JSON.stringify(doc)]));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-emit-'));
+  try {
+    before.forEach((text, file) => writeFile(work, file, text));
+    const result = emitDictionary(elements, work, opts);
+    const after = readProject(work).text;
+    let files: Map<string, string | undefined>;
+    if (project) {
+      // The settings and stereotypes of a project that exists aren't the emitter's to reset.
+      const changed = [...after].filter(([file, text]) => before.get(file) !== text && file !== CONFIG && !file.startsWith('.dico/'));
+      files = project.edit(new Map(changed.map(([file, text]) => [file, yamlParse(text)]))).files;
+    } else {
+      const converted = dictionaryToUml(after, projectName(root));
+      if (converted.losses.length > 0) throw new Error(`The model can't be written in the UML format: ${converted.losses.slice(0, 5).join('; ')}`);
+      files = converted.files;
+    }
+    files.forEach((text, file) => (text === undefined ? fs.rmSync(path.join(root, file), { force: true }) : writeFile(root, file, text)));
+    return { ...result, projectDir: root };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function writeFile(root: string, file: string, text: string): void {
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), text);
+}
+
+function emitDictionary(elements: CIRElement[], root: string, opts: EmitOptions): EmitResult {
   const mode = opts.mode ?? 'overwrite';
   const pkg = opts.packageName ?? 'reverse-engineered';
   const { entities, relationships } = buildDesired(elements, opts.issues ?? new Map());
-  const root = path.resolve(outDir);
 
   // Build the canonical entity object from a desired entity (overwrite / new).
   const toEntityObj = (d: DesiredEntity): Record<string, unknown> => ({

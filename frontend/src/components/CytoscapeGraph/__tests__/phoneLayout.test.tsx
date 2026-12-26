@@ -64,7 +64,7 @@ describe('diagram on a phone', () => {
   it('adds an entity without opening the options', async () => {
     const onAddEntity = vi.fn();
     renderToolbar({ onAddEntity });
-    await userEvent.click(screen.getByRole('button', { name: '+ Entity' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add entity' }));
     expect(onAddEntity).toHaveBeenCalledOnce();
   });
 
@@ -175,13 +175,15 @@ describe('diagram on a phone', () => {
 });
 
 describe('diagram on a desktop', () => {
-  it('keeps the full toolbar, open legend and resizable panel', () => {
-    renderToolbar();
+  it('shows the choice of attributes, an open legend and a resizable panel', () => {
+    const onToggleMembers = vi.fn();
+    renderToolbar({ onToggleMembers });
     render(<CytoscapeLegend serviceColorMap={{ orders: '#336699' }} />);
     render(<CytoscapeInfoPanel data={entity as never} onClose={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: 'Dagre' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Options' })).not.toBeInTheDocument();
+    act(() => screen.getByRole('button', { name: 'Attributes' }).click());
+    expect(onToggleMembers).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Options' })).toBeInTheDocument();
     expect(screen.getByText('Packages')).toBeInTheDocument();
     expect(screen.getByRole('separator')).toBeInTheDocument();
   });

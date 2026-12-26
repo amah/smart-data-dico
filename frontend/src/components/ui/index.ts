@@ -1,3 +1,5 @@
+export { default as AddMenu } from './AddMenu';
+export { default as HeaderTools, HeaderSelect, HeaderToolsPlace, TOOL_BUTTON } from './HeaderTools';
 /**
  * Design-system primitives (Phase 2).
  *

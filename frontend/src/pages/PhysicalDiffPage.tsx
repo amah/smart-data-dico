@@ -885,7 +885,6 @@ const EntityRows = ({ entity, isExpanded, hasChildren, gapCount, onToggle }: Ent
     <div role="row" style={{ display: 'contents' }}>
       <div
         role="cell"
-        onClick={hasChildren ? onToggle : undefined}
         style={{
           padding: '0 10px',
           height: 'var(--row-height, 36px)',
@@ -893,22 +892,28 @@ const EntityRows = ({ entity, isExpanded, hasChildren, gapCount, onToggle }: Ent
           alignItems: 'center',
           gap: 6,
           borderBottom: '1px solid var(--border)',
-          cursor: hasChildren ? 'pointer' : 'default',
           fontWeight: 500,
         }}
       >
         {hasChildren ? (
-          <Icon
-            name="chevron"
-            size={10}
-            style={{
-              transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
-              color: 'var(--text-subtle)',
-              transition: 'transform var(--dur-fast)',
-            }}
-          />
-        ) : <span style={{ width: 10 }} />}
-        <span className="mono">{entity.entityName}</span>
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            onClick={onToggle}
+            className="inline-flex items-center gap-1.5 flex-1 self-stretch text-left"
+          >
+            <Icon
+              name="chevron"
+              size={10}
+              style={{
+                transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
+                color: 'var(--text-subtle)',
+                transition: 'transform var(--dur-fast)',
+              }}
+            />
+            <span className="mono">{entity.entityName}</span>
+          </button>
+        ) : <span className="mono" style={{ marginLeft: 16 }}>{entity.entityName}</span>}
         {entity.physicalTableName && entity.physicalTableName !== entity.entityName && (
           <span
             className="mono"

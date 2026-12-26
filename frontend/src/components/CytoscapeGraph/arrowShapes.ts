@@ -1,81 +1,62 @@
 /**
- * UML-style edge decorations for relationship edges (#uml).
+ * UML-style decorations of association edges (#uml).
  *
- * Two distinctions are drawn:
- *   - Navigability — an arrowhead points at a navigable (named) end. A
- *     relationship navigable BOTH ways is, by UML convention, a plain line with
- *     NO arrowheads; only a one-way relationship shows a single open arrow.
- *   - Composition vs reference — a relationship with strong ownership /
- *     lifecycle (`orm.orphanRemoval`, or cascade ALL/REMOVE) is a composition:
- *     a filled diamond at the whole (the "one" side). Everything else is a plain
- *     reference (association) decorated only by navigability.
+ *   - Navigability: an arrowhead points at the classifier that can be reached,
+ *     which is one whose end has a name. An association navigable BOTH ways is,
+ *     by UML convention, a plain line with NO arrowheads.
+ *   - Aggregation: an end that is `composite` or `shared` belongs to a whole, so
+ *     the diamond, filled or hollow, sits at the opposite end.
+ *   - In the ORM view, a mapping with strong ownership (`orphanRemoval`, or
+ *     cascade ALL/REMOVE) counts as a composition too, unless the model states
+ *     an aggregation.
  *
  * Pure functions — unit-tested in isolation.
  */
-import type { MetadataEntry } from '../../types';
-import { readMetaList, readMetaFlag } from './elementMeta';
+import { parseMultiplicity } from '../../utils/uml';
+import { tagFlag, tagList } from '../../utils/umlElement';
+import type { DiagramEdge, DiagramEnd } from './diagramModel';
 
-export type ArrowShape = 'none' | 'vee' | 'diamond';
+export type ArrowShape = 'none' | 'vee' | 'diamond' | 'diamond-hollow';
+export interface Arrows { sourceArrow: ArrowShape; targetArrow: ArrowShape }
+type Ends = Pick<DiagramEdge, 'sourceEnd' | 'targetEnd'>;
 
-interface Navigable {
-  arrowAtSource: boolean;
-  arrowAtTarget: boolean;
+const MAPPED = 'persistence::MappedAssociation';
+
+/** Navigable both ways → no arrowheads; one way → a single open arrow at the end it reaches. */
+export function navigabilityArrows({ sourceEnd, targetEnd }: Ends): Arrows {
+  const toSource = !!sourceEnd.name?.trim();
+  const toTarget = !!targetEnd.name?.trim();
+  return { sourceArrow: toSource && !toTarget ? 'vee' : 'none', targetArrow: toTarget && !toSource ? 'vee' : 'none' };
 }
 
-interface Cardinalitied {
-  sourceCardinality?: string;
-  targetCardinality?: string;
+/** The diamond stated by the model, or null when neither end is a part. */
+function aggregationArrows({ sourceEnd, targetEnd }: Ends): Arrows | null {
+  const wholeOf = (part: DiagramEnd): ArrowShape => (part.aggregation === 'composite' ? 'diamond' : part.aggregation === 'shared' ? 'diamond-hollow' : 'none');
+  const arrows = { sourceArrow: wholeOf(targetEnd), targetArrow: wholeOf(sourceEnd) };
+  return arrows.sourceArrow === 'none' && arrows.targetArrow === 'none' ? null : arrows;
 }
 
-/**
- * Navigability arrows for a plain reference: bidirectional (both ends
- * navigable) → no arrowheads; one-way → a single open arrow (vee) at the
- * navigable end.
- */
-export function referenceArrows(e: Navigable): { sourceArrow: ArrowShape; targetArrow: ArrowShape } {
-  const bidirectional = e.arrowAtSource && e.arrowAtTarget;
-  return {
-    sourceArrow: !bidirectional && e.arrowAtSource ? 'vee' : 'none',
-    targetArrow: !bidirectional && e.arrowAtTarget ? 'vee' : 'none',
-  };
+/** Structural view: the model's diamond, else navigability. */
+export const structuralArrows = (e: Ends): Arrows => aggregationArrows(e) ?? navigabilityArrows(e);
+
+/** Whether the mapping makes one side live and die with the other. */
+export function isMappedComposition(e: Pick<DiagramEdge, 'appliedStereotypes'>): boolean {
+  const cascade = tagList(e, MAPPED, 'cascade');
+  return tagFlag(e, MAPPED, 'orphanRemoval') || cascade.includes('ALL') || cascade.includes('REMOVE');
 }
 
-/** A UML composition — strong ownership + lifecycle (orphanRemoval, or cascade ALL/REMOVE). */
-export function isComposition(metadata: MetadataEntry[] | undefined): boolean {
-  const cascade = readMetaList(metadata, 'orm.cascade');
-  return (
-    readMetaFlag(metadata, 'orm.orphanRemoval') ||
-    cascade.includes('ALL') ||
-    cascade.includes('REMOVE')
-  );
-}
+const isMany = (end: DiagramEnd): boolean => (parseMultiplicity(end.multiplicity ?? '1')?.upper ?? 1) > 1;
 
-/** The "whole"/container end of a composition — the `one` side (one whole owns many parts). */
-export function compositionWholeEnd(e: Cardinalitied): '' | 'source' | 'target' {
-  const s = e.sourceCardinality;
-  const t = e.targetCardinality;
-  if (s === 'one' && t === 'many') return 'source';
-  if (t === 'one' && s === 'many') return 'target';
-  if (s === 'one' && t === 'one') return 'source';
-  return ''; // many-to-many or unknown — not a composition shape
-}
-
-/**
- * Decorate an association edge: a filled diamond at the whole for a composition,
- * else navigability arrows for a plain reference.
- */
-export function associationArrows(
-  e: Navigable & Cardinalitied & { metadata?: MetadataEntry[] },
-): { sourceArrow: ArrowShape; targetArrow: ArrowShape; edgeType: 'composition' | 'reference' } {
-  if (isComposition(e.metadata)) {
-    const whole = compositionWholeEnd(e);
-    if (whole) {
-      return {
-        sourceArrow: whole === 'source' ? 'diamond' : 'none',
-        targetArrow: whole === 'target' ? 'diamond' : 'none',
-        edgeType: 'composition',
-      };
-    }
+/** ORM view: as the structural one, plus the compositions the mapping implies. The whole is the side there is one of. */
+export function mappedArrows(e: Ends & Pick<DiagramEdge, 'appliedStereotypes'>): Arrows & { edgeType: 'composition' | 'reference' } {
+  const stated = aggregationArrows(e);
+  if (stated) {
+    const isOwned = stated.sourceArrow === 'diamond' || stated.targetArrow === 'diamond';
+    return { ...stated, edgeType: isOwned ? 'composition' : 'reference' };
   }
-  return { ...referenceArrows(e), edgeType: 'reference' };
+  if (isMappedComposition(e)) {
+    if (!isMany(e.sourceEnd)) return { sourceArrow: 'diamond', targetArrow: 'none', edgeType: 'composition' };
+    if (!isMany(e.targetEnd)) return { sourceArrow: 'none', targetArrow: 'diamond', edgeType: 'composition' };
+  }
+  return { ...navigabilityArrows(e), edgeType: 'reference' };
 }

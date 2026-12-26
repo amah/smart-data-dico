@@ -1,46 +1,38 @@
 /**
- * Inheritance ("is-a") edges from `orm.extends` (#185).
- *
- * Extracted so both the structural builder and the ORM overlay can render the
- * same connection set (a subclass→superclass generalization is part of the
- * structure). Decision 5: inheritance is NOT a relationship — these edges are
- * generated here, never promoted to a relationship `type`, never mixed with
- * associations. `orm.extends` is an entityRef (a uuid or an entity name),
- * resolved against the nodes by id then by name; unresolved parents are dropped.
+ * Generalization ("is-a") edges, and realization edges to interfaces (#185).
+ * Neither is an association, so they are a kind of edge of their own. Those to a
+ * classifier that isn't on the canvas are left out.
  */
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode } from '../../types';
-import { readMetaString } from './elementMeta';
+import { tagText } from '../../utils/umlElement';
+import type { DiagramNode } from './diagramModel';
 
 /** Inheritance strategy declared on a class (the `@Inheritance` on the root). */
-export function logicalInheritanceStrategy(node: GraphNode): string {
-  return readMetaString(node.data?.metadata, 'orm.inheritanceStrategy') || '';
+export function inheritanceStrategy(node: DiagramNode): string {
+  return tagText(node.data, 'persistence::MappedClass', 'inheritanceStrategy') ?? '';
 }
 
-export function buildInheritanceEdges(nodes: GraphNode[]): ElementDefinition[] {
+export function buildInheritanceEdges(nodes: DiagramNode[]): ElementDefinition[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const byName = new Map(nodes.map((n) => [n.label, n]));
-  const edges: ElementDefinition[] = [];
-
-  for (const child of nodes) {
-    const ext = readMetaString(child.data?.metadata, 'orm.extends');
-    if (!ext) continue;
-    const parent = byId.get(ext) || byName.get(ext);
-    if (!parent || parent.id === child.id) continue;
-    edges.push({
-      group: 'edges',
-      data: {
-        id: `isa:${child.id}->${parent.id}`,
-        source: child.id,
-        target: parent.id,
-        edgeKind: 'inheritance',
-        // No association annotation / cardinality on an is-a edge; the root's
-        // strategy (if any) labels the edge so it reads at the superclass end.
-        label: logicalInheritanceStrategy(parent),
-        sourceEndLabel: '',
-        targetEndLabel: '',
-      },
+  return nodes.flatMap((child) => {
+    const edgesTo = (refs: Array<{ id?: string }> = [], realization: boolean) => [...new Set(refs.map((r) => r.id))].flatMap((id) => {
+      const parent = id !== undefined && id !== child.id ? byId.get(id) : undefined;
+      if (!parent) return [];
+      return {
+        group: 'edges' as const,
+        data: {
+          id: `${realization ? 'real' : 'isa'}:${child.id}->${parent.id}`,
+          source: child.id,
+          target: parent.id,
+          edgeKind: 'inheritance',
+          ...(realization && { realization: true }),
+          // The root's strategy, if any, reads at the superclass end.
+          label: realization ? '' : inheritanceStrategy(parent),
+          sourceEndLabel: '',
+          targetEndLabel: '',
+        },
+      };
     });
-  }
-  return edges;
+    return [...edgesTo(child.data?.generalizations, false), ...edgesTo(child.data?.interfaceRealizations, true)];
+  });
 }

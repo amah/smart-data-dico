@@ -1,23 +1,25 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { Relationship, RelationshipEnd, RelationshipEndNamed, Cardinality, Stereotype } from '../types';
+import { AggregationKind, Relationship, RelationshipEnd, RelationshipEndNamed, Cardinality, Stereotype } from '../types';
+import { MULTIPLICITY_HELP, aggregationOf, multiplicityOf, parseMultiplicity, setMultiplicity } from '../utils/uml';
+import { MultiplicityOptions } from './MultiplicityInput';
 import { servicesApi, relationshipApi, stereotypeApi } from '../services/api';
 
 interface RelationshipFormData {
   description: string;
   stereotype: string;
   sourceEntity: string;
-  sourceCardinality: Cardinality;
+  sourceMultiplicity: string;
   sourceName: string;
   sourceReferenceAttributes: string;
-  /** This end is the composition OWNER (the whole); the other end is its part. */
-  sourceComposition: boolean;
+  /** What this end is to the other: the whole it belongs to, or nothing special. */
+  sourceAggregation: AggregationKind;
   targetEntity: string;
-  targetCardinality: Cardinality;
+  targetMultiplicity: string;
   targetName: string;
   targetReferenceAttributes: string;
-  targetComposition: boolean;
+  targetAggregation: AggregationKind;
 }
 
 interface RelationshipEditorProps {
@@ -38,34 +40,52 @@ function toFormData(rel: Relationship): RelationshipFormData {
       description: rel.description || '',
       stereotype: rel.stereotype || '',
       sourceEntity: a.entity,
-      sourceCardinality: a.cardinality,
+      sourceMultiplicity: multiplicityOf(a),
       sourceName: a.role || '',
       sourceReferenceAttributes: (a.referenceAttributes || []).join(', '),
-      sourceComposition: a.stereotype === 'composition',
+      sourceAggregation: aggregationOf(a),
       targetEntity: b.entity,
-      targetCardinality: b.cardinality,
+      targetMultiplicity: multiplicityOf(b),
       targetName: b.role || '',
       targetReferenceAttributes: (b.referenceAttributes || []).join(', '),
-      targetComposition: b.stereotype === 'composition',
+      targetAggregation: aggregationOf(b),
     };
   }
   return {
     description: rel.description || '',
     stereotype: rel.stereotype || '',
     sourceEntity: rel.source.entity,
-    sourceCardinality: rel.source.cardinality,
+    sourceMultiplicity: multiplicityOf(rel.source),
     sourceName: rel.source.name || '',
     sourceReferenceAttributes: (rel.source.referenceAttributes || []).join(', '),
-    sourceComposition: rel.source.stereotype === 'composition',
+    sourceAggregation: aggregationOf(rel.source),
     targetEntity: rel.target.entity,
-    targetCardinality: rel.target.cardinality,
+    targetMultiplicity: multiplicityOf(rel.target),
     targetName: rel.target.name || '',
     targetReferenceAttributes: (rel.target.referenceAttributes || []).join(', '),
-    targetComposition: rel.target.stereotype === 'composition',
+    targetAggregation: aggregationOf(rel.target),
   };
 }
 
-function toRelationship(data: RelationshipFormData, uuid: string): Relationship {
+/** The UML part of an end. Values the user didn't touch keep their stored spelling. */
+function umlOf(stored: RelationshipEnd | RelationshipEndNamed | undefined, multiplicity: string, aggregation: AggregationKind) {
+  const { cardinality, multiplicity: exact } = setMultiplicity({
+    cardinality: stored?.cardinality ?? Cardinality.ONE,
+    multiplicity: stored?.multiplicity,
+  }, multiplicity);
+  const same = !!stored && aggregationOf(stored) === aggregation;
+  const stereotype = same || stored?.stereotype !== 'composition' ? stored?.stereotype : undefined;
+  const kind = same ? stored?.aggregation : aggregation === 'none' ? undefined : aggregation;
+  return {
+    cardinality,
+    ...(exact !== undefined && { multiplicity: exact }),
+    ...(kind && { aggregation: kind }),
+    ...(stereotype && { stereotype }),
+    ...(stored?.additionalStereotypes && { additionalStereotypes: stored.additionalStereotypes }),
+  };
+}
+
+function toRelationship(data: RelationshipFormData, uuid: string, stored?: Relationship): Relationship {
   const parseAttrs = (raw: string): string[] | undefined => {
     const trimmed = raw.trim();
     if (!trimmed) return undefined;
@@ -76,39 +96,47 @@ function toRelationship(data: RelationshipFormData, uuid: string): Relationship 
   // compat readers until all consumers switch.
   const endA: RelationshipEndNamed = {
     entity: data.sourceEntity,
-    cardinality: data.sourceCardinality,
+    ...umlOf(stored?.ends?.[0] ?? stored?.source, data.sourceMultiplicity, data.sourceAggregation),
     ...(data.sourceName.trim() && { role: data.sourceName.trim() }),
     ...(parseAttrs(data.sourceReferenceAttributes) && {
       referenceAttributes: parseAttrs(data.sourceReferenceAttributes),
     }),
-    ...(data.sourceComposition && { stereotype: 'composition' }),
   };
   const endB: RelationshipEndNamed = {
     entity: data.targetEntity,
-    cardinality: data.targetCardinality,
+    ...umlOf(stored?.ends?.[1] ?? stored?.target, data.targetMultiplicity, data.targetAggregation),
     ...(data.targetName.trim() && { role: data.targetName.trim() }),
     ...(parseAttrs(data.targetReferenceAttributes) && {
       referenceAttributes: parseAttrs(data.targetReferenceAttributes),
     }),
-    ...(data.targetComposition && { stereotype: 'composition' }),
   };
   const source: RelationshipEnd = {
     entity: endA.entity,
     cardinality: endA.cardinality,
+    ...(endA.multiplicity !== undefined && { multiplicity: endA.multiplicity }),
+    ...(endA.aggregation && { aggregation: endA.aggregation }),
     ...(endA.role && { name: endA.role }),
     ...(endA.referenceAttributes && { referenceAttributes: endA.referenceAttributes }),
     ...(endA.stereotype && { stereotype: endA.stereotype }),
+    ...(endA.additionalStereotypes && { additionalStereotypes: endA.additionalStereotypes }),
   };
   const target: RelationshipEnd = {
     entity: endB.entity,
     cardinality: endB.cardinality,
+    ...(endB.multiplicity !== undefined && { multiplicity: endB.multiplicity }),
+    ...(endB.aggregation && { aggregation: endB.aggregation }),
     ...(endB.role && { name: endB.role }),
     ...(endB.referenceAttributes && { referenceAttributes: endB.referenceAttributes }),
     ...(endB.stereotype && { stereotype: endB.stereotype }),
+    ...(endB.additionalStereotypes && { additionalStereotypes: endB.additionalStereotypes }),
   };
 
   return {
     uuid,
+    // Not on this form, so carried over.
+    ...(stored?.type && { type: stored.type }),
+    ...(stored?.metadata && { metadata: stored.metadata }),
+    ...(stored?.additionalStereotypes && { additionalStereotypes: stored.additionalStereotypes }),
     ...(data.description.trim() && { description: data.description.trim() }),
     ...(data.stereotype && { stereotype: data.stereotype }),
     ends: [endA, endB],
@@ -117,19 +145,27 @@ function toRelationship(data: RelationshipFormData, uuid: string): Relationship 
   };
 }
 
+/**
+ * Options load after the form is filled, and a `<select>` drops a value it has
+ * no option for. So the stored value always gets one.
+ */
+function withStored<T>(options: T[], value: string | undefined, make: (value: string) => T, idOf: (option: T) => string): T[] {
+  return !value || options.some((o) => idOf(o) === value) ? options : [make(value), ...options];
+}
+
 const defaultFormValues: RelationshipFormData = {
   description: '',
   stereotype: '',
   sourceEntity: '',
-  sourceCardinality: Cardinality.ONE,
+  sourceMultiplicity: '1',
   sourceName: '',
   sourceReferenceAttributes: '',
-  sourceComposition: false,
+  sourceAggregation: 'none',
   targetEntity: '',
-  targetCardinality: Cardinality.MANY,
+  targetMultiplicity: '*',
   targetName: '',
   targetReferenceAttributes: '',
-  targetComposition: false,
+  targetAggregation: 'none',
 };
 
 const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, entityProp }: RelationshipEditorProps) => {
@@ -144,7 +180,7 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
   // here is what makes cross-package relationships round-trip correctly.
   const [availableEntities, setAvailableEntities] = useState<Array<{ uuid: string; label: string }>>([]);
   const [loadingEntities, setLoadingEntities] = useState(false);
-  const [relationshipStereotypes, setRelationshipStereotypes] = useState<Stereotype[]>([]);
+  const [relationshipStereotypes, setRelationshipStereotypes] = useState<Pick<Stereotype, 'id' | 'name'>[]>([]);
 
   useEffect(() => {
     stereotypeApi.getAll('relationship').then(setRelationshipStereotypes).catch(() => {});
@@ -204,7 +240,7 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
       setError(null);
 
       const uuid = initialData?.uuid || crypto.randomUUID();
-      const relationship = toRelationship(data, uuid);
+      const relationship = toRelationship(data, uuid, initialData);
 
       if (onSave) {
         await onSave(relationship);
@@ -222,6 +258,8 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
       setLoading(false);
     }
   };
+
+  const stored = initialData && toFormData(initialData);
 
   const renderEndSection = (
     label: string,
@@ -241,7 +279,7 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
             disabled={loadingEntities}
           >
             <option value="">Select entity</option>
-            {availableEntities.map(ent => (
+            {withStored(availableEntities, stored?.[`${prefix}Entity`], (uuid) => ({ uuid, label: loadingEntities ? 'Loading…' : uuid }), (e) => e.uuid).map(ent => (
               <option key={ent.uuid} value={ent.uuid}>{ent.label}</option>
             ))}
           </select>
@@ -259,25 +297,22 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
           )}
         </div>
 
-        {/* Cardinality */}
+        {/* Multiplicity */}
         <div className="form-control">
-          <label className="label">
-            <span className="label-text">Cardinality</span>
+          <label className="label" htmlFor={`${prefix}-multiplicity`}>
+            <span className="label-text">Multiplicity</span>
           </label>
-          <select
-            className={`select select-bordered ${errors[`${prefix}Cardinality`] ? 'select-error' : ''}`}
-            {...register(`${prefix}Cardinality` as const, { required: 'Cardinality is required' })}
-          >
-            <option value={Cardinality.ONE}>one</option>
-            <option value={Cardinality.MANY}>many</option>
-          </select>
-          {errors[`${prefix}Cardinality`] && (
-            <label className="label">
-              <span className="label-text-alt text-error">
-                {errors[`${prefix}Cardinality`]?.message}
-              </span>
-            </label>
-          )}
+          <input
+            id={`${prefix}-multiplicity`}
+            type="text"
+            list={`${prefix}-multiplicity-options`}
+            className={`input input-bordered ${errors[`${prefix}Multiplicity`] ? 'input-error' : ''}`}
+            {...register(`${prefix}Multiplicity` as const, { validate: (v) => !!parseMultiplicity(v) || MULTIPLICITY_HELP })}
+          />
+          <MultiplicityOptions id={`${prefix}-multiplicity-options`} />
+          <span className={`label label-text-alt ${errors[`${prefix}Multiplicity`] ? 'text-error' : ''}`}>
+            {errors[`${prefix}Multiplicity`]?.message ?? 'How many of this entity go with one of the other: 1, 0..1, *, 1..* or a range such as 2..5'}
+          </span>
         </div>
 
         {/* Role at this end */}
@@ -316,23 +351,30 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
           </label>
         </div>
 
-        {/* Composition (endpoint stereotype) */}
+        {/* Aggregation */}
         <div className="form-control md:col-span-2">
-          <label className="label cursor-pointer justify-start gap-3">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-sm"
-              {...register(`${prefix}Composition` as const)}
-            />
-            <span className="label-text">Composition (this end owns the other)</span>
+          <label className="label" htmlFor={`${prefix}-aggregation`}>
+            <span className="label-text">Aggregation</span>
           </label>
-          <label className="label">
-            <span className="label-text-alt">
-              Marks this end as the whole/owner. Case resolution auto-expands
-              from owner → part; the reverse and plain associations stay
-              collapsed until manually expanded.
-            </span>
-          </label>
+          <select
+            id={`${prefix}-aggregation`}
+            className={`select select-bordered ${errors[`${prefix}Aggregation`] ? 'select-error' : ''}`}
+            {...register(`${prefix}Aggregation` as const, {
+              validate: (v, form) => {
+                if (v === 'none') return true;
+                if (form.sourceAggregation !== 'none' && form.targetAggregation !== 'none') return 'Only one end can be the whole';
+                const upper = parseMultiplicity(form[`${prefix}Multiplicity`])?.upper ?? 1;
+                return v !== 'composite' || upper === 1 || 'A part belongs to at most one whole, so this end needs multiplicity 1 or 0..1';
+              },
+            })}
+          >
+            <option value="none">None: a plain association</option>
+            <option value="shared">Aggregation: this end groups the other</option>
+            <option value="composite">Composition: this end owns the other</option>
+          </select>
+          <span className={`label label-text-alt ${errors[`${prefix}Aggregation`] ? 'text-error' : ''}`}>
+            {errors[`${prefix}Aggregation`]?.message ?? 'Cases open automatically from an owner to its parts, and stop at other relationships.'}
+          </span>
         </div>
       </div>
     </fieldset>
@@ -387,7 +429,7 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
                 {...register('stereotype')}
               >
                 <option value="">— None —</option>
-                {relationshipStereotypes.map(s => (
+                {withStored(relationshipStereotypes, stored?.stereotype, (id) => ({ id, name: id }), (s) => s.id).map(s => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>

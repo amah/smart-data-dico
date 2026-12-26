@@ -90,6 +90,7 @@ const sampleQualityReport: QualityReport = {
   overall: 85,
   totalEntities: 5,
   totalAttributes: 20,
+  findings: [],
   packages: [
     {
       name: 'order-service',
@@ -98,6 +99,7 @@ const sampleQualityReport: QualityReport = {
       metadataCoverage: 0.8,
       relationshipCoverage: 0.7,
       overallScore: 85,
+      findingCount: 0,
       entities: [],
     },
   ],

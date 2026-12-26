@@ -47,6 +47,8 @@ interface AttributeListProps {
   entityUuid?: string;
   serviceName: string;
   onAttributeUpdated?: () => void;
+  /** Type and multiplicity as UML writes them, by attribute uuid. */
+  umlTypes?: ReadonlyMap<string, string>;
 }
 
 const severityRank: Record<RuleSeverityValue, number> = { error: 3, warning: 2, info: 1 };
@@ -164,6 +166,7 @@ const AttributeList = ({
   entityUuid,
   serviceName,
   onAttributeUpdated,
+  umlTypes,
 }: AttributeListProps) => {
   const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const [searchTerm, setSearchTerm] = useState('');
@@ -466,16 +469,17 @@ const AttributeList = ({
         width: 'minmax(160px, 1.4fr)',
         accessor: (a) => a.name,
         render: (a) => {
-          // Decorators: type chip (when not surfaced as its own column) +
+          // Decorators: type, as UML writes it (when not surfaced as its own column) +
           // required asterisk (likewise) + primary-key icon. The chooser
           // lets the user promote type/required back into dedicated
           // columns; the decorators hide when the column is shown so
           // information isn't duplicated.
           const showTypeDecorator    = !optionalVisible.has('type');
           const showRequiredDecorator = !optionalVisible.has('required');
+          const umlType = umlTypes?.get(a.uuid);
           return (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, overflow: 'hidden', minWidth: 0 }}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{a.name}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: umlType ? 0 : 1, maxWidth: '100%' }}>{a.name}</span>
               {showRequiredDecorator && a.required && (
                 <span
                   aria-label="required"
@@ -486,7 +490,9 @@ const AttributeList = ({
                 </span>
               )}
               {a.primaryKey && <Icon name="key" size={11} style={{ color: 'var(--warning)' }} />}
-              {showTypeDecorator && <TypeIcon type={a.type} />}
+              {showTypeDecorator && (umlType
+                ? <span title={umlType} style={{ color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>: {umlType}</span>
+                : <TypeIcon type={a.type} />)}
             </span>
           );
         },
@@ -498,8 +504,8 @@ const AttributeList = ({
         sortable: true,
         filterable: true,
         width: 130,
-        accessor: (a) => a.type,
-        render: (a) => <TypeChip type={a.type} />,
+        accessor: (a) => umlTypes?.get(a.uuid) ?? a.type,
+        render: (a) => <TypeChip type={a.type} label={umlTypes?.get(a.uuid)} title={umlTypes?.get(a.uuid)} />,
       },
       {
         key: 'required',
@@ -615,7 +621,7 @@ const AttributeList = ({
     }));
 
     return [...std, ...meta];
-  }, [activeMetaColumns, rulesByAttrUuid, optionalVisible, resolveDomainInfo, isKnownType]);
+  }, [activeMetaColumns, rulesByAttrUuid, optionalVisible, resolveDomainInfo, isKnownType, umlTypes]);
 
   // ──────────────── Render ────────────────
 

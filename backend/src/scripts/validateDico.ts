@@ -35,6 +35,8 @@ import path from 'path';
 import YAML from 'yaml';
 
 import { config } from '../kernel/config.js';
+import { checkModel } from '../uml/checkModel.js';
+import { UmlProject } from '../uml/project.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import { InMemoryStorageBackend } from '../storage/memory/InMemoryStorageBackend.js';
 import { wsId, type WorkspaceId } from '../storage/contract/types.js';
@@ -59,6 +61,10 @@ import { isValidUUID } from '../utils/uuid.js';
 import { validateRule } from '../models/Rule.js';
 import { FLOW_STEP_KINDS, type FlowStep } from '../models/Action.js';
 import { validateDerivedTypes, type DerivedType } from '../services/dicoConfigService.js';
+import { listProfileProblems } from '../services/metamodelService.js';
+import { stereotypeService } from '../services/stereotypeService.js';
+import { METACLASS_OF_KIND, generalizationsOf, relationshipStructureErrors, stereotypesOf } from '../models/umlStructure.js';
+import { isKindOf } from '../metamodel/umlCore.js';
 import { ORM_KEYS, ORM_ENUM_VALUES, ORM_CASCADE_VALUES, ORM_FLAG_KEYS } from '../models/ormVocabulary.js';
 
 const WS = wsId('dictionaries');
@@ -96,11 +102,12 @@ class Report {
 /**
  * Walk `root` and load every file into the in-memory backend, then register
  * it and point `config.dataDir` at `root`. Skips `node_modules/` and `.git/`.
- * Returns the count of files seeded.
+ * Returns the files, by path relative to `root`.
  */
-function seedBackendFromDisk(root: string): number {
+function seedBackendFromDisk(root: string): Map<string, string> {
   const backend = new InMemoryStorageBackend();
-  let count = 0;
+  const files = new Map<string, string>();
+  backend.files.set(String(WS as WorkspaceId), files);
   const walk = (dir: string, rel: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name);
@@ -109,19 +116,40 @@ function seedBackendFromDisk(root: string): number {
         if (entry.name === 'node_modules' || entry.name === '.git') continue;
         walk(abs, relPath);
       } else if (entry.isFile()) {
-        const content = fs.readFileSync(abs, 'utf8');
-        const wsKey = String(WS as WorkspaceId);
-        const bucket = backend.files.get(wsKey);
-        if (bucket) bucket.set(relPath, content);
-        else backend.files.set(wsKey, new Map([[relPath, content]]));
-        count++;
+        files.set(relPath, fs.readFileSync(abs, 'utf8'));
       }
     }
   };
   walk(root, '');
   storageRegistry.setBackend(backend);
   config.dataDir = root;
-  return count;
+  return files;
+}
+
+/**
+ * For a project in the UML format: reports what is wrong with the UML model,
+ * then replaces the files with their view in the earlier format, so the other
+ * checks apply as well. Returns where each element is really written.
+ */
+function checkUmlProject(root: string, files: Map<string, string>, report: Report): Map<string, string> | undefined {
+  let project: UmlProject;
+  try {
+    if (JSON.parse(files.get('dico.config.json') ?? '{}').format !== 'uml') return undefined;
+  } catch {
+    return undefined; // reported by checkConfig
+  }
+  try {
+    project = UmlProject.open(files);
+  } catch (e) {
+    report.error('uml.file', (e as Error).message, root);
+    files.clear();
+    return new Map();
+  }
+  project.problems.forEach((p) => report.error('uml.file', p, path.join(root, p.split(':')[0].split(' is not valid')[0])));
+  checkModel(project.umlModel).forEach((p) => report.add({ severity: p.severity, code: 'uml.model', message: `${p.at} ${p.message}` }));
+  project.files.forEach((_, file) => files.delete(file));
+  project.view.forEach((doc, file) => files.set(file, JSON.stringify(doc)));
+  return project.filesById();
 }
 
 // ── Checks ───────────────────────────────────────────────────────────────────
@@ -131,15 +159,15 @@ function seedBackendFromDisk(root: string): number {
  * are not circular. Returns the parsed derived types for downstream
  * attribute-type resolution (empty list on any failure).
  */
-function checkConfig(root: string, report: Report): DerivedType[] {
+function checkConfig(root: string, files: Map<string, string>, report: Report): DerivedType[] {
   const configPath = path.join(root, 'dico.config.json');
-  if (!fs.existsSync(configPath)) {
+  if (!files.has('dico.config.json')) {
     report.error('config.missing', 'dico.config.json not found at project root', configPath);
     return [];
   }
   let parsed: { version?: unknown; types?: unknown };
   try {
-    parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    parsed = JSON.parse(files.get('dico.config.json')!);
   } catch (e) {
     report.error('config.parse', `dico.config.json is not valid JSON: ${(e as Error).message}`, configPath);
     return [];
@@ -161,38 +189,33 @@ function checkConfig(root: string, report: Report): DerivedType[] {
  * Returns the list of discovered (marker-bearing) package names — the same
  * set `listPackages()` will surface to the app.
  */
-function checkPackageMarkers(root: string, report: Report): string[] {
+function checkPackageMarkers(root: string, files: Map<string, string>, report: Report): string[] {
   const RESERVED = new Set(['.dico', '.git', 'node_modules']);
   const markered: string[] = [];
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
-  } catch {
-    return markered;
-  }
-  for (const e of entries) {
-    if (!e.isDirectory() || RESERVED.has(e.name)) continue;
-    const dir = path.join(root, e.name);
-    const hasMarker = fs.existsSync(path.join(dir, 'package.yaml'));
-    if (hasMarker) {
-      markered.push(e.name);
+  const folders = new Set([...files.keys()].filter(f => f.includes('/')).map(f => f.split('/')[0]));
+  for (const name of folders) {
+    if (RESERVED.has(name)) continue;
+    const dir = path.join(root, name);
+    if (files.has(`${name}/package.yaml`)) {
+      markered.push(name);
       continue;
     }
-    const hasYaml = safeReaddir(dir).some(f => f.endsWith('.yaml'));
+    const hasYaml = filesIn(files, name).some(f => f.endsWith('.yaml'));
     if (hasYaml) {
       report.warn(
         'package.missingMarker',
-        `Folder '${e.name}' contains .yaml files but no package.yaml marker — it will NOT load as a package`,
+        `Folder '${name}' contains .yaml files but no package.yaml marker — it will NOT load as a package`,
         dir,
-        e.name,
+        name,
       );
     }
   }
   return markered;
 }
 
-function safeReaddir(dir: string): string[] {
-  try { return fs.readdirSync(dir); } catch { return []; }
+/** Names of the files directly in a folder. */
+function filesIn(files: Map<string, string>, folder: string): string[] {
+  return [...files.keys()].filter(f => f.startsWith(`${folder}/`)).map(f => f.slice(folder.length + 1)).filter(f => !f.includes('/'));
 }
 
 /** Author-chosen slug ids (relationship/action/transition uuids) — kebab/alnum. */
@@ -206,20 +229,20 @@ function looksLikeSlug(s: string): boolean {
  * `mergePackageSections`; we catch and report. Returns the merged model, or
  * null when the merge threw (collision / fatal parse).
  *
- * We build the ParsedSections list from disk directly (rather than via the
+ * We build the ParsedSections list directly (rather than via the
  * async storage-backed `loadPackage`) so the `label` in collision messages
  * is the absolute file path, and so a parse/merge throw is attributable.
  */
-function loadPackageModelFromDisk(root: string, pkg: string, report: Report): PackageModel | null {
+function loadPackageModel(root: string, contents: Map<string, string>, pkg: string, report: Report): PackageModel | null {
   const dir = path.join(root, pkg);
   const reserved = getReservedPackageFiles();
-  const files = safeReaddir(dir)
+  const files = filesIn(contents, pkg)
     .filter(f => f.endsWith('.yaml') && !reserved.has(f))
     .sort();
   const parsed: ParsedSections[] = [];
   for (const f of files) {
     const abs = path.join(dir, f);
-    const raw = fs.readFileSync(abs, 'utf8');
+    const raw = contents.get(`${pkg}/${f}`)!;
     // Surface hard YAML syntax errors (parseSectionsFromString swallows them
     // into an empty section + a logger.warn — we want them as findings).
     try {
@@ -527,6 +550,7 @@ function checkPackageModel(
         );
       }
     }
+    for (const e of relationshipStructureErrors(rel)) report.error('uml.relationship', `Relationship '${rel.uuid}': ${e}`, label, rel.uuid);
     checkOrmMetadata('relationship', rel.metadata, `relationship '${rel.uuid}'`, label, rel.uuid, report, { globalEntityUuids, globalEntityNames });
   }
 
@@ -762,10 +786,11 @@ export async function validateProject(root: string, report: Report): Promise<voi
     return;
   }
 
-  seedBackendFromDisk(root);
+  const files = seedBackendFromDisk(root);
+  const umlFiles = checkUmlProject(root, files, report);
 
-  checkConfig(root, report);
-  const packages = checkPackageMarkers(root, report);
+  checkConfig(root, files, report);
+  const packages = checkPackageMarkers(root, files, report);
 
   // Cross-package attribute UUID uniqueness + reference resolution.
   const globalAttrUuids = new Map<string, string>();
@@ -773,7 +798,7 @@ export async function validateProject(root: string, report: Report): Promise<voi
   // First pass: merge all packages (collision detection) and keep the models.
   const models: Array<{ pkg: string; model: PackageModel }> = [];
   for (const pkg of packages) {
-    const model = loadPackageModelFromDisk(root, pkg, report);
+    const model = loadPackageModel(root, files, pkg, report);
     if (model) models.push({ pkg, model });
   }
 
@@ -811,6 +836,90 @@ export async function validateProject(root: string, report: Report): Promise<voi
 
   // Cross-entity ORM inheritance guardrails (cycles, strategy placement, …).
   checkOrmInheritance(models, report);
+
+  checkUmlStructure(models, report);
+
+  await checkMetamodel(root, models, report);
+
+  // The other checks saw a view of the UML files, whose paths don't exist.
+  if (umlFiles) {
+    for (const f of report.findings) {
+      const real = umlFiles.get(f.identifier ?? '');
+      if (real) f.file = path.join(root, real);
+      else if (f.file && !fs.existsSync(f.file)) f.file = undefined;
+    }
+  }
+}
+
+/** Entities refer to entities of the right kind, and nothing inherits from itself. */
+function checkUmlStructure(models: Array<{ pkg: string; model: PackageModel }>, report: Report): void {
+  const all = models.flatMap(({ pkg, model }) => model.entities.map(entity => ({ entity, label: model.ownership.entityByUuid.get(entity.uuid) || pkg })));
+  const byRef = new Map([...all.map(n => [n.entity.name, n] as const), ...all.map(n => [n.entity.uuid, n] as const)]);
+  const kindOf = (e: Entity) => e.kind ?? 'class';
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []); // a wrong shape is already reported
+
+  for (const { entity, label } of all) {
+    const add = (code: string, message: string) => report.error(code, `Entity '${entity.name}' ${message}`, label, entity.uuid);
+    for (const ref of list(entity.extends)) {
+      const parent = byRef.get(ref)?.entity;
+      if (!parent) add('uml.reference', `extends '${ref}', which is not an entity in the project`);
+      else if (kindOf(parent) !== kindOf(entity)) add('uml.kind', `is of kind ${kindOf(entity)} and can't extend '${parent.name}', which is of kind ${kindOf(parent)}`);
+    }
+    for (const ref of list(entity.implements)) {
+      const target = byRef.get(ref)?.entity;
+      if (!target) add('uml.reference', `implements '${ref}', which is not an entity in the project`);
+      else if (kindOf(target) !== 'interface') add('uml.kind', `implements '${target.name}', which is not an interface`);
+    }
+    const orm = entity.metadata?.find(m => m.name === 'orm.extends')?.value;
+    if (list(entity.extends).length > 0 && typeof orm === 'string' && byRef.get(orm) !== byRef.get(entity.extends![0])) {
+      report.warn('uml.extends', `Entity '${entity.name}' has both \`extends\` and a different orm.extends. \`extends\` is used`, label, entity.uuid);
+    }
+  }
+
+  // Cycles made only of orm.extends are reported by checkOrmInheritance.
+  const done = new Set<Entity>();
+  const visit = (entity: Entity, path: Entity[]): void => {
+    const start = path.indexOf(entity);
+    if (start >= 0) {
+      const cycle = path.slice(start);
+      if (cycle.some(e => list(e.extends).length > 0)) {
+        report.error('uml.inheritanceCycle', `Entities extend each other in a circle: ${[...cycle, entity].map(e => e.name).join(' → ')}`, byRef.get(entity.uuid)?.label, entity.uuid);
+      }
+      return;
+    }
+    if (done.has(entity)) return;
+    for (const ref of generalizationsOf(entity)) {
+      const parent = byRef.get(ref)?.entity;
+      if (parent) visit(parent, [...path, entity]);
+    }
+    done.add(entity);
+  };
+  all.forEach(({ entity }) => visit(entity, []));
+}
+
+/** UML profiles are valid, and elements use stereotypes meant for their kind. */
+async function checkMetamodel(root: string, models: Array<{ pkg: string; model: PackageModel }>, report: Report): Promise<void> {
+  for (const p of await listProfileProblems()) {
+    const add = p.severity === 'error' ? report.error.bind(report) : report.warn.bind(report);
+    add('profile.invalid', `Profile '${p.profile}': ${p.message}`, path.join(root, '.dico', 'profiles'), p.profile);
+  }
+
+  const stereotypes = new Map((await stereotypeService.getAllStereotypes()).map(s => [s.id, s]));
+  const check = (id: string, target: string, metaclass: string, owner: string, label: string, uuid: string) => {
+    const found = stereotypes.get(id);
+    if (!found) report.warn('stereotype.unknown', `${owner} uses stereotype '${id}', which is not defined`, label, uuid);
+    else if (found.appliesTo !== target || (found.metaclass && !isKindOf(metaclass, found.metaclass))) {
+      report.warn('stereotype.target', `${owner} uses stereotype '${id}', which applies to ${found.metaclass}, not to this kind of element`, label, uuid);
+    }
+  };
+  for (const { pkg, model } of models) {
+    for (const e of model.entities) {
+      stereotypesOf(e).forEach((id) => check(id, 'entity', METACLASS_OF_KIND[e.kind ?? 'class'] ?? 'Class', `Entity '${e.name}'`, model.ownership.entityByUuid.get(e.uuid) || pkg, e.uuid));
+    }
+    for (const r of model.relationships) {
+      stereotypesOf(r).forEach((id) => check(id, 'relationship', 'Association', `Relationship '${r.uuid}'`, model.ownership.relationshipByUuid.get(r.uuid) || pkg, r.uuid));
+    }
+  }
 }
 
 async function main(): Promise<void> {

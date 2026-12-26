@@ -3,10 +3,9 @@
  *
  * Covers spec acceptance criterion #38:
  *   - Service is constructed with a mock GitService (dependency injection).
- *   - save() delegates to git.commit() and returns the commitHash.
+ *   - save(), merge() and revert() call the backend's own endpoints.
  *   - publish() delegates to git.push().
  *   - sync() delegates to git.pull().
- *   - revert() calls the /revert endpoint via the injected http stub.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -32,23 +31,12 @@ function makeStubHttp(postMock: ReturnType<typeof vi.fn>): AxiosInstance {
 }
 
 describe('PublishService — unit (injected GitService + http)', () => {
-  it('save() delegates to git.commit() with the message', async () => {
-    const git = makeGitServiceMock();
-    const service = new PublishService(git);
+  it('save() saves all changes with the message and returns the new version', async () => {
+    const postMock = vi.fn().mockResolvedValue({ data: { data: { commit: 'def456', files: ['x'] } } });
+    const service = new PublishService(makeGitServiceMock(), makeStubHttp(postMock));
 
-    await service.save('my commit message');
-
-    expect(git.commit).toHaveBeenCalledWith('my commit message');
-  });
-
-  it('save() returns the commitHash from git.commit result', async () => {
-    const git = makeGitServiceMock();
-    (git.commit as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { commitHash: 'def456' } });
-    const service = new PublishService(git);
-
-    const result = await service.save('test');
-
-    expect(result.commitHash).toBe('def456');
+    expect(await service.save('my message')).toEqual({ commitHash: 'def456' });
+    expect(postMock).toHaveBeenCalledWith('/save', { message: 'my message' });
   });
 
   it('publish() delegates to git.push() with the optional remote', async () => {
@@ -89,6 +77,17 @@ describe('PublishService — unit (injected GitService + http)', () => {
 
     expect(postMock).toHaveBeenCalledWith('/revert', { commitHash: 'commit-to-revert' });
     expect(result.newCommitHash).toBe('rev789');
+  });
+
+  it('applies only what was previewed', async () => {
+    const postMock = vi.fn().mockResolvedValue({ data: { data: { commit: 'c1' } } });
+    const service = new PublishService(makeGitServiceMock(), makeStubHttp(postMock));
+    const previewed = { head: 'h', result: 't', files: ['x'] };
+
+    await service.revert('bad', previewed);
+    expect(postMock).toHaveBeenLastCalledWith('/revert', { commitHash: 'bad', head: 'h', result: 't' });
+    expect(await service.merge('draft', previewed)).toEqual({ commit: 'c1' });
+    expect(postMock).toHaveBeenLastCalledWith('/merge', { source: 'draft', head: 'h', result: 't' });
   });
 
   it('revert() rejects when http.post rejects (no internal swallow)', async () => {

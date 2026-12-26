@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { GraphEdge, GraphNode } from '../../../types';
+import type { DiagramEdge, DiagramNode } from '../diagramModel';
 import { useCreatedElements } from '../useCreatedElements';
 
-const node = (id: string): GraphNode => ({ id, label: id, type: 'entity', service: 'orders' });
-const edge = (id: string, source: string, target: string): GraphEdge => ({ id, source, target, label: id });
-const noEdges: GraphEdge[] = [];
-const setup = (nodes: GraphNode[]) =>
+const node = (id: string): DiagramNode => ({ id, label: id, service: 'orders' });
+const edge = (id: string, source: string, target: string): DiagramEdge => ({ id, source, target, label: id, sourceEnd: {}, targetEnd: {} });
+const noEdges: DiagramEdge[] = [];
+const setup = (nodes: DiagramNode[]) =>
   renderHook(({ fetched }) => useCreatedElements(fetched, noEdges), { initialProps: { fetched: nodes } });
 
 describe('useCreatedElements', () => {

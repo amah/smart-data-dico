@@ -23,15 +23,25 @@ import { z } from 'zod';
 import {
   AttributeType,
   Cardinality,
+  normalizeRelationship,
+  normalizeRelationshipEnds,
+  type RelationshipEnd,
+  type RelationshipEndNamed,
   EntityStatus,
   validateEntity,
   validateRelationship,
+  type Stereotype,
   type Attribute,
   type Entity,
   type Relationship,
 } from '../models/EntitySchema.js';
 import { listDerivedTypes, resolveAttributeType } from '../services/dicoConfigService.js';
 import { generateUUID } from '../utils/uuid.js';
+import { aggregationOf, parseMultiplicity, stereotypesOf, withCardinality } from '../models/umlStructure.js';
+import {
+  applyEntityUml, entityUmlJsonProperties, entityUmlShape, missingTaggedValues,
+  relationshipUmlJsonProperties, relationshipUmlShape, stereotypeMisfit,
+} from '../services/ai/umlTools.js';
 
 // --- Shared types -----------------------------------------------------------
 
@@ -51,6 +61,7 @@ export interface MutationServices {
       entityName: string,
       preferredPackage?: string,
     ): Promise<{ entity: Entity; packageName: string } | null>;
+    getServiceEntities(packageName: string): Promise<Entity[]>;
     getPackageRelationships(packageName: string): Promise<Relationship[]>;
     createRelationship(
       packageName: string,
@@ -65,7 +76,7 @@ export interface MutationServices {
   };
   stereotypeService: {
     getAllStereotypes(appliesTo?: 'package' | 'entity' | 'attribute' | 'model' | 'relationship'): Promise<
-      Array<{ id: string; name: string; appliesTo: string }>
+      Array<Pick<Stereotype, 'id' | 'name'> & Partial<Stereotype>>
     >;
   };
 }
@@ -79,9 +90,12 @@ export interface MutationSuccess {
   success: true;
   changeKind: 'created' | 'updated' | 'deleted';
   elementType: 'entity' | 'relationship' | 'stereotype' | 'derivedType' | 'rule' | 'case' | 'event' | 'action' | 'stateMachine';
+  uuid?: string;
   /** Entity name, or "Source → Target" for a relationship. */
   name: string;
   packageName: string;
+  /** Package of the target entity, for a relationship. */
+  targetPackage?: string;
   /** Short human delta, e.g. "Created entity Product (+3 attributes, stereotype aggregate-root)". */
   summary: string;
   /** Clean path (no query string), validateNavigatePath-compatible. */
@@ -131,15 +145,22 @@ export const attributeInputSchema = z.object({
   validation: attributeValidationSchema.optional().describe('Field-level validation: minLength, maxLength, pattern, format, minimum, maximum, precision, scale, enumValues'),
 });
 
+const ADDITIONAL_STEREOTYPES = 'Its other stereotypes, by id, when it has several. Replaces the list; [] clears';
+
 export const createEntityInputSchema = z.object({
   packageName: z.string().describe('Package/service the entity belongs to'),
   name: z.string().describe('Entity name (PascalCase)'),
   description: z.string().optional().describe('Entity description'),
   stereotype: z.string().optional().describe('Stereotype id (must applyTo entity), e.g. aggregate-root'),
-  attributes: z.array(attributeInputSchema).describe('Entity attributes'),
+  additionalStereotypes: z.array(z.string()).optional().describe(ADDITIONAL_STEREOTYPES),
+  attributes: z.array(attributeInputSchema).describe('Entity attributes ([] for none)'),
+  ...entityUmlShape,
 });
 
-export const updateEntityInputSchema = createEntityInputSchema;
+export const updateEntityInputSchema = createEntityInputSchema.extend({
+  attributes: z.array(attributeInputSchema).optional()
+    .describe('The complete new list of attributes. Leave out to keep them as they are'),
+});
 
 export const deleteEntityInputSchema = z.object({
   packageName: z.string().describe('Package/service the entity belongs to'),
@@ -153,9 +174,10 @@ export const createRelationshipInputSchema = z.object({
   targetEntityName: z.string().describe('Target entity name'),
   sourcePackage: z.string().optional().describe('Package containing the source entity (omit to scan all)'),
   targetPackage: z.string().optional().describe('Package containing the target entity (omit to scan all)'),
-  sourceCardinality: z.enum(cardinalityValues).describe('Source-end cardinality'),
-  targetCardinality: z.enum(cardinalityValues).describe('Target-end cardinality'),
+  sourceCardinality: z.enum(cardinalityValues).optional().describe('Source-end cardinality, when no exact multiplicity is given'),
+  targetCardinality: z.enum(cardinalityValues).optional().describe('Target-end cardinality, when no exact multiplicity is given'),
   description: z.string().optional().describe('Relationship description'),
+  ...relationshipUmlShape,
 });
 
 export const updateRelationshipInputSchema = createRelationshipInputSchema;
@@ -217,11 +239,23 @@ export const createEntityParameters = {
     name: { type: 'string', description: 'Entity name (PascalCase)' },
     description: { type: 'string' },
     stereotype: { type: 'string', description: 'Stereotype id (entity), e.g. aggregate-root' },
-    attributes: { type: 'array', items: attributeJsonSchema },
+    additionalStereotypes: { type: 'array', items: { type: 'string' }, description: ADDITIONAL_STEREOTYPES },
+    attributes: { type: 'array', items: attributeJsonSchema, description: 'Entity attributes ([] for none)' },
+    ...entityUmlJsonProperties,
   },
 } as const;
 
-export const updateEntityParameters = createEntityParameters;
+export const updateEntityParameters = {
+  type: 'object',
+  required: ['packageName', 'name'],
+  properties: {
+    ...createEntityParameters.properties,
+    attributes: {
+      type: 'array', items: attributeJsonSchema,
+      description: 'The complete new list of attributes. Leave out to keep them as they are',
+    },
+  },
+} as const;
 
 export const deleteEntityParameters = {
   type: 'object',
@@ -234,15 +268,16 @@ export const deleteEntityParameters = {
 
 export const createRelationshipParameters = {
   type: 'object',
-  required: ['sourceEntityName', 'targetEntityName', 'sourceCardinality', 'targetCardinality'],
+  required: ['sourceEntityName', 'targetEntityName'],
   properties: {
     sourceEntityName: { type: 'string' },
     targetEntityName: { type: 'string' },
     sourcePackage: { type: 'string', description: 'Package of source entity (omit to scan all)' },
     targetPackage: { type: 'string', description: 'Package of target entity (omit to scan all)' },
-    sourceCardinality: { type: 'string', enum: ['one', 'many'] },
-    targetCardinality: { type: 'string', enum: ['one', 'many'] },
+    sourceCardinality: { type: 'string', enum: ['one', 'many'], description: 'When no exact multiplicity is given' },
+    targetCardinality: { type: 'string', enum: ['one', 'many'], description: 'When no exact multiplicity is given' },
     description: { type: 'string' },
+    ...relationshipUmlJsonProperties,
   },
 } as const;
 
@@ -264,8 +299,8 @@ function fail(error: string): MutationFailure {
   return { success: false, error };
 }
 
-function cardinalityLabel(c: Cardinality | string): string {
-  return c === Cardinality.MANY || c === 'many' ? '0..*' : '1';
+function endLabel(end: RelationshipEnd): string {
+  return end.multiplicity ?? (end.cardinality === Cardinality.MANY ? '0..*' : '1');
 }
 
 async function ensurePackage(packageName: string): Promise<void> {
@@ -282,41 +317,55 @@ async function packageExists(packageName: string): Promise<boolean> {
   return existing.includes(packageName);
 }
 
+const TYPE_BOUND_FIELDS = ['validation', 'items', 'properties', 'examples', 'defaultValue'] as const;
+
 /**
  * Build an `Entity` from the structured tool input. When `existing` is
  * provided (update path) its `uuid`/`createdAt` are preserved and the
  * provided fields become the new desired state. Attribute uuids are
  * carried over by name when the attribute already existed, so an update
- * that only adds/edits an attribute doesn't churn the unchanged uuids.
+ * that only adds/edits an attribute doesn't churn the unchanged uuids. Fields
+ * the input leaves out of such an attribute keep their value.
  */
 function buildEntity(
   input: CreateEntityInput | UpdateEntityInput,
   existing?: Entity | null,
 ): Entity {
   const existingByName = new Map((existing?.attributes ?? []).map(a => [a.name, a] as const));
-  const attributes: Attribute[] = input.attributes.map((a) => {
+  const attributes: Attribute[] = !input.attributes ? existing?.attributes ?? [] : input.attributes.map((a) => {
     const prior = existingByName.get(a.name);
     // Merge full field-level validation; `enumValues` shorthand folds in too.
     // Previously only enumValues survived, so maxLength/pattern/minimum/etc. the
     // model supplied were silently discarded (the tool reported false success).
     const validation = { ...(a.validation ?? {}), ...(a.enumValues ? { enumValues: a.enumValues } : {}) };
-    const hasValidation = Object.keys(validation).length > 0;
-    return {
+    const statesValidation = a.validation !== undefined || a.enumValues !== undefined;
+    const attribute: Attribute = {
+      ...prior, // what the input leaves out is kept: metadata, unique, examples…
       uuid: prior?.uuid ?? generateUUID(),
       name: a.name,
       type: (a.type as AttributeType),
-      description: a.description ?? '',
-      required: a.required ?? false,
+      description: a.description ?? prior?.description ?? '',
+      required: a.required ?? prior?.required ?? false,
       ...(a.primaryKey !== undefined ? { primaryKey: a.primaryKey } : {}),
-      ...(hasValidation ? { validation } : {}),
     };
+    // These describe values of the old type, so they don't survive a new one.
+    if (prior && prior.type !== a.type) {
+      for (const key of TYPE_BOUND_FIELDS) delete attribute[key];
+    }
+    if (statesValidation) {
+      if (Object.keys(validation).length > 0) attribute.validation = validation;
+      else delete attribute.validation;
+    }
+    return attribute;
   });
 
   return {
+    ...existing, // rules, constraints… are kept: the tool doesn't cover them
     uuid: existing?.uuid ?? generateUUID(),
     name: input.name,
     description: input.description ?? existing?.description ?? '',
     ...(input.stereotype !== undefined ? { stereotype: input.stereotype } : existing?.stereotype ? { stereotype: existing.stereotype } : {}),
+    ...(input.additionalStereotypes !== undefined ? { additionalStereotypes: input.additionalStereotypes } : {}),
     status: existing?.status ?? EntityStatus.DRAFT,
     attributes,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -325,9 +374,10 @@ function buildEntity(
 }
 
 /**
- * If the entity carries a stereotype that isn't defined for entities, strip it
- * (rather than hard-failing the whole mutation) and return a human-readable
- * warning. Returns '' when the stereotype is valid or absent.
+ * Settle the stereotypes the input asks for. One that isn't defined for entities
+ * is left out (the entity keeps the main one it had) with a human-readable warning,
+ * rather than failing the whole mutation. Throws when it is defined but
+ * doesn't fit the entity's kind. Returns '' when there is nothing to say.
  *
  * Why drop-and-warn instead of reject: a fresh project has no stereotypes, and
  * the chat has no tool to create one, so a strict reject wedged entity creation
@@ -336,14 +386,44 @@ function buildEntity(
  * weak model an error it sometimes ignored, then reported false success. Drop-
  * and-warn keeps authoring moving and surfaces the ignored tag honestly.
  */
-async function normalizeStereotype(entity: Entity, services: MutationServices): Promise<string> {
-  if (!entity.stereotype) return '';
-  const stereotypes = await services.stereotypeService.getAllStereotypes('entity');
-  const known = stereotypes.some(s => s.id === entity.stereotype || s.name === entity.stereotype);
-  if (known) return '';
-  const dropped = entity.stereotype;
-  delete entity.stereotype;
-  return `stereotype "${dropped}" was ignored — it isn't defined for entities yet (define it under /stereotypes, then re-apply)`;
+async function normalizeStereotype(
+  entity: Entity,
+  input: UpdateEntityInput,
+  services: MutationServices,
+  existing?: Entity,
+): Promise<string> {
+  const settle = (ids: string[]) => {
+    const [main, ...others] = new Set(ids);
+    delete entity.stereotype;
+    delete entity.additionalStereotypes;
+    if (main) entity.stereotype = main;
+    if (others.length > 0) entity.additionalStereotypes = others;
+  };
+  const wanted = stereotypesOf(entity);
+  // An update about something else has no say in the stereotypes.
+  if (wanted.length === 0 || (input.stereotype === undefined && input.additionalStereotypes === undefined && input.kind === undefined)) {
+    settle(wanted);
+    return '';
+  }
+  const all = await services.stereotypeService.getAllStereotypes('entity');
+  const before = stereotypesOf(existing ?? {});
+  const notes: string[] = [];
+  const settled = wanted.flatMap((id): string[] => {
+    const known = all.find(s => s.id === id) ?? all.find(s => s.name === id);
+    if (!known) {
+      if (before.includes(id)) return [id];
+      notes.push(`stereotype "${id}" was ignored — it isn't defined for entities yet (define it under /stereotypes, then re-apply)`);
+      return id === input.stereotype && existing?.stereotype ? [existing.stereotype] : [];
+    }
+    const misfit = stereotypeMisfit(known, entity);
+    if (misfit) throw new Error(misfit);
+    const missing = missingTaggedValues(known, entity);
+    // Creating refuses this outright; an update only says so.
+    if (existing && missing.length > 0) notes.push(`stereotype ${known.id} also needs ${missing.join(', ')} (pass them in metadata)`);
+    return [known.id];
+  });
+  settle(settled);
+  return notes.join('; ');
 }
 
 /**
@@ -366,7 +446,7 @@ export async function validateEntityMutation(
 
   // duplicate attribute names within the entity
   const seen = new Set<string>();
-  for (const a of input.attributes) {
+  for (const a of input.attributes ?? []) {
     if (seen.has(a.name)) {
       return { ok: false, error: `Duplicate attribute name "${a.name}" in entity ${input.name}.` };
     }
@@ -375,7 +455,7 @@ export async function validateEntityMutation(
 
   // every attribute type resolves to a standard or derived type
   const derivedTypes = await listDerivedTypes();
-  for (const a of input.attributes) {
+  for (const a of input.attributes ?? []) {
     if (resolveAttributeType(a.type, derivedTypes) == null) {
       return {
         ok: false,
@@ -414,7 +494,8 @@ export async function executeCreateEntity(
   try {
     await ensurePackage(input.packageName);
     const entity = buildEntity(input);
-    const stereoWarning = await normalizeStereotype(entity, services);
+    await applyEntityUml(entity, input, input.packageName, services.serviceService);
+    const stereoWarning = await normalizeStereotype(entity, input, services);
 
     const validation = await validateEntityMutation(input, entity, services, 'create');
     if (!validation.ok) return fail(validation.error);
@@ -423,13 +504,15 @@ export async function executeCreateEntity(
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to create entity.');
 
     const attrCount = entity.attributes.length;
-    const stereoNote = entity.stereotype ? `, stereotype ${entity.stereotype}` : '';
+    const stereotypes = stereotypesOf(entity);
+    const stereoNote = stereotypes.length > 0 ? `, stereotype${stereotypes.length > 1 ? 's' : ''} ${stereotypes.join(', ')}` : '';
     const summary = `Created entity ${entity.name} (+${attrCount} attribute${attrCount === 1 ? '' : 's'}${stereoNote})`
       + (stereoWarning ? ` — note: ${stereoWarning}` : '');
     return {
       success: true,
       changeKind: 'created',
       elementType: 'entity',
+      uuid: entity.uuid,
       name: entity.name,
       packageName: input.packageName,
       summary,
@@ -453,7 +536,8 @@ export async function executeUpdateEntity(
     }
 
     const entity = buildEntity(input, existing);
-    const stereoWarning = await normalizeStereotype(entity, services);
+    await applyEntityUml(entity, input, input.packageName, services.serviceService);
+    const stereoWarning = await normalizeStereotype(entity, input, services, existing);
 
     const validation = await validateEntityMutation(input, entity, services, 'update');
     if (!validation.ok) return fail(validation.error);
@@ -483,6 +567,7 @@ export async function executeUpdateEntity(
       success: true,
       changeKind: 'updated',
       elementType: 'entity',
+      uuid: entity.uuid,
       name: entity.name,
       packageName: input.packageName,
       summary,
@@ -575,6 +660,47 @@ export function validateRelationshipMutation(relationship: Relationship): Valida
   return { ok: true };
 }
 
+/**
+ * An end with the multiplicity and aggregation the input asks for. An exact
+ * multiplicity decides; one/many drops an exact one it no longer agrees with.
+ */
+function patchEnd<T extends RelationshipEnd | RelationshipEndNamed>(end: T, side: 'source' | 'target', input: UpdateRelationshipInput): T {
+  const multiplicity = input[`${side}Multiplicity`];
+  const cardinality = input[`${side}Cardinality`];
+  let next = end;
+  if (multiplicity !== undefined) next = withCardinality({ ...next, multiplicity });
+  else if (cardinality !== undefined) next = withOneOrMany(next, cardinality);
+  if (input.aggregation === undefined) return next;
+
+  const { aggregation: _aggregation, stereotype, ...rest } = next;
+  const isWhole = (input.whole ?? 'source') === side && input.aggregation !== 'none';
+  return {
+    ...rest,
+    ...(stereotype !== undefined && stereotype !== 'composition' && { stereotype }), // its older spelling
+    ...(isWhole && { aggregation: input.aggregation }),
+  } as T;
+}
+
+function checkRelationshipInput(input: UpdateRelationshipInput): string | undefined {
+  for (const value of [input.sourceMultiplicity, input.targetMultiplicity]) {
+    if (value !== undefined && !parseMultiplicity(value)) return `Multiplicity "${value}" is not valid. Use for example 1, *, 0..1, 1..* or 2..5.`;
+  }
+  if (input.whole && !input.aggregation) return 'whole needs aggregation: "composite" or "shared".';
+  return undefined;
+}
+
+function relationshipSummary(rel: Relationship): string {
+  const [a, b] = [aggregationOf(rel.source), aggregationOf(rel.target)];
+  const kind = a !== 'none' ? `, ${a} aggregation, whole is the source` : b !== 'none' ? `, ${b} aggregation, whole is the target` : '';
+  return `${endLabel(rel.source)} → ${endLabel(rel.target)}${kind}`;
+}
+
+function withOneOrMany<T extends RelationshipEnd | RelationshipEndNamed>(end: T, cardinality: 'one' | 'many'): T {
+  if (end.cardinality === cardinality) return end;
+  const { multiplicity: _multiplicity, ...rest } = end;
+  return { ...rest, cardinality: cardinality as Cardinality } as T;
+}
+
 function relationshipName(sourceName: string, targetName: string): string {
   return `${sourceName} → ${targetName}`;
 }
@@ -586,6 +712,11 @@ export async function executeCreateRelationship(
   services: MutationServices,
 ): Promise<MutationResult> {
   try {
+    const problem = checkRelationshipInput(input);
+    if (problem) return fail(problem);
+    for (const side of ['source', 'target'] as const) {
+      if (!input[`${side}Multiplicity`] && !input[`${side}Cardinality`]) return fail(`Give ${side}Multiplicity or ${side}Cardinality.`);
+    }
     const ends = await resolveRelationshipEnds(
       input.sourceEntityName,
       input.targetEntityName,
@@ -595,11 +726,15 @@ export async function executeCreateRelationship(
     );
     if ('success' in ends) return ends; // MutationFailure
 
+    const newEnd = (side: 'source' | 'target', entity: Entity): RelationshipEnd => {
+      const name = input[`${side}Role`];
+      return patchEnd({ entity: entity.uuid, cardinality: Cardinality.ONE, ...(name && { name }) }, side, input);
+    };
     const relationship: Relationship = {
       uuid: generateUUID(),
       description: input.description ?? '',
-      source: { entity: ends.src.entity.uuid, cardinality: input.sourceCardinality as Cardinality },
-      target: { entity: ends.tgt.entity.uuid, cardinality: input.targetCardinality as Cardinality },
+      source: newEnd('source', ends.src.entity),
+      target: newEnd('target', ends.tgt.entity),
     };
 
     const validation = validateRelationshipMutation(relationship);
@@ -612,11 +747,13 @@ export async function executeCreateRelationship(
     const crossNote = ends.src.packageName !== ends.tgt.packageName
       ? `, cross-package ${ends.src.packageName} → ${ends.tgt.packageName}`
       : '';
-    const summary = `Created relationship ${name} (${cardinalityLabel(input.sourceCardinality)} → ${cardinalityLabel(input.targetCardinality)}${crossNote})`;
+    const summary = `Created relationship ${name} (${relationshipSummary(relationship)}${crossNote})`;
     return {
       success: true,
       changeKind: 'created',
       elementType: 'relationship',
+      uuid: relationship.uuid,
+      targetPackage: ends.tgt.packageName,
       name,
       packageName: ends.homePackage,
       summary,
@@ -628,23 +765,23 @@ export async function executeCreateRelationship(
 }
 
 /**
- * Resolve a stored relationship's uuid by matching source/target entity
- * uuids within the home package. Returns the uuid or a MutationFailure.
+ * Find a stored relationship by matching source/target entity uuids within
+ * the home package.
  */
-async function findRelationshipUuid(
+async function findRelationship(
   homePackage: string,
   srcUuid: string,
   tgtUuid: string,
   sourceName: string,
   targetName: string,
   services: MutationServices,
-): Promise<string | MutationFailure> {
+): Promise<Relationship | MutationFailure> {
   const rels = await services.serviceService.getPackageRelationships(homePackage);
   const match = rels.find(r => r.source?.entity === srcUuid && r.target?.entity === tgtUuid);
   if (!match) {
     return fail(`No relationship ${relationshipName(sourceName, targetName)} found in package "${homePackage}".`);
   }
-  return match.uuid;
+  return match;
 }
 
 export async function executeUpdateRelationship(
@@ -652,6 +789,8 @@ export async function executeUpdateRelationship(
   services: MutationServices,
 ): Promise<MutationResult> {
   try {
+    const problem = checkRelationshipInput(input);
+    if (problem) return fail(problem);
     const ends = await resolveRelationshipEnds(
       input.sourceEntityName,
       input.targetEntityName,
@@ -661,7 +800,7 @@ export async function executeUpdateRelationship(
     );
     if ('success' in ends) return ends;
 
-    const uuidOrFail = await findRelationshipUuid(
+    const found = await findRelationship(
       ends.homePackage,
       ends.src.entity.uuid,
       ends.tgt.entity.uuid,
@@ -669,23 +808,30 @@ export async function executeUpdateRelationship(
       input.targetEntityName,
       services,
     );
-    if (typeof uuidOrFail !== 'string') return uuidOrFail;
+    if ('success' in found) return found;
 
-    const relationship: Relationship = {
-      uuid: uuidOrFail,
-      description: input.description ?? '',
-      source: { entity: ends.src.entity.uuid, cardinality: input.sourceCardinality as Cardinality },
-      target: { entity: ends.tgt.entity.uuid, cardinality: input.targetCardinality as Cardinality },
-    };
+    // What the input leaves out is kept.
+    const [endA, endB] = normalizeRelationshipEnds(found);
+    const { ends: _ends, ...kept } = found;
+    const relationship = normalizeRelationship({
+      ...kept,
+      description: input.description ?? found.description ?? '',
+      ends: [
+        { ...patchEnd(endA, 'source', input), ...(input.sourceRole !== undefined && { role: input.sourceRole || undefined }) },
+        { ...patchEnd(endB, 'target', input), ...(input.targetRole !== undefined && { role: input.targetRole || undefined }) },
+      ],
+      source: { ...patchEnd(found.source, 'source', input), ...(input.sourceRole !== undefined && { name: input.sourceRole || undefined }) },
+      target: { ...patchEnd(found.target, 'target', input), ...(input.targetRole !== undefined && { name: input.targetRole || undefined }) },
+    })!;
 
     const validation = validateRelationshipMutation(relationship);
     if (!validation.ok) return fail(validation.error);
 
-    const result = await services.serviceService.updateRelationship(ends.homePackage, uuidOrFail, relationship);
+    const result = await services.serviceService.updateRelationship(ends.homePackage, found.uuid, relationship);
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to update relationship.');
 
     const name = relationshipName(input.sourceEntityName, input.targetEntityName);
-    const summary = `Updated relationship ${name} (${cardinalityLabel(input.sourceCardinality)} → ${cardinalityLabel(input.targetCardinality)})`;
+    const summary = `Updated relationship ${name} (${relationshipSummary(relationship)})`;
     return {
       success: true,
       changeKind: 'updated',
@@ -722,7 +868,7 @@ export async function executeDeleteRelationship(
     }
     if (!tgt) return fail(`Target entity "${input.targetEntityName}" not found in any package.`);
 
-    const uuidOrFail = await findRelationshipUuid(
+    const found = await findRelationship(
       input.packageName,
       src.entity.uuid,
       tgt.entity.uuid,
@@ -730,9 +876,9 @@ export async function executeDeleteRelationship(
       input.targetEntityName,
       services,
     );
-    if (typeof uuidOrFail !== 'string') return uuidOrFail;
+    if ('success' in found) return found;
 
-    const result = await services.serviceService.deleteRelationship(input.packageName, uuidOrFail);
+    const result = await services.serviceService.deleteRelationship(input.packageName, found.uuid);
     if (!result.success) return fail(result.errors.join('; ') || 'Failed to delete relationship.');
 
     const name = relationshipName(input.sourceEntityName, input.targetEntityName);

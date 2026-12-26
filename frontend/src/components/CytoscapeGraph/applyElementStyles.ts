@@ -8,19 +8,17 @@
  * builders untouched and scales O(nodes + fk-edges).
  */
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode } from '../../types';
+import type { UmlClassifier } from '../../types/uml';
+import { anyTag, tagText } from '../../utils/umlElement';
+import type { DiagramNode } from './diagramModel';
+import type { StereotypesById } from '../../utils/uml';
+import { nodeLabel } from './umlLabel';
 import { resolveElementStyle, type ElementStyle, type CompiledStyleRule, type RoleSignals } from '../../utils/elementStyle';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function meta(entity: any, key: string): unknown {
-  return entity?.metadata?.find((m: { name: string }) => m.name === key)?.value;
-}
 
 /** True when the entity is a cross-repo / cross-package target (reverse-engineer
  *  stamps `re.repos`; more than one repo → it lives beyond this package). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function isRemote(entity: any): boolean {
-  const repos = meta(entity, 're.repos');
+function isRemote(classifier: UmlClassifier | undefined): boolean {
+  const repos = anyTag(classifier, 're.repos');
   return Array.isArray(repos) ? repos.length > 1 : typeof repos === 'string' && repos.includes(',');
 }
 
@@ -30,9 +28,10 @@ function isRemote(entity: any): boolean {
  */
 export function applyElementStyles(
   elements: ElementDefinition[],
-  nodes: GraphNode[],
+  nodes: DiagramNode[],
   styles: ElementStyle[],
   compiledRules: CompiledStyleRule[],
+  stereotypes?: StereotypesById,
 ): ElementDefinition[] {
   if (!styles.length) return elements;
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -54,29 +53,32 @@ export function applyElementStyles(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = e.data as any;
     if (d.type !== 'entity' && d.type !== 'jointable') continue;
-    const entity = byId.get(d.id)?.data as { name?: string; stereotype?: string; metadata?: Array<{ name: string; value: unknown }> } | undefined;
+    const classifier = byId.get(d.id)?.data;
     const signals: RoleSignals = {
       isJunction: d.type === 'jointable',
       fkInDegree: fkIn.get(d.id) ?? 0,
       fkOutDegree: fkOut.get(d.id) ?? 0,
-      remote: isRemote(entity),
+      remote: isRemote(classifier),
     };
     const resolved = resolveElementStyle(
-      { name: entity?.name ?? d.label, stereotype: entity?.stereotype, metadata: entity?.metadata },
+      {
+        name: classifier?.name ?? d.label,
+        stereotypes: classifier?.stereotypes ?? [],
+        style: tagText(classifier, 'dico::View', 'style'),
+        tableName: tagText(classifier, 'persistence::Table', 'name'),
+      },
       signals,
       styles,
       compiledRules,
+      stereotypes,
     );
     if (resolved.styleName) {
       d.styleName = resolved.styleName;
       const badge = resolved.style?.badge;
       if (badge) {
         d.styleBadge = badge;
-        // On-node badge: render it as a UML-style «tag» line under the name.
-        // (Cytoscape has no native badge; the label is the only text channel.)
-        const base = String(d.displayLabel ?? d.label ?? '');
-        const tag = `«${badge}»`;
-        if (base && !base.includes(tag)) d.displayLabel = `${base}\n${tag}`;
+        // Cytoscape has no native badge; the label is the only text channel.
+        d.displayLabel = nodeLabel(d, resolved.style);
       }
     }
   }

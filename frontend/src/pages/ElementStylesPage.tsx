@@ -1,15 +1,16 @@
 /**
  * Element Styles manager (#element-style, slice 3).
  *
- * Two independent sections, each with its own draft/dirty/save cycle
+ * Independent sections, each with its own draft/dirty/save cycle
  * (matching the DerivedTypesPage save grammar — edits stay local until
  * the user clicks the section's Save, which writes the whole list back):
  *
  *   - Named styles  → configApi.putElementStyles(styles)
  *   - Style rules   → configApi.putStyleRules(rules) (style select is
  *                     populated from the named-style names)
+ *   - Shapes        → configApi.putShapes(shapes)
  *
- * Both PUT endpoints answer 400 { message, errors[] } on validation
+ * The PUT endpoints answer 400 { message, errors[] } on validation
  * failure; those errors are surfaced inline under the section header.
  */
 
@@ -20,6 +21,7 @@ import {
   type StyleRule,
 } from '../services/api';
 import { emphasisLevel } from '../utils/elementStyle';
+import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
 import {
   Button,
   Chip,
@@ -40,7 +42,7 @@ const MATCH_KINDS: StyleRule['match'][] = ['stereotype', 'role', 'entityName', '
  */
 export const FACTORY_STYLES: ElementStyle[] = [
   { name: 'base', label: 'Base (default)', fill: 'neutral-subtle', border: 'neutral', default: true },
-  { name: 'aggregate-root', label: 'Aggregate Root', fill: 'neutral-subtle', border: 'base-content', shape: 'round-rectangle', emphasis: 3 },
+  { name: 'aggregate-root', label: 'Aggregate Root', fill: 'neutral-subtle', border: 'base-content', emphasis: 3 },
   { name: 'junction', label: 'Relation table', fill: 'neutral-subtle', shape: 'hexagon', opacity: 0.7 },
   { name: 'reference', label: 'Reference / lookup', border: 'neutral', borderStyle: 'dashed' },
   { name: 'remote-ref', label: 'Remote reference', fill: 'warning-subtle', border: 'warning', borderStyle: 'dotted' },
@@ -72,6 +74,15 @@ const ElementStylesPage = () => {
   const [stylesErrors, setStylesErrors] = useState<string[]>([]);
   const [rulesErrors, setRulesErrors] = useState<string[]>([]);
 
+  // The project's own shapes can be changed here; those of profiles can only be used.
+  const [shapes, setShapes] = useState<DiagramShape[]>([]);
+  const [profileShapes, setProfileShapes] = useState<DiagramShape[]>([]);
+  const [shapesStatus, setShapesStatus] = useState<{ dirty?: boolean; saving?: boolean; message?: string; errors?: string[] }>({});
+  const changeShapes = (next: DiagramShape[]) => {
+    setShapes(next);
+    setShapesStatus({ dirty: true });
+  };
+
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
 
@@ -80,12 +91,17 @@ const ElementStylesPage = () => {
     setStylesErrors([]);
     setRulesErrors([]);
     try {
-      const [s, r] = await Promise.all([
+      const [s, r, own, all] = await Promise.all([
         configApi.getElementStyles().catch((): ElementStyle[] => []),
         configApi.getStyleRules().catch((): StyleRule[] => []),
+        configApi.getShapes().catch((): DiagramShape[] => []),
+        configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
       ]);
       setStyles(s);
       setRules(r);
+      setShapes(own);
+      setProfileShapes(all.filter((x) => !own.some((o) => o.name === x.name)));
+      setShapesStatus({});
       setStylesDirty(false);
       setRulesDirty(false);
     } finally {
@@ -190,6 +206,21 @@ const ElementStylesPage = () => {
     }
   };
 
+  // ──────────────── Shapes ────────────────
+
+  const saveShapes = async () => {
+    setShapesStatus({ dirty: true, saving: true });
+    try {
+      setShapes(await configApi.putShapes(shapes));
+      setShapesStatus({ message: 'Saved.' });
+      setTimeout(() => setShapesStatus((s) => ({ ...s, message: undefined })), 2500);
+    } catch (e: any) {
+      const resp = e?.response?.data;
+      setShapesStatus({ dirty: true, errors: resp?.errors ?? [resp?.message || e?.message || 'Save failed'] });
+    }
+  };
+  const known = [...profileShapes, ...shapes];
+
   // ──────────────── Reset to factory defaults ────────────────
 
   // Replaces BOTH lists with the starter palette and persists them. Styles are
@@ -274,9 +305,38 @@ const ElementStylesPage = () => {
               <StyleRow
                 key={i}
                 style={s}
+                shapes={known}
                 onChange={(patch) => updateStyle(i, patch)}
                 onRemove={() => removeStyle(i)}
                 onReset={FACTORY_STYLES.some(f => f.name === s.name) ? () => resetStyle(i) : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </SectionCard>
+
+      {/* ── Shapes ── */}
+      <SectionCard
+        title="Shapes"
+        hint="Your own outlines, for the shape or icon of a style. UML's are built in, and profiles can bring more."
+        dirty={!!shapesStatus.dirty}
+        message={shapesStatus.message ?? null}
+        saving={!!shapesStatus.saving}
+        onSave={saveShapes}
+        onAdd={() => changeShapes([...shapes, { name: `shape-${shapes.length + 1}`, path: 'M0 0 H100 V60 H0 Z' }])}
+        addLabel="Add shape"
+        errors={shapesStatus.errors ?? []}
+      >
+        {loading ? <Muted>Loading…</Muted> : shapes.length === 0 ? (
+          <Muted>No shapes of your own yet. To add one, copy the path data of an SVG drawing.</Muted>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {shapes.map((s, i) => (
+              <ShapeRow
+                key={i}
+                shape={s}
+                onChange={(patch) => changeShapes(shapes.map((x, j) => (j === i ? { ...x, ...patch } : x)))}
+                onRemove={() => changeShapes(shapes.filter((_, j) => j !== i))}
               />
             ))}
           </div>
@@ -469,8 +529,9 @@ function parseRgb(value?: string): Rgb {
 
 /** Live preview of a style: a node-like box with its resolved fill/border/shape,
  *  the badge, and an emphasis ring — so you see what you're building. */
-export const StyleSwatch = ({ style }: { style: ElementStyle }) => {
+export const StyleSwatch = ({ style, shapes }: { style: ElementStyle; shapes?: DiagramShape[] }) => {
   const lvl = emphasisLevel(style.emphasis);
+  const symbol = style.shape ? shapesByName(shapes).get(style.shape) : undefined;
   const fill = resolveDisplayColor(style.fill);
   const border = resolveDisplayColor(style.border);
   const suppressFill = lvl > 0 && lvl < 3; // emphasis 1–2 show no fill wash
@@ -479,6 +540,7 @@ export const StyleSwatch = ({ style }: { style: ElementStyle }) => {
     : 'var(--bg-raised)';
   // Border weight: explicit wins; else emphasis level (1 → thin, 2/3 → thick).
   const borderW = style.borderWidth ?? (lvl === 1 ? 2 : lvl >= 2 ? 4 : 1.5);
+  if (symbol) return <ShapePreview shape={symbol} />;
   return (
     <span
       aria-hidden
@@ -486,7 +548,7 @@ export const StyleSwatch = ({ style }: { style: ElementStyle }) => {
       style={{
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         width: 44, height: 28, flex: '0 0 auto',
-        borderRadius: style.shape === 'hexagon' ? 3 : style.shape === 'ellipse' ? 14 : 7,
+        borderRadius: style.shape === 'ellipse' ? 14 : style.shape === 'round-rectangle' ? 7 : 0,
         background: bg,
         borderStyle: style.borderStyle ?? 'solid',
         borderWidth: Math.min(borderW, 4),
@@ -640,8 +702,55 @@ export function ColorInput({ value, onChange, placeholder }: { value?: string; o
   );
 }
 
+/** A shape as it will be drawn, in the colour of the text. */
+export const ShapePreview = ({ shape }: { shape: DiagramShape }) => (
+  <span
+    aria-hidden
+    style={{
+      display: 'inline-block', width: 44, height: 36, flex: '0 0 auto', background: 'var(--text)',
+      mask: `url("${svgImage(shapeSvg(shape, { fill: 'none', stroke: '#000', strokeWidth: 1.5 }, { width: 44, height: 36 }))}") center / contain no-repeat`,
+    }}
+  />
+);
+
+const ShapeSelect = ({ value, own, none, plain, label, onChange }: {
+  value?: string; own: DiagramShape[]; none: string; plain?: boolean; label: string; onChange: (name: string | undefined) => void;
+}) => {
+  const names = [...own, ...UML_SHAPES].map((s) => s.name).concat(plain ? PLAIN_SHAPES : []);
+  const option = (s: DiagramShape) => <option key={s.name} value={s.name}>{s.label ?? s.name}</option>;
+  return (
+    <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} style={fieldStyle}>
+      <option value="">{none}</option>
+      {value && !names.includes(value) && <option value={value}>{value} (not found)</option>}
+      {own.length > 0 && <optgroup label="Project and profiles">{own.map(option)}</optgroup>}
+      <optgroup label="UML symbols">{UML_SHAPES.filter((s) => !own.some((o) => o.name === s.name)).map(option)}</optgroup>
+      {plain && <optgroup label="Plain outlines">{PLAIN_SHAPES.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
+    </select>
+  );
+};
+
+const ShapeRow = ({ shape, onChange, onRemove }: { shape: DiagramShape; onChange: (patch: Partial<DiagramShape>) => void; onRemove: () => void }) => (
+  <div style={{ border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 10, background: 'var(--bg-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <ShapePreview shape={shape} />
+      <div style={{ flex: 1 }} />
+      <Button size="sm" variant="ghost" icon="close" iconOnly aria-label={`Remove shape ${shape.name}`} onClick={onRemove} />
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+      <Field label="Name (kebab, required)"><input type="text" value={shape.name} onChange={(e) => onChange({ name: e.target.value })} style={fieldStyleMono} /></Field>
+      <Field label="Label"><input type="text" value={shape.label ?? ''} onChange={(e) => onChange({ label: e.target.value || undefined })} style={fieldStyle} /></Field>
+      <Field label="View box"><input type="text" value={shape.viewBox ?? ''} onChange={(e) => onChange({ viewBox: e.target.value || undefined })} placeholder="0 0 100 100" style={fieldStyleMono} /></Field>
+    </div>
+    <Field label="Path: the d value of an SVG path">
+      <textarea rows={2} value={shape.path} onChange={(e) => onChange({ path: e.target.value })} style={{ ...fieldStyleMono, height: 'auto', resize: 'vertical' }} />
+    </Field>
+  </div>
+);
+
 interface StyleRowProps {
   style: ElementStyle;
+  /** Shapes of the project and its profiles. */
+  shapes: DiagramShape[];
   onChange: (patch: Partial<ElementStyle>) => void;
   onRemove: () => void;
   /** Revert this style to its factory definition. Provided only for styles that
@@ -649,7 +758,7 @@ interface StyleRowProps {
   onReset?: () => void;
 }
 
-const StyleRow = ({ style, onChange, onRemove, onReset }: StyleRowProps) => {
+const StyleRow = ({ style, shapes, onChange, onRemove, onReset }: StyleRowProps) => {
   const numOrUndef = (raw: string): number | undefined => (raw === '' ? undefined : Number(raw));
   return (
     <div
@@ -664,7 +773,7 @@ const StyleRow = ({ style, onChange, onRemove, onReset }: StyleRowProps) => {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <StyleSwatch style={style} />
+        <StyleSwatch style={style} shapes={shapes} />
         {style.badge && <Chip tone="meta" soft>{style.badge}</Chip>}
         {emphasisLevel(style.emphasis) > 0 && <Chip tone="accent" soft>emphasis {emphasisLevel(style.emphasis)}</Chip>}
         {style.default && <Chip tone="neutral" soft>default</Chip>}
@@ -719,13 +828,10 @@ const StyleRow = ({ style, onChange, onRemove, onReset }: StyleRowProps) => {
           </select>
         </Field>
         <Field label="Shape">
-          <input
-            type="text"
-            value={style.shape ?? ''}
-            onChange={(e) => onChange({ shape: e.target.value || undefined })}
-            placeholder="round-rectangle / ellipse …"
-            style={fieldStyleMono}
-          />
+          <ShapeSelect label="Shape" value={style.shape} own={shapes} none="UML box" plain onChange={(shape) => onChange({ shape })} />
+        </Field>
+        <Field label="Icon in the box">
+          <ShapeSelect label="Icon in the box" value={style.icon} own={shapes} none="None" onChange={(icon) => onChange({ icon })} />
         </Field>
         <Field label="Opacity (0–1)">
           <input

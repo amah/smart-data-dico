@@ -2,6 +2,7 @@ import type { IWorkspaceManager } from '../../git/GitFilesystemStorageBackend.js
 import { registerStorageBackend } from '../registerStorageBackend.js';
 import { storageRegistry } from '../StorageBackendToken.js';
 import { GitFilesystemStorageBackend } from '../../git/GitFilesystemStorageBackend.js';
+import { UmlStorageBackend } from '../../uml/UmlStorageBackend.js';
 
 /**
  * AC #12 — Wiring test.
@@ -26,7 +27,8 @@ describe('registerStorageBackend wiring', () => {
 
     const backend = registerStorageBackend(mockWm);
 
-    expect(backend).toBeInstanceOf(GitFilesystemStorageBackend);
+    expect(backend).toBeInstanceOf(UmlStorageBackend);
+    expect((backend as UmlStorageBackend).files).toBeInstanceOf(GitFilesystemStorageBackend);
     expect(storageRegistry.getBackend()).toBe(backend);
   });
 

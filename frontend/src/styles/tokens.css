@@ -67,9 +67,9 @@
 
   --text:          #1a1a17;
   --text-muted:    #6b6a63;
-  --text-subtle:   #908f87;
+  --text-subtle:   #706f68;
 
-  --accent:        #6b5fcf;
+  --accent:        #5f53c4;
   --accent-fg:     #ffffff;
   --accent-soft:   #ece9fa;
 
@@ -142,11 +142,11 @@
 
   --text:          #edece4;
   --text-muted:    #9a988f;
-  --text-subtle:   #6d6b62;
+  --text-subtle:   #8f8d84;
 
   --accent:        #8f83dd;
   --accent-fg:     #0f0e17;
-  --accent-soft:   #2a2540;
+  --accent-soft:   #29243e;
 
   --meta-bg:       #1f1e19;
   --meta-border:   #2a2720;
@@ -224,7 +224,7 @@
 
   --text:          #e8e9ec;
   --text-muted:    #8b8f98;
-  --text-subtle:   #5d6069;
+  --text-subtle:   #868a93;
 
   --accent:        #5ce1a8;
   --accent-fg:     #05140d;
@@ -344,6 +344,13 @@
   background: transparent;
   transition: background var(--dur-fast);
 }
+/* Stays in place while the others scroll below it. */
+.sdd-row > .sdd-cell.sdd-cell-over {
+  background: var(--bg-raised);
+}
+.sdd-row:hover > .sdd-cell.sdd-cell-over {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-raised);
+}
 .sdd-cell[data-meta="1"] {
   background: var(--meta-bg);
 }
@@ -375,4 +382,10 @@
 }
 .sdd-flash > .sdd-cell {
   animation: sdd-row-flash 1600ms ease-out;
+}
+
+/* The default grey is too light to read. */
+::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1;
 }

@@ -4,8 +4,8 @@
  * Covers spec acceptance criterion #9:
  *   - Service is constructed with a stub `AxiosInstance` (constructor
  *     injection — NOT vi.mock('axios')).
- *   - getLogical(left, right) calls `stubHttp.post` with '/diff/logical' and
- *     { left, right } and unwraps the { data: { ... } } envelope.
+ *   - getChanges(before, after) calls `stubHttp.get` with '/uml/changes'
+ *     and unwraps the { data: { ... } } envelope.
  *   - getPhysicalConfig('user-service') calls `stubHttp.get` with the
  *     literal '/services/user-service/physical-config'.
  *   - getPhysicalForService('user-service', source) calls `stubHttp.post`
@@ -27,7 +27,6 @@ import type { AxiosInstance } from 'axios';
 
 import {
   DiffService,
-  type LogicalDiffOperand,
   type PhysicalDiffSource,
 } from '../DiffService';
 
@@ -51,15 +50,7 @@ function makeStubHttp(opts: {
 
 // ──────────────── Fixtures ────────────────
 
-const leftOperand: LogicalDiffOperand = { type: 'service', name: 'user-service' };
-const rightOperand: LogicalDiffOperand = { type: 'service', name: 'user-service' };
-
 const ddlSource: PhysicalDiffSource = { type: 'ddl', sql: 'CREATE TABLE users (id INT);' };
-
-const sampleLogicalResult = {
-  packages: [],
-  summary: { packages: {}, entities: {}, attributes: {}, relationships: {}, rules: {} },
-};
 
 const samplePhysicalConfig = { dialect: 'postgres', host: 'localhost' };
 
@@ -76,42 +67,19 @@ const samplePhysicalAllResult = {
 // ──────────────── Tests ────────────────
 
 describe('DiffService — unit (constructor-injected http)', () => {
-  describe('getLogical()', () => {
-    it('calls http.post with the literal "/diff/logical" path and { left, right } body', async () => {
-      const postMock = vi.fn().mockResolvedValue({ data: { data: sampleLogicalResult } });
-      const service = new DiffService(makeStubHttp({ post: postMock }));
+  describe('getChanges()', () => {
+    it('asks for the two versions and returns the inner result', async () => {
+      const result = { changes: [], count: 0 };
+      const getMock = vi.fn().mockResolvedValue({ data: { data: result } });
+      const service = new DiffService(makeStubHttp({ get: getMock }));
 
-      await service.getLogical(leftOperand, rightOperand);
-
-      expect(postMock).toHaveBeenCalledTimes(1);
-      expect(postMock).toHaveBeenCalledWith('/diff/logical', { left: leftOperand, right: rightOperand });
+      expect(await service.getChanges('HEAD', '')).toBe(result);
+      expect(getMock).toHaveBeenCalledWith('/uml/changes', { params: { before: 'HEAD', after: '' } });
     });
 
-    it('unwraps the { data: { ... } } envelope and returns the inner result', async () => {
-      const postMock = vi.fn().mockResolvedValue({ data: { data: sampleLogicalResult } });
-      const service = new DiffService(makeStubHttp({ post: postMock }));
-
-      const result = await service.getLogical(leftOperand, rightOperand);
-
-      expect(result).toEqual(sampleLogicalResult);
-    });
-
-    it('supports git-ref operand type', async () => {
-      const gitLeft: LogicalDiffOperand = { type: 'git-ref', ref: 'abc123', service: 'user-service' };
-      const gitRight: LogicalDiffOperand = { type: 'git-ref', ref: 'HEAD' };
-      const postMock = vi.fn().mockResolvedValue({ data: { data: {} } });
-      const service = new DiffService(makeStubHttp({ post: postMock }));
-
-      await service.getLogical(gitLeft, gitRight);
-
-      expect(postMock).toHaveBeenCalledWith('/diff/logical', { left: gitLeft, right: gitRight });
-    });
-
-    it('rejects when http.post rejects (no internal swallow)', async () => {
-      const postMock = vi.fn().mockRejectedValue(new Error('network error'));
-      const service = new DiffService(makeStubHttp({ post: postMock }));
-
-      await expect(service.getLogical(leftOperand, rightOperand)).rejects.toThrow('network error');
+    it('rejects when the request does', async () => {
+      const service = new DiffService(makeStubHttp({ get: vi.fn().mockRejectedValue(new Error('network error')) }));
+      await expect(service.getChanges('HEAD', '')).rejects.toThrow('network error');
     });
   });
 
@@ -270,7 +238,7 @@ describe('DiffService — unit (constructor-injected http)', () => {
       // call would require MSW (see bootstrap test).
       const service = new DiffService();
       expect(service).toBeInstanceOf(DiffService);
-      expect(typeof service.getLogical).toBe('function');
+      expect(typeof service.getChanges).toBe('function');
       expect(typeof service.getPhysicalConfig).toBe('function');
       expect(typeof service.getPhysicalForService).toBe('function');
       expect(typeof service.getPhysicalAll).toBe('function');

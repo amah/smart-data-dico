@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter } from 'react-router-dom';
 import { server } from '../../test/setup';
 import EntityFlatTable from '../EntityFlatTable';
 
@@ -65,7 +66,7 @@ describe('EntityFlatTable', () => {
 
   it('renders all entities from all packages', async () => {
     setupHandlers();
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User')).toBeInTheDocument();
@@ -78,6 +79,18 @@ describe('EntityFlatTable', () => {
     expect(screen.getAllByText('order-service').length).toBeGreaterThan(0);
   });
 
+  it('opens from an address with a package and an entity', async () => {
+    setupHandlers();
+    render(
+      <MemoryRouter initialEntries={['/flat/entities?package=user-service&entity=user-service/User']}><EntityFlatTable /></MemoryRouter>,
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Edit entity' });
+    expect(within(panel).getByRole('link', { name: 'Show in diagram' })).toHaveAttribute('href', '/diagram/user-service?entity=user-service/User');
+    expect(within(panel).getByRole('link', { name: 'Open entity page' })).toHaveAttribute('href', '/packages/user-service/entities/User');
+    expect(screen.getByLabelText('Filter by package')).toHaveValue('user-service');
+    expect(screen.queryByText('Order')).toBeNull();
+  });
+
   it('renders error on API failure', async () => {
     server.use(
       http.get('/api/packages/all', () => {
@@ -87,7 +100,7 @@ describe('EntityFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('Failed to load entities')).toBeInTheDocument();
@@ -103,7 +116,7 @@ describe('EntityFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('No entities found')).toBeInTheDocument();
@@ -120,7 +133,7 @@ describe('EntityFlatTable', () => {
       }),
     );
 
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User')).toBeInTheDocument();
@@ -151,7 +164,7 @@ describe('EntityFlatTable', () => {
       }),
     );
 
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User entity')).toBeInTheDocument();
@@ -173,7 +186,7 @@ describe('EntityFlatTable', () => {
 
   it('supports entity creation via the Add Entity modal', async () => {
     setupHandlers();
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User')).toBeInTheDocument();
@@ -194,7 +207,7 @@ describe('EntityFlatTable', () => {
 
   it('supports entity deletion via the side panel + confirm dialog', async () => {
     setupHandlers();
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User')).toBeInTheDocument();
@@ -227,7 +240,7 @@ describe('EntityFlatTable', () => {
     window.confirm = () => true;
 
     try {
-      render(<EntityFlatTable />);
+      render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
       await waitFor(() => {
         expect(screen.getByText('User')).toBeInTheDocument();
@@ -262,7 +275,7 @@ describe('EntityFlatTable', () => {
       }),
     );
 
-    render(<EntityFlatTable />);
+    render(<MemoryRouter><EntityFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User')).toBeInTheDocument();

@@ -62,23 +62,44 @@ export interface QualityReport {
   overall: number;
   totalEntities: number;
   totalAttributes: number;
-  packages: Array<{
-    name: string;
-    entityCount: number;
-    descriptionCoverage: number;
-    metadataCoverage: number;
-    relationshipCoverage: number;
-    overallScore: number;
-    entities: Array<{
-      name: string;
-      uuid: string;
-      descriptionFilled: boolean;
-      attributeDescriptionRate: number;
-      stereotypeCompliant: boolean;
-      hasRelationships: boolean;
-      score: number;
-    }>;
-  }>;
+  packages: PackageQuality[];
+  /** Mistakes first, then advice. */
+  findings: QualityFinding[];
+}
+
+export interface PackageQuality {
+  name: string;
+  entityCount: number;
+  descriptionCoverage: number;
+  metadataCoverage: number;
+  relationshipCoverage: number;
+  overallScore: number;
+  findingCount: number;
+  entities: ElementQuality[];
+}
+
+/** A class, or another element directly in a package. */
+export interface ElementQuality {
+  name: string;
+  uuid: string;
+  metaclass: string;
+  descriptionFilled: boolean;
+  attributeCount: number;
+  attributeDescriptionRate: number;
+  /** Nothing is wrong with it, its stereotypes included. */
+  stereotypeCompliant: boolean;
+  hasRelationships: boolean;
+  score: number;
+}
+
+export interface QualityFinding {
+  severity: 'error' | 'warning' | 'advice';
+  /** Follows the name of the element: `has no description`. */
+  message: string;
+  package?: string;
+  element?: { uuid: string; name: string; metaclass: string };
+  /** Where in the model, when it isn't the element itself. */
+  at?: string;
 }
 
 /**

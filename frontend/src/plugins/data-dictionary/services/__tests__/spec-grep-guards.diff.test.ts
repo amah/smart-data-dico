@@ -148,11 +148,11 @@ describe('#155-diff acceptance #5 — DI registration in initialize with useValu
 
 describe('#155-diff acceptance #6 — LogicalDiffPage consumes via command bus (#163 migration)', () => {
   // #163: LogicalDiffPage migrated from useService(DIFF_SERVICE_TOKEN) to
-  // commands.run('data-dictionary.diff.getLogical', ...) via useCommand().
-  it('LogicalDiffPage.tsx imports useCommand and calls commands.run for diff.getLogical', () => {
+  // commands.run('data-dictionary.diff.getChanges', ...) via useCommand().
+  it('LogicalDiffPage.tsx imports useCommand and calls commands.run for diff.getChanges', () => {
     const content = read(LOGICAL_DIFF_PAGE);
     expect(content).toMatch(/from\s+['"]\.\.\/kernel\/useCommand['"]/);
-    expect(content).toMatch(/['"]data-dictionary\.diff\.getLogical['"]/);
+    expect(content).toMatch(/['"]data-dictionary\.diff\.getChanges['"]/);
   });
 
   it('LogicalDiffPage.tsx contains no `diffApi` references', () => {

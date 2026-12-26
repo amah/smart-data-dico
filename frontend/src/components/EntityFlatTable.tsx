@@ -10,6 +10,7 @@ import {
 } from '../utils/visibility';
 import {
   resolveElementStyle,
+  styleableEntity,
   compileStyleRules,
   type ElementStyle,
   type StyleRule,
@@ -21,6 +22,12 @@ import {
   setMetadataValue,
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
+import { stereotypesById } from '../utils/uml';
+import { entityKey } from '../utils/areas';
+import { useEntityParam } from '../hooks/useEntityParam';
+import ElementLinks from './ElementLinks';
+import TableHeader from './TableHeader';
+import PackageFilter, { usePackageParam } from './PackageFilter';
 import {
   BatchActionBar,
   Button,
@@ -31,12 +38,11 @@ import {
   Field,
   fieldStyle,
   fieldStyleMono,
-  Icon,
-  Input,
+  AddMenu,
+  TOOL_BUTTON,
   MetadataField,
   Modal,
   PiiChip,
-  Toolbar,
 } from './ui';
 import type { ColumnDef } from './ui';
 
@@ -65,7 +71,7 @@ const EntityFlatTable = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [pkgFilter, setPkgFilter] = useState<string>('');
+  const [pkgFilter, setPkgFilter] = usePackageParam();
 
   const [compiledRules, setCompiledRules] = useState<CompiledRule[]>([]);
   const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
@@ -77,7 +83,8 @@ const EntityFlatTable = () => {
     try { localStorage.setItem(SHOW_HIDDEN_KEY, String(showHidden)); } catch { /* ignore */ }
   }, [showHidden]);
 
-  const { allColumns } = useStereotypeMetadata('entity');
+  const { allColumns, stereotypes } = useStereotypeMetadata('entity');
+  const knownStereotypes = useMemo(() => stereotypesById(stereotypes), [stereotypes]);
   const [metaVisible, setMetaVisible] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem(ENTITY_COL_KEY);
@@ -89,7 +96,13 @@ const EntityFlatTable = () => {
     localStorage.setItem(ENTITY_COL_KEY, JSON.stringify([...metaVisible]));
   }, [metaVisible]);
 
-  const [editing, setEditing] = useState<EntityFlat | null>(null);
+  // The entity whose details are open is in the address, so it can be shared and
+  // carried to the diagrams.
+  const [openKey, setOpenKey] = useEntityParam();
+  const editing = useMemo(
+    () => (openKey && rows.find(r => entityKey(r.packageName, r.entity.name) === openKey)) || null,
+    [rows, openKey],
+  );
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
@@ -103,7 +116,7 @@ const EntityFlatTable = () => {
       const [pkgs, rules, styles, styleRules] = await Promise.all([
         entityApi.getAllPackages(),
         configApi.getHideRules().catch((): HideRule[] => []),
-        configApi.getElementStyles().catch((): ElementStyle[] => []),
+        configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
         configApi.getStyleRules().catch((): StyleRule[] => []),
       ]);
       setCompiledRules(compileHideRules(rules));
@@ -223,7 +236,7 @@ const EntityFlatTable = () => {
   const handleDeleteEntity = async (target: EntityFlat) => {
     await servicesApi.deleteEntity(target.packageName, target.entity.name);
     setDeleteTarget(null);
-    setEditing(null);
+    setOpenKey(null);
     fetchEntities();
   };
 
@@ -289,7 +302,7 @@ const EntityFlatTable = () => {
           const hidden = hiddenSet.has(r.entity.uuid);
           // The flat list has no FK adjacency, so no role signals are passed;
           // explicit / rule / stereotype styles still resolve.
-          const resolved = resolveElementStyle(r.entity, undefined, elementStyles, compiledStyleRules);
+          const resolved = resolveElementStyle(styleableEntity(r.entity), undefined, elementStyles, compiledStyleRules, knownStereotypes);
           return (
             <span
               className="mono"
@@ -386,37 +399,8 @@ const EntityFlatTable = () => {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--fs-lg)',
-            fontWeight: 600,
-            color: 'var(--text)',
-          }}
-        >
-          Entities
-        </h1>
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
-        >
-          {filtered.length} of {rows.length} · flat view
-        </span>
-        <Toolbar.Spacer />
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Search entities…"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.currentTarget.value)}
-          width={220}
-        />
-        <PackageFilter
-          value={pkgFilter}
-          packages={packages}
-          onChange={setPkgFilter}
-        />
+      <TableHeader title="Entities" shown={filtered.length} total={rows.length} search={searchTerm} onSearch={setSearchTerm}>
+        <PackageFilter value={pkgFilter} packages={packages} onChange={setPkgFilter} />
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}
@@ -426,31 +410,24 @@ const EntityFlatTable = () => {
           />
         )}
         <Button
-          size="sm"
           variant={showHidden ? 'soft' : 'ghost'}
           icon={showHidden ? 'eye' : 'eyeOff'}
+          className={TOOL_BUTTON}
           onClick={() => setShowHidden(v => !v)}
           aria-pressed={showHidden}
-          title={showHidden ? 'Hiding filtered model data' : 'Show hidden model data'}
+          aria-label={hiddenCount > 0 ? `Show hidden (${hiddenCount})` : 'Show hidden'}
+          title={showHidden ? 'Hidden model data is shown' : 'Show hidden model data'}
         >
-          {hiddenCount > 0 ? `Show hidden (${hiddenCount})` : 'Show hidden'}
+          {hiddenCount > 0 && hiddenCount}
         </Button>
-        <Button
-          size="md"
-          variant="primary"
-          icon="plus"
-          onClick={() => setCreateOpen(true)}
-        >
-          Add Entity
-        </Button>
-      </Toolbar>
+        <AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} />
+      </TableHeader>
 
       {loading ? (
-        <EmptyState kind="loading" attached message="Loading entities…" />
+        <EmptyState kind="loading" message="Loading entities…" />
       ) : error ? (
         <EmptyState
           kind="error"
-          attached
           title="Failed to load entities"
           message={error}
           action={{ label: 'Retry', icon: 'sparkle', onClick: fetchEntities }}
@@ -462,11 +439,12 @@ const EntityFlatTable = () => {
           getRowKey={(r) => r.entity.uuid}
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
-          onRowClick={(r) => setEditing(r)}
+          onRowClick={(r) => setOpenKey(entityKey(r.packageName, r.entity.name))}
           selection={selection}
           onSelectionChange={setSelection}
           resizeKey="entity-flat"
           stickyHeader
+          maxHeight="none"
           stickyFirstColumn
           pageSize={200}
           rowActionsWidth={96}
@@ -494,7 +472,6 @@ const EntityFlatTable = () => {
               </span>
             );
           }}
-          attached
           emptyMessage={
             <EmptyState
               inline
@@ -529,10 +506,11 @@ const EntityFlatTable = () => {
         <EntitySidePanel
           flat={editing}
           metaColumns={allColumns}
-          onClose={() => setEditing(null)}
+          onClose={() => setOpenKey(null)}
           onSave={async (patch) => {
             const next: Entity = { ...editing.entity, ...patch };
             await saveEntity(editing.packageName, editing.entity.name, next);
+            if (next.name !== editing.entity.name) setOpenKey(entityKey(editing.packageName, next.name));
           }}
           onMetadataChange={async (col, value) => {
             const next: Entity = {
@@ -631,48 +609,6 @@ function renderMetadataCell(entity: Entity, col: MetadataColumn): ReactNode {
   return <span style={{ color: 'var(--text-muted)' }}>{String(v)}</span>;
 }
 
-// ──────────────── Package filter ────────────────
-
-interface PackageFilterProps {
-  value: string;
-  packages: Package[];
-  onChange: (v: string) => void;
-}
-
-const PackageFilter = ({ value, packages, onChange }: PackageFilterProps) => (
-  <label
-    style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 6,
-      fontSize: 'var(--fs-sm)',
-      color: 'var(--text-muted)',
-    }}
-  >
-    <Icon name="filter" size={12} />
-    <select
-      value={value}
-      aria-label="Filter by package"
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        height: 28,
-        padding: '0 6px',
-        fontSize: 'var(--fs-sm)',
-        fontFamily: 'inherit',
-        background: 'var(--bg-raised)',
-        color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: 'var(--radius-sm)',
-      }}
-    >
-      <option value="">all packages</option>
-      {packages.map((p) => (
-        <option key={p.id ?? p.name} value={p.name}>{p.name}</option>
-      ))}
-    </select>
-  </label>
-);
-
 // ──────────────── Side panel ────────────────
 
 interface EntitySidePanelProps {
@@ -738,7 +674,7 @@ const EntitySidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 480,
+          width: 'min(480px, 100vw)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -793,6 +729,7 @@ const EntitySidePanel = ({
             gap: 12,
           }}
         >
+          <ElementLinks package={packageName} entity={entity.name} />
           <Field label="Name">
             <input
               type="text"

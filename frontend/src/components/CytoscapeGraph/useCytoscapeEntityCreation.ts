@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
 import { servicesApi } from '../../services/api';
-import type { Entity, GraphNode } from '../../types';
+import type { Entity, EntityKind } from '../../types';
+import type { UmlClassifier } from '../../types/uml';
+import { toNode, type DiagramNode } from './diagramModel';
+import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { moveToFreeSpot } from './freeSpot';
+import { METACLASS_OF_KIND, type StereotypesById } from '../../utils/uml';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
 export interface PendingCreate {
@@ -41,7 +45,8 @@ export function useCytoscapeEntityCreation(
   options: {
     packageOptions: string[];
     defaultPackage: string;
-    onEntityCreated?: (node: GraphNode) => void;
+    stereotypes?: StereotypesById;
+    onEntityCreated?: (node: DiagramNode) => void;
   },
 ): EntityCreationState {
   const [pending, setPending] = useState<PendingCreate | null>(null);
@@ -100,7 +105,7 @@ export function useCytoscapeEntityCreation(
   }, []);
 
   const confirmCreate = useCallback(
-    async (data: { packageName: string; name: string; description: string; stereotype?: string }) => {
+    async (data: { packageName: string; name: string; description: string; stereotype?: string; kind?: EntityKind }) => {
       if (!pending || savingRef.current) return;
       setError(null);
       savingRef.current = true;
@@ -110,6 +115,7 @@ export function useCytoscapeEntityCreation(
         name: data.name,
         description: data.description || undefined,
         stereotype: data.stereotype || undefined,
+        ...(data.kind && { kind: data.kind }),
         attributes: [],
       };
 
@@ -127,6 +133,10 @@ export function useCytoscapeEntityCreation(
         setSaving(false);
       }
 
+      const node = toNode({
+        metaclass: METACLASS_OF_KIND[data.kind ?? 'class'], id: entity.uuid, name: entity.name, description: entity.description,
+        package: data.packageName, stereotypes: entity.stereotype ? [entity.stereotype] : undefined,
+      } satisfies UmlClassifier);
       // Saved: a drawing problem from here on must not read as a failed save.
       setPending((current) => (current === pending ? null : current));
       try {
@@ -136,35 +146,18 @@ export function useCytoscapeEntityCreation(
             x: (cy.width() / 2 - cy.pan().x) / cy.zoom(),
             y: (cy.height() / 2 - cy.pan().y) / cy.zoom(),
           };
-          cy.add({
-            group: 'nodes',
-            data: {
-              id: entity.uuid,
-              label: entity.name,
-              displayLabel: `${entity.name}\n0 attrs`,
-              service: data.packageName,
-              type: 'entity',
-              attrCount: 0,
-              pkCount: 0,
-              description: entity.description ?? '',
-              attributes: [],
-              expanded: false,
-            },
-            position: pos,
-          });
-          const node = cy.getElementById(entity.uuid);
+          cy.add(mapGraphDataToCytoscape([node], [], undefined, optionsRef.current.stereotypes).map((e) => ({ ...e, position: pos })));
+          const drawn = cy.getElementById(node.id);
           // A right-click chose its own spot; the view centre may be taken.
-          if (!pending.position) moveToFreeSpot(cy, node);
+          if (!pending.position) moveToFreeSpot(cy, drawn);
           // Brief highlight pulse so the user can spot the new node
-          node.addClass('highlighted');
-          setTimeout(() => node.removeClass('highlighted'), 1800);
+          drawn.addClass('highlighted');
+          setTimeout(() => drawn.removeClass('highlighted'), 1800);
         }
       } catch (err) {
         console.error('Entity saved, but it could not be drawn:', err);
       }
-      optionsRef.current.onEntityCreated?.({
-        id: entity.uuid, label: entity.name, type: 'entity', service: data.packageName, data: entity,
-      });
+      optionsRef.current.onEntityCreated?.(node);
     },
     [pending],
   );

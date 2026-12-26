@@ -1,3 +1,9 @@
+import type { ClassifierDetail, DiagramModel, PackageOverview } from '../types/uml';
+import type { BehaviorList } from '../types/behaviors';
+import type { SystemElementInput, SystemModel } from '../types/system';
+import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
+import type { SearchKind } from '../plugins/search/kinds';
+import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import axios from 'axios';
 
 import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, Event } from '../types';
@@ -36,6 +42,28 @@ export interface SearchIndexHealth {
   nodeVersion: string;
 }
 
+export const umlApi = {
+  /** What a diagram draws: the whole model, a package, or one classifier with its neighbours. */
+  getDiagram: async (scope: { package?: string; classifier?: string } = {}): Promise<DiagramModel> =>
+    (await api.get('/uml/diagram', { params: scope })).data.data,
+  getPackages: async (): Promise<PackageOverview> => (await api.get('/uml/packages')).data.data,
+  getBehaviors: async (): Promise<BehaviorList> => (await api.get('/uml/behaviors')).data.data,
+  getSystem: async (): Promise<SystemModel> => (await api.get('/uml/system')).data.data,
+  /** Adds the element, or replaces the one with its id. Gives the id. */
+  saveSystemElement: async (element: SystemElementInput): Promise<string> => (await api.post('/uml/system', element)).data.data.id,
+  deleteSystemElement: async (id: string): Promise<void> => { await api.delete(`/uml/system/${encodeURIComponent(id)}`); },
+  getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
+    (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
+};
+
+/** The user's own favorites and recent items in this project. Each answers with all of them. */
+export const bookmarksApi = {
+  get: async (): Promise<Bookmarks> => (await api.get('/bookmarks')).data.data,
+  add: async (target: BookmarkTarget): Promise<Bookmarks> => (await api.post('/bookmarks/favorites', target)).data.data,
+  remove: async (key: string): Promise<Bookmarks> => (await api.delete('/bookmarks/favorites', { params: { key } })).data.data,
+  visit: async (target: BookmarkTarget): Promise<Bookmarks> => (await api.post('/bookmarks/recent', target)).data.data,
+};
+
 export const searchApi = {
   getStatus: async (): Promise<SearchIndexHealth> => {
     // Health is live process state; bypass ETag/304 caching so every poll has a
@@ -43,6 +71,9 @@ export const searchApi = {
     const response = await api.get('/search/status', { params: { _: Date.now() } });
     return response.data.data;
   },
+
+  /** Everything that can be found, to search here while the server has no index. */
+  getRecords: async (): Promise<IndexRecord[]> => (await api.get('/search/records')).data.data,
 };
 
 // Add auth token to requests if available
@@ -157,11 +188,6 @@ export const servicesApi = {
     return response.data;
   },
 
-  // Get graph data for visualization
-  getGraphData: async (service: string) => {
-    const response = await api.get(`/graph/${service}`);
-    return response.data;
-  },
 };
 
 // Diagram layout API endpoints
@@ -312,7 +338,7 @@ export const relationshipApi = {
 /** One ranked hit from the server-side full-text index (#search-index). */
 export interface SearchSuggestHit {
   id: string;
-  kind: 'entity' | 'attribute' | 'package' | 'relationship' | 'rule' | 'metadata' | 'case';
+  kind: SearchKind;
   name: string;
   description: string;
   package: string;
@@ -368,7 +394,25 @@ export const filesystemApi = {
   },
 };
 
+/** What converting the open project to the UML format does. */
+export interface ConversionPlan {
+  name: string;
+  packages: number;
+  classes: number;
+  associations: number;
+  added: string[];
+  replaced: string[];
+  /** What the converter had to decide or set aside. */
+  notes: string[];
+  /** What was already wrong in the model. */
+  modelErrors: string[];
+  /** Why the project can't be converted. */
+  blockers: string[];
+}
+
 export const projectApi = {
+  planConversion: async (): Promise<ConversionPlan> => (await api.get('/project/conversion')).data.data,
+  convert: async (): Promise<ConversionPlan & { backup: string }> => (await api.post('/project/conversion')).data.data,
   get: async () => {
     const response = await api.get('/project');
     return response.data.data;
@@ -683,6 +727,55 @@ export const stereotypeApi = {
   },
 };
 
+export interface Metaclass {
+  name: string;
+  specializes?: string;
+  isAbstract?: boolean;
+  description: string;
+  storedAs?: string;
+  stereotypeTarget?: StereotypeTarget;
+}
+
+export interface MetamodelProfile {
+  name: string;
+  label: string;
+  version?: string;
+  description?: string;
+  extends: string[];
+  builtIn: boolean;
+  file?: string;
+  active: boolean;
+  /** The definition as written, in YAML or JSON. */
+  content: string;
+  stereotypes: Array<{
+    name: string;
+    label?: string;
+    description?: string;
+    appliesTo: string;
+    specializes?: string;
+    isAbstract?: boolean;
+    showInDiagrams?: boolean;
+    properties: Stereotype['metadataDefinitions'];
+    notation?: { badge?: string };
+  }>;
+}
+
+export interface Metamodel {
+  uml: { name: string; version: string; metaclasses: Metaclass[] };
+  /** Built-in profiles the project asks for. */
+  applied: string[];
+  profiles: MetamodelProfile[];
+  problems: Array<{ profile: string; severity: 'error' | 'warning'; message: string }>;
+}
+
+// Metamodel API endpoints — the UML core and its profiles
+export const metamodelApi = {
+  get: async (): Promise<Metamodel> => (await api.get('/metamodel')).data.data,
+  apply: async (profiles: string[]) => { await api.put('/metamodel/applied', { profiles }); },
+  saveProfile: async (name: string, content: string) => { await api.put(`/metamodel/profiles/${encodeURIComponent(name)}`, { content }); },
+  deleteProfile: async (name: string) => { await api.delete(`/metamodel/profiles/${encodeURIComponent(name)}`); },
+};
+
 // Package CRUD API endpoints
 export const packageApi = {
   createPackage: async (data: { name: string; description?: string; type?: string; metadata?: any[] }) => {
@@ -775,6 +868,24 @@ export const configApi = {
     const response = await api.get('/config/element-styles');
     return response.data.data || [];
   },
+  /** The project's styles plus the notation of the active UML profiles. For drawing, not for editing. */
+  getEffectiveElementStyles: async (): Promise<ElementStyle[]> => {
+    const response = await api.get('/metamodel/element-styles');
+    return response.data.data || [];
+  },
+  /** The project's shapes plus those of the active profiles. For drawing, not for editing. */
+  getEffectiveShapes: async (): Promise<DiagramShape[]> => {
+    const response = await api.get('/metamodel/shapes');
+    return response.data.data || [];
+  },
+  getShapes: async (): Promise<DiagramShape[]> => {
+    const response = await api.get('/config/shapes');
+    return response.data.data || [];
+  },
+  putShapes: async (shapes: DiagramShape[]): Promise<DiagramShape[]> => {
+    const response = await api.put('/config/shapes', shapes);
+    return response.data.data || shapes;
+  },
   putElementStyles: async (styles: ElementStyle[]): Promise<ElementStyle[]> => {
     const response = await api.put('/config/element-styles', styles);
     return response.data.data || styles;
@@ -801,6 +912,7 @@ export interface HideRule {
 // Element Style types live with the resolver (#element-style); imported for the
 // configApi signatures above and re-exported so callers can import them uniformly.
 import type { ElementStyle, StyleRule } from '../utils/elementStyle';
+import type { DiagramShape } from '../utils/diagramShapes';
 export type { ElementStyle, StyleRule };
 
 // Actions API (#179)

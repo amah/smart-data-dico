@@ -1,4 +1,5 @@
-import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults } from '../models/EntitySchema.js';
+import { Entity, Relationship, EntityStatus, ReviewComment, LineageResult, fillAttributeDefaults, normalizeRelationship, validateEntity } from '../models/EntitySchema.js';
+import { multiplicityOf, relationshipStructureErrors, stereotypesOf } from '../models/umlStructure.js';
 import { stereotypeService } from './stereotypeService.js';
 import { logger } from '../utils/logger.js';
 import { metadataValueToSearchString } from './metadata/metadataValueToSearchString.js';
@@ -33,7 +34,7 @@ interface SearchFilters {
 }
 
 interface SearchResult {
-  type: 'entity' | 'attribute' | 'metadata' | 'relationship' | 'package';
+  type: SearchKind;
   service: string;
   entityName: string;
   attributeName?: string;
@@ -42,6 +43,8 @@ interface SearchResult {
   path: string;
   score: number;
   matchContext?: string;
+  /** Page that shows it, when it came from the index. */
+  route?: string;
 }
 
 interface ImpactAnalysis {
@@ -60,6 +63,13 @@ interface GraphNode {
   service: string;
 }
 
+/** Stores one/many in step with an exact multiplicity, in both relationship shapes. */
+function withUmlEnds(rel: Relationship): Relationship {
+  const ends = [...(rel.ends ?? []), rel.source, rel.target].filter(Boolean);
+  const hasUml = ends.some((e) => e.multiplicity !== undefined || e.aggregation !== undefined);
+  return (hasUml && normalizeRelationship(rel)) || rel;
+}
+
 interface GraphEdge {
   id: string;
   source: string;
@@ -67,6 +77,9 @@ interface GraphEdge {
   label: string;
   sourceCardinality: string;
   targetCardinality: string;
+  /** UML multiplicity, e.g. `0..1`. */
+  sourceMultiplicity: string;
+  targetMultiplicity: string;
 }
 
 interface GraphData {
@@ -228,15 +241,10 @@ export class ServiceService {
         };
       }
 
-      // Validate metadata against stereotype
-      if (entity.stereotype) {
-        const stereotype = await stereotypeService.getStereotype(entity.stereotype);
-        if (stereotype) {
-          const metadataErrors = stereotypeService.validateMetadata(stereotype, entity.metadata);
-          if (metadataErrors.length > 0) {
-            return { success: false, errors: metadataErrors.map(e => e.message) };
-          }
-        }
+      // Validate metadata against the stereotypes
+      const metadataErrors = (await stereotypeService.definitionsOf(entity)).flatMap(s => stereotypeService.validateMetadata(s, entity.metadata));
+      if (metadataErrors.length > 0) {
+        return { success: false, errors: metadataErrors.map(e => e.message) };
       }
 
       entity.status = entity.status || EntityStatus.DRAFT;
@@ -277,15 +285,14 @@ export class ServiceService {
         };
       }
 
-      // Validate metadata against stereotype (warn but don't block updates)
-      if (entity.stereotype) {
-        const stereotype = await stereotypeService.getStereotype(entity.stereotype);
-        if (stereotype) {
-          const metadataErrors = stereotypeService.validateMetadata(stereotype, entity.metadata);
-          if (metadataErrors.length > 0) {
-            logger.warn(`Metadata validation warnings for ${entity.name}: ${metadataErrors.join(', ')}`);
-          }
-        }
+      // The write below refuses an invalid entity too, but can't say why.
+      const validation = validateEntity(entity);
+      if (!validation.valid) return { success: false, errors: validation.errors };
+
+      // Validate metadata against the stereotypes (warn but don't block updates)
+      const metadataErrors = (await stereotypeService.definitionsOf(entity)).flatMap(s => stereotypeService.validateMetadata(s, entity.metadata));
+      if (metadataErrors.length > 0) {
+        logger.warn(`Metadata validation warnings for ${entity.name}: ${metadataErrors.map(e => e.message).join(', ')}`);
       }
 
       entity.createdAt = existingEntity.createdAt;
@@ -441,10 +448,12 @@ export class ServiceService {
       if (!relationship.uuid) {
         relationship.uuid = generateUUID();
       }
+      const errors = relationshipStructureErrors(relationship);
+      if (errors.length > 0) return { success: false, errors };
 
       const packagePath = getPackagePath(packageName);
       const relationships = await readRelationshipsFile(packagePath);
-      relationships.push(relationship);
+      relationships.push(withUmlEnds(relationship));
 
       // Slice 6e.1: write via projection so the (future) UuidIndex / cache
       // subscribers see the invalidation. Projection throws on failure.
@@ -471,8 +480,10 @@ export class ServiceService {
       if (index === -1) {
         return { success: false, errors: [`Relationship ${uuid} not found`] };
       }
+      const errors = relationshipStructureErrors(relationship);
+      if (errors.length > 0) return { success: false, errors };
 
-      relationships[index] = { ...relationship, uuid };
+      relationships[index] = { ...withUmlEnds(relationship), uuid };
       const projection = getProjection(wsId('dictionaries'));
       const packageLogicalPath = `packages/${packageName}` as LogicalPath;
       await projection.writeRelationships(packageLogicalPath, relationships);
@@ -518,13 +529,12 @@ export class ServiceService {
     if (idx && query.trim() && !unsupportedFilter) {
       const kinds = filters?.type ? [filters.type as SearchKind] : undefined;
       const hits = idx.search(query, { package: filters?.service, kinds, limit: 50 });
-      const supported = new Set(['entity', 'attribute', 'metadata', 'relationship', 'package']);
-      const filtered = hits.filter((h) => supported.has(h.kind));
+      const filtered = hits.filter((h) => h.kind !== 'document' && h.kind !== 'documentation-chunk');
       // The index already returns hits best-first (bm25 + per-kind tier). Legacy
       // score semantics are "higher = better", so emit a rank-based descending
       // score in (0,1] that preserves that order regardless of bm25 magnitude.
       return filtered.map((h, i) => ({
-        type: h.kind as SearchResult['type'],
+        type: h.kind,
         service: h.package,
         entityName: h.entityName,
         attributeName: h.kind === 'attribute' ? h.name : undefined,
@@ -535,6 +545,7 @@ export class ServiceService {
           : h.package,
         score: 1 - i / (filtered.length || 1),
         matchContext: h.snippet,
+        route: h.route,
       }));
     }
 
@@ -564,7 +575,7 @@ export class ServiceService {
         if (!entity) continue;
 
         // Stereotype filter
-        if (filters?.stereotype && entity.stereotype !== filters.stereotype) continue;
+        if (filters?.stereotype && !stereotypesOf(entity).includes(filters.stereotype)) continue;
 
         // hasMetadata filter
         if (filters?.hasMetadata) {
@@ -577,7 +588,8 @@ export class ServiceService {
         if (!filters?.type || filters.type === 'entity') {
           const entityNameMatch = this.calculateMatchScore(entity.name, searchTerms);
           const entityDescMatch = this.calculateMatchScore(entity.description || '', searchTerms);
-          const stereotypeMatch = entity.stereotype ? this.calculateMatchScore(entity.stereotype, searchTerms) : 0;
+          const stereotypes = stereotypesOf(entity).join(' ');
+          const stereotypeMatch = stereotypes ? this.calculateMatchScore(stereotypes, searchTerms) : 0;
 
           if (entityNameMatch > 0 || entityDescMatch > 0 || stereotypeMatch > 0) {
             results.push({
@@ -585,7 +597,7 @@ export class ServiceService {
               name: entity.name, description: entity.description || '',
               path: `${entityInfo.microservice}/${entity.name}`,
               score: Math.max(entityNameMatch * 2, entityDescMatch, stereotypeMatch * 1.5),
-              matchContext: stereotypeMatch > 0 ? `stereotype: ${entity.stereotype}` : undefined,
+              matchContext: stereotypeMatch > 0 ? `stereotype: ${stereotypesOf(entity).join(', ')}` : undefined,
             });
           }
         }
@@ -752,8 +764,8 @@ export class ServiceService {
       const { caseService } = await import('./caseService.js');
       for (const c of cases) {
         const resolved = await caseService.resolve(c.uuid);
-        if (resolved?.resolvedNodes.some(n => n.entityUuid === entityUuid)) {
-          const paths = resolved.resolvedNodes.filter(n => n.entityUuid === entityUuid).map(n => n.path);
+        if (resolved?.resolvedNodes.some(n => n.entityUuid === entityUuid && !n.isExpandable && !n.isTooDeep)) {
+          const paths = resolved.resolvedNodes.filter(n => n.entityUuid === entityUuid && !n.alreadyAt).map(n => n.path);
           impact.cases.push({ uuid: c.uuid, name: c.name, path: paths[0] });
         }
       }
@@ -967,7 +979,9 @@ export class ServiceService {
           target: rel.target.entity,
           label: rel.target.name || `${sourceName} -> ${targetName}`,
           sourceCardinality: rel.source.cardinality,
-          targetCardinality: rel.target.cardinality
+          targetCardinality: rel.target.cardinality,
+          sourceMultiplicity: multiplicityOf(rel.source),
+          targetMultiplicity: multiplicityOf(rel.target)
         });
       }
 

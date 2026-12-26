@@ -35,6 +35,27 @@ export function showAboveSheet(cy: Core, eles: Collection, sheetFraction: number
   }, { duration: 250 });
 }
 
+/** Width the details panel opens with. */
+export const PANEL_WIDTH = 320;
+
+/** Fit elements in the part of the canvas left of the details panel, below the focus banner. */
+export function showBesidePanel(cy: Core, eles: Collection): void {
+  if (cy.destroyed() || eles.length === 0) return;
+  const box = eles.boundingBox();
+  const margin = 40;
+  const top = 56;
+  const width = Math.max(cy.width() - PANEL_WIDTH, cy.width() / 2);
+  const zoom = Math.max(cy.minZoom(), Math.min(1.5, (width - 2 * margin) / box.w, (cy.height() - top - 2 * margin) / box.h));
+  cy.stop();
+  cy.animate({
+    zoom,
+    pan: {
+      x: width / 2 - zoom * (box.x1 + box.w / 2),
+      y: (top + cy.height()) / 2 - zoom * (box.y1 + box.h / 2),
+    },
+  }, { duration: 400 });
+}
+
 /** Zoom by `factor`, keeping the centre of the view in place. */
 export function zoomDiagram(cy: Core | null, factor: number): void {
   if (!cy || cy.destroyed()) return;

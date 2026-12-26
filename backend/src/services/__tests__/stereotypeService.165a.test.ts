@@ -486,3 +486,17 @@ describe('Criterion 10: multi-kind YAML semantics preserved (#106)', () => {
     expect(sections.cases).toHaveLength(0);
   });
 });
+
+it('gives a definition written without fields an empty list of them', async () => {
+  const { InMemoryStorageBackend } = await import('../../storage/memory/InMemoryStorageBackend.js');
+  const { storageRegistry } = await import('../../storage/contract/StorageBackendToken.js');
+  const { pathOf, wsId } = await import('../../storage/contract/types.js');
+  const { StereotypeService } = await import('../stereotypeService.js');
+  const files = new InMemoryStorageBackend();
+  await files.write(wsId('dictionaries'), pathOf('.dico/stereotypes.yaml'), '- { id: internal, name: Internal, appliesTo: entity }', { createParents: true });
+  storageRegistry.setBackend(files);
+  const service = new StereotypeService(files);
+  const internal = (await service.getStereotype('internal'))!;
+  expect(internal.metadataDefinitions).toEqual([]);
+  expect(service.validateMetadata(internal, [])).toEqual([]);
+});

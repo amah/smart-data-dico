@@ -9,6 +9,7 @@ import { StateMachine } from '../models/StateMachine.js';
 import { Dictionary } from '../models/Dictionary.js';
 import { sanitizeFsName } from './uuid.js';
 import { config } from '../kernel/config.js';
+import { rethrowRefusal } from '../storage/contract/errors.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import type { IStorageBackend } from '../storage/contract/IStorageBackend.js';
 import { wsId, pathOf, type Path, type Stat } from '../storage/contract/types.js';
@@ -146,6 +147,14 @@ async function getGitService() {
   }
 }
 
+/** `list` with `item` in the place of the one it replaces, or at the end, so saving doesn't reorder the file. */
+function withItem<T>(list: T[], item: T, isReplaced: (x: T) => boolean): T[] {
+  const at = list.findIndex(isReplaced);
+  const rest = list.filter(x => !isReplaced(x));
+  rest.splice(at < 0 ? rest.length : at, 0, item);
+  return rest;
+}
+
 /** Shared opt-in auto-commit hook for storage-backed model writers. */
 export async function commitChanges(filePath: string, message: string): Promise<void> {
   if (!config.git.autoCommit) return;
@@ -234,6 +243,8 @@ export interface PackageModel {
   stateMachines: StateMachine[];
   /** Events authored in this package (#201 Phase 2). */
   events: Event[];
+  /** Files left out because they can't be parsed, and why. */
+  unreadable?: string[];
   /** Ownership maps (absolute file path) so writes can find the owning file. */
   ownership: {
     entityByName: Map<string, string>;
@@ -268,6 +279,8 @@ export interface SectionsFile {
   stateMachines: StateMachine[];
   /** Events (#201 Phase 2) */
   events: Event[];
+  /** Why the file couldn't be parsed. It then counts as empty. */
+  unreadable?: string;
 }
 
 /**
@@ -288,60 +301,73 @@ export interface SectionsFile {
  */
 export function parseSectionsFromString(raw: string, label: string, filename?: string): SectionsFile {
   try {
-    const parsed = YAML.parse(raw);
-    if (!parsed) return { entities: [], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
-
-    // Legacy pre-#106: single-entity file (unwrapped `{ uuid, name, attributes }`).
-    // Check FIRST because pre-#100 entity files also carried a top-level
-    // `relationships:` key (per-entity relationships) that would otherwise
-    // collide with the multi-kind detector below.
-    if (typeof parsed === 'object' && !Array.isArray(parsed)
-      && typeof parsed.uuid === 'string' && Array.isArray(parsed.attributes)) {
-      return { entities: [parsed as Entity], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
-    }
-
-    // Multi-kind sections format (#106 — current). Prefers `cases:` (#121)
-    // and falls back to the legacy `perspectives:` key with a deprecation
-    // warning so existing YAML keeps loading for one release.
-    // Also recognizes `actions:` and `stateMachines:` (#179).
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (
-      'entities' in parsed || 'relationships' in parsed ||
-      'rules' in parsed || 'cases' in parsed || 'perspectives' in parsed ||
-      'actions' in parsed || 'stateMachines' in parsed || 'events' in parsed
-    )) {
-      let cases: Case[] = [];
-      if (Array.isArray(parsed.cases)) {
-        cases = parsed.cases;
-      } else if (Array.isArray(parsed.perspectives)) {
-        console.warn(`[dico] deprecated YAML key "perspectives:" in ${label} — rename to "cases:"`);
-        cases = parsed.perspectives;
-      }
-      return {
-        entities: Array.isArray(parsed.entities) ? parsed.entities : [],
-        relationships: Array.isArray(parsed.relationships) ? parsed.relationships : [],
-        rules: Array.isArray(parsed.rules) ? parsed.rules : [],
-        cases,
-        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
-        stateMachines: Array.isArray(parsed.stateMachines) ? parsed.stateMachines : [],
-        events: Array.isArray(parsed.events) ? parsed.events : [],
-      };
-    }
-
-    // Legacy pre-#106: top-level YAML array. Route by filename.
-    if (Array.isArray(parsed) && filename) {
-      if (filename === 'relationships.yaml') {
-        return { entities: [], relationships: parsed, rules: [], cases: [], actions: [], stateMachines: [], events: [] };
-      }
-      if (filename === 'rules.yaml' || filename.endsWith('.rules.yaml')) {
-        return { entities: [], relationships: [], rules: parsed, cases: [], actions: [], stateMachines: [], events: [] };
-      }
-    }
-
-    return { entities: [], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
+    return sectionsOf(parseYamlOrJson(raw), label, filename);
   } catch (e) {
     logger.warn(`Failed to parse YAML: ${label}: ${e}`);
-    return { entities: [], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
+    return { ...sectionsOf(null, label), unreadable: `${filename ?? label}: ${e instanceof Error ? e.message : e}` };
   }
+}
+
+/** JSON is YAML too, and much faster to read. UML projects are served to the app as JSON. */
+function parseYamlOrJson(raw: string): unknown {
+  if (raw.startsWith('{')) {
+    try { return JSON.parse(raw); } catch { /* YAML in braces */ }
+  }
+  return YAML.parse(raw);
+}
+
+/** The same for content that is already parsed. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- file content of any shape
+export function sectionsOf(parsed: any, label: string, filename?: string): SectionsFile {
+  if (!parsed) return { entities: [], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
+
+  // Legacy pre-#106: single-entity file (unwrapped `{ uuid, name, attributes }`).
+  // Check FIRST because pre-#100 entity files also carried a top-level
+  // `relationships:` key (per-entity relationships) that would otherwise
+  // collide with the multi-kind detector below.
+  if (typeof parsed === 'object' && !Array.isArray(parsed)
+    && typeof parsed.uuid === 'string' && Array.isArray(parsed.attributes)) {
+    return { entities: [parsed as Entity], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
+  }
+
+  // Multi-kind sections format (#106 — current). Prefers `cases:` (#121)
+  // and falls back to the legacy `perspectives:` key with a deprecation
+  // warning so existing YAML keeps loading for one release.
+  // Also recognizes `actions:` and `stateMachines:` (#179).
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (
+    'entities' in parsed || 'relationships' in parsed ||
+    'rules' in parsed || 'cases' in parsed || 'perspectives' in parsed ||
+    'actions' in parsed || 'stateMachines' in parsed || 'events' in parsed
+  )) {
+    let cases: Case[] = [];
+    if (Array.isArray(parsed.cases)) {
+      cases = parsed.cases;
+    } else if (Array.isArray(parsed.perspectives)) {
+      console.warn(`[dico] deprecated YAML key "perspectives:" in ${label} — rename to "cases:"`);
+      cases = parsed.perspectives;
+    }
+    return {
+      entities: Array.isArray(parsed.entities) ? parsed.entities : [],
+      relationships: Array.isArray(parsed.relationships) ? parsed.relationships : [],
+      rules: Array.isArray(parsed.rules) ? parsed.rules : [],
+      cases,
+      actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      stateMachines: Array.isArray(parsed.stateMachines) ? parsed.stateMachines : [],
+      events: Array.isArray(parsed.events) ? parsed.events : [],
+    };
+  }
+
+  // Legacy pre-#106: top-level YAML array. Route by filename.
+  if (Array.isArray(parsed) && filename) {
+    if (filename === 'relationships.yaml') {
+      return { entities: [], relationships: parsed, rules: [], cases: [], actions: [], stateMachines: [], events: [] };
+    }
+    if (filename === 'rules.yaml' || filename.endsWith('.rules.yaml')) {
+      return { entities: [], relationships: [], rules: parsed, cases: [], actions: [], stateMachines: [], events: [] };
+    }
+  }
+
+  return { entities: [], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [] };
 }
 
 /**
@@ -404,6 +430,9 @@ export function mergePackageSections(
       stateMachineByOwnerAndName: new Map(),
     },
   };
+
+  const unreadable = parsed.flatMap((p) => p.sections.unreadable ?? []);
+  if (unreadable.length > 0) model.unreadable = unreadable;
 
   for (const { label, sections } of parsed) {
     for (const raw of sections.entities) {
@@ -814,10 +843,7 @@ export async function writeEntityFile(entity: Entity, packageName?: string): Pro
     if (ownerFile && ownerSections) {
       // PRESERVE non-entity sections by reading the full SectionsFile and only
       // mutating .entities. Other sections (relationships, rules, cases) pass through untouched.
-      ownerSections.entities = ownerSections.entities.filter(
-        e => e.uuid !== entity.uuid && e.name !== entity.name,
-      );
-      ownerSections.entities.push(entity);
+      ownerSections.entities = withItem(ownerSections.entities, entity, e => e.uuid === entity.uuid || e.name === entity.name);
       await writeSectionsToStorage(ownerFile, ownerSections);
       logger.info(`Entity written: ${entity.name} → ${String(ownerFile)}`);
       await commitChanges(String(ownerFile), `Updated entity: ${entity.name} (${entity.uuid})`);
@@ -832,6 +858,7 @@ export async function writeEntityFile(entity: Entity, packageName?: string): Pro
     await commitChanges(String(newFilePath), `Added entity: ${entity.name} (${entity.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing entity file: ${error}`);
     return { ok: false };
   }
@@ -858,6 +885,7 @@ export async function deleteEntityFile(packageName: string, entityName: string):
     logger.warn(`Entity not found for deletion: ${packageName}.${entityName}`);
     return { ok: false };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error deleting entity file: ${error}`);
     return { ok: false };
   }
@@ -910,20 +938,24 @@ export async function readRelationshipsFile(packagePath: string): Promise<Relati
   try {
     const packageName = path.basename(packagePath);
     const pkg = await loadPackage(packageName);
-    // Guarantee every relationship carries both the symmetric `ends[]` and the
-    // legacy `source`/`target` so downstream readers (graph, lists, lineage)
-    // never hit `undefined.entity`. Skip any that have neither shape.
-    const normalized: Relationship[] = [];
-    for (const rel of pkg.relationships) {
-      const n = normalizeRelationship(rel);
-      if (n) normalized.push(n);
-      else logger.warn(`Skipping malformed relationship ${rel.uuid} in package '${packageName}': no ends and no source/target`);
-    }
-    return normalized;
+    return normalizedRelationships(pkg.relationships, packageName);
   } catch (error) {
     logger.error(`Error reading relationships file: ${error}`);
     return [];
   }
+}
+
+/**
+ * Guarantee every relationship carries both the symmetric `ends[]` and the
+ * legacy `source`/`target` so downstream readers (graph, lists, lineage)
+ * never hit `undefined.entity`. Skips any that have neither shape.
+ */
+export function normalizedRelationships(relationships: Relationship[], packageName: string): Relationship[] {
+  return relationships.flatMap(rel => {
+    const n = normalizeRelationship(rel);
+    if (!n) logger.warn(`Skipping malformed relationship ${rel.uuid} in package '${packageName}': no ends and no source/target`);
+    return n ?? [];
+  });
 }
 
 /**
@@ -965,6 +997,7 @@ export async function writeRelationshipsFile(packagePath: string, relationships:
     await commitChanges(String(targetFile), `Updated relationships in ${packageName}`);
     return { ok: true, physicalPath: String(targetFile) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing relationships file: ${error}`);
     return { ok: false };
   }
@@ -981,7 +1014,7 @@ export async function getAllRelationships(): Promise<{ packageName: string; rela
       try {
         const pkg = await loadPackage(name);
         if (pkg.relationships.length > 0) {
-          result.push({ packageName: name, relationships: pkg.relationships });
+          result.push({ packageName: name, relationships: normalizedRelationships(pkg.relationships, name) });
         }
       } catch (e) {
         logger.warn(`Failed to read relationships for package ${name}: ${e}`);
@@ -1022,6 +1055,7 @@ export async function writeComments(service: string, entityUuid: string, comment
     const { ok } = await writeEntityFile(entity, service);
     return ok;
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing comments: ${error}`);
     return false;
   }
@@ -1055,6 +1089,7 @@ export async function writeEntityRules(service: string, entityUuid: string, rule
     entity.rules = rules.length > 0 ? rules : undefined;
     return await writeEntityFile(entity, service);
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing entity rules: ${error}`);
     return { ok: false };
   }
@@ -1104,6 +1139,7 @@ export async function writePackageRules(service: string, rules: Rule[]): Promise
     await commitChanges(String(targetFile), `Updated rules in ${service}`);
     return { ok: true, physicalPath: String(targetFile) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing package rules: ${error}`);
     return { ok: false };
   }
@@ -1174,6 +1210,7 @@ export async function writeCaseRules(caseUuid: string, rules: Rule[]): Promise<{
     c.updatedAt = new Date().toISOString();
     return await writeCaseFile(c);
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing case rules: ${error}`);
     return { ok: false };
   }
@@ -1203,6 +1240,7 @@ export async function writeGlobalRules(rules: Rule[]): Promise<{ ok: boolean; ph
     await getStorage().write(WS, pathOf('rules.yaml'), YAML.stringify(rules));
     return { ok: true, physicalPath: 'rules.yaml' };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing global rules: ${error}`);
     return { ok: false };
   }
@@ -1278,8 +1316,7 @@ export async function writeCaseFile(c: Case): Promise<{ ok: boolean; physicalPat
     if (owner) {
       const ownerPath = pathOf(owner.filePath);
       const sections = await parseSectionsFromStorage(ownerPath, owner.filePath);
-      sections.cases = sections.cases.filter(p => p.uuid !== c.uuid);
-      sections.cases.push(c);
+      sections.cases = withItem(sections.cases, c, x => x.uuid === c.uuid);
       await writeSectionsToStorage(ownerPath, sections);
       await commitChanges(owner.filePath, `Updated case: ${c.name}`);
       return { ok: true, physicalPath: owner.filePath };
@@ -1300,6 +1337,7 @@ export async function writeCaseFile(c: Case): Promise<{ ok: boolean; physicalPat
     await commitChanges(String(filePath), `Added case: ${c.name}`);
     return { ok: true, physicalPath: String(filePath) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing case: ${error}`);
     return { ok: false };
   }
@@ -1331,6 +1369,7 @@ export async function deleteCaseFile(uuid: string): Promise<{ ok: boolean; physi
     await commitChanges(owner.filePath, `Deleted case ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error deleting case ${uuid}: ${error}`);
     return { ok: false };
   }
@@ -1363,6 +1402,7 @@ export async function writeDictionaryMetadata(dictionary: Dictionary): Promise<b
     await commitChanges(String(filePath), `Updated dictionary metadata: ${dictionary.name}`);
     return true;
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing dictionary metadata: ${error}`);
     return false;
   }
@@ -1466,8 +1506,7 @@ export async function writeAction(action: Action, packageName: string): Promise<
     }
 
     if (ownerFile && ownerSections) {
-      ownerSections.actions = ownerSections.actions.filter(a => a.uuid !== action.uuid);
-      ownerSections.actions.push(action);
+      ownerSections.actions = withItem(ownerSections.actions, action, x => x.uuid === action.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
       await commitChanges(String(ownerFile), `Updated action: ${action.name} (${action.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
@@ -1479,8 +1518,7 @@ export async function writeAction(action: Action, packageName: string): Promise<
     if (ownerEntityFile) {
       const filePath = pathOf(ownerEntityFile);
       const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
-      s.actions = s.actions.filter(a => a.uuid !== action.uuid);
-      s.actions.push(action);
+      s.actions = withItem(s.actions, action, x => x.uuid === action.uuid);
       await writeSectionsToStorage(filePath, s);
       await commitChanges(ownerEntityFile, `Added action: ${action.name} (${action.uuid})`);
       return { ok: true, physicalPath: ownerEntityFile };
@@ -1495,6 +1533,7 @@ export async function writeAction(action: Action, packageName: string): Promise<
     await commitChanges(String(newFilePath), `Added action: ${action.name} (${action.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing action: ${error}`);
     return { ok: false };
   }
@@ -1516,6 +1555,7 @@ export async function deleteAction(uuid: string): Promise<{ ok: boolean; physica
     await commitChanges(owner.filePath, `Deleted action ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error deleting action ${uuid}: ${error}`);
     return { ok: false };
   }
@@ -1591,8 +1631,7 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
     }
 
     if (ownerFile && ownerSections) {
-      ownerSections.events = ownerSections.events.filter(e => e.uuid !== event.uuid);
-      ownerSections.events.push(event);
+      ownerSections.events = withItem(ownerSections.events, event, x => x.uuid === event.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
       await commitChanges(String(ownerFile), `Updated event: ${event.name} (${event.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
@@ -1605,8 +1644,7 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
       if (ownerEntityFile) {
         const filePath = pathOf(ownerEntityFile);
         const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
-        s.events = s.events.filter(e => e.uuid !== event.uuid);
-        s.events.push(event);
+        s.events = withItem(s.events, event, x => x.uuid === event.uuid);
         await writeSectionsToStorage(filePath, s);
         await commitChanges(ownerEntityFile, `Added event: ${event.name} (${event.uuid})`);
         return { ok: true, physicalPath: ownerEntityFile };
@@ -1622,6 +1660,7 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
     await commitChanges(String(newFilePath), `Added event: ${event.name} (${event.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing event: ${error}`);
     return { ok: false };
   }
@@ -1641,6 +1680,7 @@ export async function deleteEvent(uuid: string): Promise<{ ok: boolean; physical
     await commitChanges(owner.filePath, `Deleted event ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error deleting event ${uuid}: ${error}`);
     return { ok: false };
   }
@@ -1703,8 +1743,7 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
     }
 
     if (ownerFile && ownerSections) {
-      ownerSections.stateMachines = ownerSections.stateMachines.filter(m => m.uuid !== sm.uuid);
-      ownerSections.stateMachines.push(sm);
+      ownerSections.stateMachines = withItem(ownerSections.stateMachines, sm, x => x.uuid === sm.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
       await commitChanges(String(ownerFile), `Updated stateMachine: ${sm.name} (${sm.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
@@ -1716,8 +1755,7 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
     if (ownerEntityFile) {
       const filePath = pathOf(ownerEntityFile);
       const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
-      s.stateMachines = s.stateMachines.filter(m => m.uuid !== sm.uuid);
-      s.stateMachines.push(sm);
+      s.stateMachines = withItem(s.stateMachines, sm, x => x.uuid === sm.uuid);
       await writeSectionsToStorage(filePath, s);
       await commitChanges(ownerEntityFile, `Added stateMachine: ${sm.name} (${sm.uuid})`);
       return { ok: true, physicalPath: ownerEntityFile };
@@ -1732,6 +1770,7 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
     await commitChanges(String(newFilePath), `Added stateMachine: ${sm.name} (${sm.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error writing stateMachine: ${error}`);
     return { ok: false };
   }
@@ -1753,6 +1792,7 @@ export async function deleteStateMachine(uuid: string): Promise<{ ok: boolean; p
     await commitChanges(owner.filePath, `Deleted stateMachine ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
+    rethrowRefusal(error);
     logger.error(`Error deleting stateMachine ${uuid}: ${error}`);
     return { ok: false };
   }

@@ -1,18 +1,29 @@
 import { useState } from 'react';
 import { useIgnoreOpeningClick } from './useIgnoreOpeningClick';
 import { defaultEndName } from './defaultEndName';
-import { Cardinality } from '../../types';
+import { Cardinality, type AggregationKind } from '../../types';
+import { parseMultiplicity } from '../../utils/uml';
+import MultiplicityInput from '../MultiplicityInput';
+
+export interface NewRelationship {
+  description: string;
+  sourceMultiplicity: string;
+  targetMultiplicity: string;
+  /** The source's own field for the target, e.g. `items` on Order. */
+  sourceField: string;
+  /** The target's own field for the source, e.g. `order` on OrderItem. */
+  targetField: string;
+  /** Set when the source is the whole. */
+  sourceAggregation?: AggregationKind;
+}
+
+const cardinalityOf = (multiplicity: string): Cardinality =>
+  ((parseMultiplicity(multiplicity)?.upper ?? 1) > 1 ? Cardinality.MANY : Cardinality.ONE);
 
 interface CreateRelationshipModalProps {
   sourceLabel: string;
   targetLabel: string;
-  onConfirm: (data: {
-    description: string;
-    sourceCardinality: Cardinality;
-    targetCardinality: Cardinality;
-    sourceName: string;
-    targetName: string;
-  }) => void;
+  onConfirm: (data: NewRelationship) => void;
   onCancel: () => void;
   /** Why the last attempt failed; the form stays open so nothing is lost. */
   error?: string | null;
@@ -30,22 +41,34 @@ export default function CreateRelationshipModal({
 }: CreateRelationshipModalProps) {
   const ignoreOpeningClick = useIgnoreOpeningClick();
   const [description, setDescription] = useState(`${sourceLabel} to ${targetLabel}`);
-  const [sourceCard, setSourceCard] = useState<Cardinality>(Cardinality.ONE);
-  const [targetCard, setTargetCard] = useState<Cardinality>(Cardinality.MANY);
-  // End names: the navigation property name FROM the opposite entity's perspective.
-  // source.name = what the target calls the source (e.g. OrderItem calls Order "order")
-  // target.name = what the source calls the target (e.g. Order calls OrderItem "items")
-  const [sourceName, setSourceName] = useState(defaultEndName(sourceLabel, Cardinality.ONE));
-  const [targetName, setTargetName] = useState(defaultEndName(targetLabel, Cardinality.MANY));
+  const [sourceMultiplicity, setSourceMultiplicity] = useState('1');
+  const [targetMultiplicity, setTargetMultiplicity] = useState('*');
+  const [aggregation, setAggregation] = useState<AggregationKind>('none');
+  // A field is named after the entity it leads to.
+  const [sourceField, setSourceField] = useState(defaultEndName(targetLabel, Cardinality.MANY));
+  const [targetField, setTargetField] = useState(defaultEndName(sourceLabel, Cardinality.ONE));
+  const valid = !!parseMultiplicity(sourceMultiplicity) && !!parseMultiplicity(targetMultiplicity);
+
+  // Follow one/many in a field name the user has not changed.
+  const changeSource = (next: string) => {
+    if (targetField === defaultEndName(sourceLabel, cardinalityOf(sourceMultiplicity))) setTargetField(defaultEndName(sourceLabel, cardinalityOf(next)));
+    setSourceMultiplicity(next);
+  };
+  const changeTarget = (next: string) => {
+    if (sourceField === defaultEndName(targetLabel, cardinalityOf(targetMultiplicity))) setSourceField(defaultEndName(targetLabel, cardinalityOf(next)));
+    setTargetMultiplicity(next);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!valid) return;
     onConfirm({
       description,
-      sourceCardinality: sourceCard,
-      targetCardinality: targetCard,
-      sourceName: sourceName.trim(),
-      targetName: targetName.trim(),
+      sourceMultiplicity: sourceMultiplicity.trim(),
+      targetMultiplicity: targetMultiplicity.trim(),
+      sourceField: sourceField.trim(),
+      targetField: targetField.trim(),
+      ...(aggregation !== 'none' && { sourceAggregation: aggregation }),
     });
   };
 
@@ -71,88 +94,48 @@ export default function CreateRelationshipModal({
             />
           </div>
 
-          {/* Endpoint names */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="form-control">
-              <label className="label">
-                <span className="label-text">
-                  From {targetLabel} as...
-                </span>
-              </label>
+            <label className="form-control">
+              <span className="label label-text">Field on {sourceLabel}</span>
               <input
                 type="text"
                 className="input input-bordered input-sm font-mono"
-                placeholder={defaultEndName(sourceLabel, sourceCard)}
-                value={sourceName}
-                onChange={(e) => setSourceName(e.target.value)}
+                value={sourceField}
+                onChange={(e) => setSourceField(e.target.value)}
               />
-              <label className="label py-0">
-                <span className="label-text-alt text-base-content/50">
-                  e.g. "{targetLabel}.{sourceName || '...'}"
-                </span>
-              </label>
-            </div>
-            <div className="form-control">
-              <label className="label">
-                <span className="label-text">
-                  From {sourceLabel} as...
-                </span>
-              </label>
+            </label>
+            <label className="form-control">
+              <span className="label label-text">Field on {targetLabel}</span>
               <input
                 type="text"
                 className="input input-bordered input-sm font-mono"
-                placeholder={defaultEndName(targetLabel, targetCard)}
-                value={targetName}
-                onChange={(e) => setTargetName(e.target.value)}
+                value={targetField}
+                onChange={(e) => setTargetField(e.target.value)}
               />
-              <label className="label py-0">
-                <span className="label-text-alt text-base-content/50">
-                  e.g. "{sourceLabel}.{targetName || '...'}"
-                </span>
-              </label>
-            </div>
+            </label>
+            <label className="form-control">
+              <span className="label label-text">How many {sourceLabel}</span>
+              <MultiplicityInput className="input input-bordered input-sm font-mono" value={sourceMultiplicity} onChange={changeSource} />
+            </label>
+            <label className="form-control">
+              <span className="label label-text">How many {targetLabel}</span>
+              <MultiplicityInput className="input input-bordered input-sm font-mono" value={targetMultiplicity} onChange={changeTarget} />
+            </label>
           </div>
+          <p className="text-xs text-base-content/70">Leave a field empty when that entity can't reach the other.</p>
 
-          {/* Cardinality */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="form-control">
-              <label className="label"><span className="label-text">{sourceLabel} cardinality</span></label>
-              <select
-                className="select select-bordered"
-                value={sourceCard}
-                onChange={(e) => {
-                  const c = e.target.value as Cardinality;
-                  setSourceCard(c);
-                  if (sourceName === defaultEndName(sourceLabel, sourceCard)) {
-                    setSourceName(defaultEndName(sourceLabel, c));
-                  }
-                }}
-              >
-                <option value={Cardinality.ONE}>One</option>
-                <option value={Cardinality.MANY}>Many</option>
-              </select>
-            </div>
-            <div className="form-control">
-              <label className="label"><span className="label-text">{targetLabel} cardinality</span></label>
-              <select
-                className="select select-bordered"
-                value={targetCard}
-                onChange={(e) => {
-                  const c = e.target.value as Cardinality;
-                  setTargetCard(c);
-                  if (targetName === defaultEndName(targetLabel, targetCard)) {
-                    setTargetName(defaultEndName(targetLabel, c));
-                  }
-                }}
-              >
-                <option value={Cardinality.ONE}>One</option>
-                <option value={Cardinality.MANY}>Many</option>
-              </select>
-            </div>
-          </div>
+          <label className="form-control">
+            <span className="label label-text">Aggregation</span>
+            <select className="select select-bordered" value={aggregation} onChange={(e) => setAggregation(e.target.value as AggregationKind)}>
+              <option value="none">None: a plain association</option>
+              <option value="shared">Aggregation: {sourceLabel} groups {targetLabel}</option>
+              <option value="composite">Composition: {sourceLabel} owns {targetLabel}</option>
+            </select>
+          </label>
 
-          <div className="text-center text-sm text-base-content/60 font-mono">
-            {sourceLabel}.{targetName || '?'} ({sourceCard}) → ({targetCard}) {targetLabel}.{sourceName || '?'}
+          <div className="text-center text-sm text-base-content/70 font-mono">
+            {sourceField && <div>{sourceLabel}.{sourceField} → {targetLabel} [{targetMultiplicity}]</div>}
+            {targetField && <div>{targetLabel}.{targetField} → {sourceLabel} [{sourceMultiplicity}]</div>}
           </div>
 
           {error && (
@@ -163,7 +146,7 @@ export default function CreateRelationshipModal({
 
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating...' : 'Create'}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving || !valid}>{saving ? 'Creating...' : 'Create'}</button>
           </div>
         </form>
       </div>

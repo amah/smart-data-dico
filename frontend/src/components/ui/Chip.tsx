@@ -37,6 +37,9 @@ export interface ChipProps {
 
 type ToneStyle = { bg: string; fg: string; border: string; softBg: string };
 
+/** The tone is too light to read small text in, so it is mixed with that of the text. */
+const readable = (tone: string) => `color-mix(in srgb, var(--${tone}) 60%, var(--text))`;
+
 const TONE_STYLES: Record<ChipTone, ToneStyle> = {
   neutral: {
     bg:     'var(--bg-subtle)',
@@ -52,19 +55,19 @@ const TONE_STYLES: Record<ChipTone, ToneStyle> = {
   },
   success: {
     bg:     'transparent',
-    fg:     'var(--success)',
+    fg:     readable('success'),
     border: 'var(--success)',
     softBg: 'var(--success-soft)',
   },
   warning: {
     bg:     'transparent',
-    fg:     'var(--warning)',
+    fg:     readable('warning'),
     border: 'var(--warning)',
     softBg: 'var(--warning-soft)',
   },
   danger: {
     bg:     'transparent',
-    fg:     'var(--danger)',
+    fg:     readable('danger'),
     border: 'var(--danger)',
     softBg: 'var(--danger-soft)',
   },
@@ -76,7 +79,7 @@ const TONE_STYLES: Record<ChipTone, ToneStyle> = {
   },
   meta: {
     bg:     'var(--meta-bg)',
-    fg:     'var(--meta-label)',
+    fg:     readable('meta-label'),
     border: 'var(--meta-border)',
     softBg: 'var(--meta-bg)',
   },

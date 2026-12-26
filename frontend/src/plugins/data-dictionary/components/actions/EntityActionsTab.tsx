@@ -6,13 +6,14 @@
  * ADMIN/EDITOR users get Create / Edit / Delete affordances.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import type { Action, ActionKind, Event, FlowStep, ActionParam, FlowStepKind, Entity } from '../../../../types';
 import { FLOW_STEP_KINDS, ACTION_KINDS } from '../../../../types';
 import { actionsApi } from '../../../../services/api';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
 import { ActionFlowList } from './ActionFlowList';
-import { ActionFlowDiagram } from './ActionFlowDiagram';
+import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import type { UmlClassifier } from '../../../../types/uml';
 
 type FlowView = 'list' | 'diagram';
 
@@ -68,6 +69,8 @@ interface EntityActionsTabProps {
   actions: Action[];
   /** Modeled events in scope, for the emitEvent/wait pickers + diagram (#201 Phase 2). */
   events?: Event[];
+  /** The entity in the UML model, which the diagrams are drawn from. */
+  classifier?: UmlClassifier;
   onActionsChanged: () => void;
 }
 
@@ -502,7 +505,12 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
 
 // ── Main tab component ────────────────────────────────────────────────────────
 
-export function EntityActionsTab({ entity, actions, events = [], onActionsChanged }: EntityActionsTabProps) {
+export function EntityActionsTab({ entity, actions, events = [], classifier, onActionsChanged }: EntityActionsTabProps) {
+  const operationOf = useMemo(
+    () => new Map((classifier?.ownedOperations ?? []).map(operation => [operation.id ?? '', { kind: 'activity' as const, operation }])),
+    [classifier],
+  );
+  const hasActivity = useCallback((id: string) => operationOf.has(id), [operationOf]);
   const [selectedAction, setSelectedAction] = useState<Action | 'new' | null>(null);
   const [expandedUuid, setExpandedUuid] = useState<string | null>(null);
   const [flowView, setFlowView] = useState<FlowView>('list');
@@ -658,12 +666,15 @@ export function EntityActionsTab({ entity, actions, events = [], onActionsChange
                     {flowView === 'list' ? (
                       <ActionFlowList flow={action.flow ?? []} />
                     ) : (
-                      <ActionFlowDiagram
-                        action={action}
-                        actions={actions}
-                        events={events}
-                        onNavigateAction={(uuid) => setExpandedUuid(uuid)}
-                      />
+                      operationOf.has(action.uuid) && (
+                        <BehaviorDiagram
+                          behavior={operationOf.get(action.uuid)!}
+                          owner={classifier?.name}
+                          height={300}
+                          hasActivity={hasActivity}
+                          onOpenActivity={setExpandedUuid}
+                        />
+                      )
                     )}
                   </div>
                 </div>

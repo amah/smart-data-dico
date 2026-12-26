@@ -31,7 +31,6 @@ import {
   type MetadataColumn,
 } from '../hooks/useStereotypeMetadata';
 import {
-  Cardinality,
   Case,
   Relationship,
   RelationshipType,
@@ -44,6 +43,8 @@ import {
   PageHeader,
   RelationshipKindChip,
 } from '../components/ui';
+import MultiplicityInput from '../components/MultiplicityInput';
+import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import Breadcrumbs from '../components/Breadcrumbs';
 import OrmMappingSection from '../components/OrmMappingSection';
 
@@ -187,7 +188,7 @@ const RelationshipDetailPage = () => {
           <Breadcrumbs
             items={[
               { label: 'Home', path: '/' },
-              { label: 'packages', path: '/packages' },
+              { label: 'Tables', path: '/flat/packages' },
               { label: service ?? '', path: `/packages/${service}` },
               { label: entityName ?? '', path: `/packages/${service}/entities/${entityName}` },
               { label: `rel:${rel.uuid.slice(0, 8)}`, path: `/packages/${service}/entities/${entityName}/relationships/${rel.uuid}` },
@@ -223,7 +224,7 @@ const RelationshipDetailPage = () => {
           href={fromInfo ? `/packages/${fromInfo.service}/entities/${fromInfo.name}` : undefined}
         />
         <Arrow
-          cardinality={cardinalityPill(rel.source.cardinality, rel.target.cardinality)}
+          cardinality={multiplicityPair(rel)}
           kind={kind}
         />
         <EntityBlob
@@ -296,12 +297,6 @@ function kindOf(rel: Relationship): 'embedded' | 'reference' | 'lineage' {
     (rel.source.referenceAttributes?.length ?? 0) > 0 ||
     (rel.target.referenceAttributes?.length ?? 0) > 0;
   return hasRefs ? 'reference' : 'embedded';
-}
-
-function cardinalityPill(source: Cardinality, target: Cardinality): string {
-  const s = source === Cardinality.ONE ? '1' : '*';
-  const t = target === Cardinality.ONE ? '1' : '*';
-  return `${s}..${t}`;
 }
 
 // ──────────────── Identity visual ────────────────
@@ -504,15 +499,15 @@ const SemanticsSection = ({
   const [saving, setSaving] = useState(false);
   const [description, setDescription] = useState(rel.description || '');
   const [type, setType] = useState<RelationshipType>(rel.type || 'structural');
-  const [srcCard, setSrcCard] = useState<Cardinality>(rel.source.cardinality);
-  const [tgtCard, setTgtCard] = useState<Cardinality>(rel.target.cardinality);
+  const [srcCard, setSrcCard] = useState(multiplicityOf(rel.source));
+  const [tgtCard, setTgtCard] = useState(multiplicityOf(rel.target));
 
   useEffect(() => {
     if (!editing) {
       setDescription(rel.description || '');
       setType(rel.type || 'structural');
-      setSrcCard(rel.source.cardinality);
-      setTgtCard(rel.target.cardinality);
+      setSrcCard(multiplicityOf(rel.source));
+      setTgtCard(multiplicityOf(rel.target));
     }
   }, [rel, editing]);
 
@@ -522,8 +517,7 @@ const SemanticsSection = ({
       await onSave({
         description: description || undefined,
         type,
-        source: { ...rel.source, cardinality: srcCard },
-        target: { ...rel.target, cardinality: tgtCard },
+        ...withMultiplicities(rel, srcCard, tgtCard),
       });
       setEditing(false);
     } finally {
@@ -540,7 +534,7 @@ const SemanticsSection = ({
       onEditToggle={() => setEditing(true)}
       onCancel={() => setEditing(false)}
       onSave={save}
-      savingDisabled={saving}
+      savingDisabled={saving || !parseMultiplicity(srcCard) || !parseMultiplicity(tgtCard)}
     >
       {editing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -559,17 +553,11 @@ const SemanticsSection = ({
                 <option value="lineage">lineage</option>
               </select>
             </FieldCol>
-            <FieldCol label="Source cardinality">
-              <select value={srcCard} onChange={(e) => setSrcCard(e.target.value as Cardinality)} style={fieldStyleMono}>
-                <option value={Cardinality.ONE}>one</option>
-                <option value={Cardinality.MANY}>many</option>
-              </select>
+            <FieldCol label="Source multiplicity">
+              <MultiplicityInput value={srcCard} onChange={setSrcCard} style={fieldStyleMono} />
             </FieldCol>
-            <FieldCol label="Target cardinality">
-              <select value={tgtCard} onChange={(e) => setTgtCard(e.target.value as Cardinality)} style={fieldStyleMono}>
-                <option value={Cardinality.ONE}>one</option>
-                <option value={Cardinality.MANY}>many</option>
-              </select>
+            <FieldCol label="Target multiplicity">
+              <MultiplicityInput value={tgtCard} onChange={setTgtCard} style={fieldStyleMono} />
             </FieldCol>
           </div>
         </div>
@@ -581,9 +569,9 @@ const SemanticsSection = ({
           <div style={{ display: 'flex', gap: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
             <span>type <span className="mono" style={{ color: 'var(--text)' }}>{rel.type || 'structural'}</span></span>
             <span>
-              cardinality{' '}
+              multiplicity{' '}
               <Chip tone="neutral" mono>
-                {cardinalityPill(rel.source.cardinality, rel.target.cardinality)}
+                {multiplicityPair(rel)}
               </Chip>
             </span>
           </div>

@@ -66,9 +66,11 @@ A project is any folder containing `dico.config.json` (#104). Packages are top-l
 ~/.dico-app/                           # App-level config (per machine)
 ├── dico-app.json                      # AI settings, preferences
 └── storage/
+    ├── bookmarks/                     # Favorites and recent items, a file per project and user
     └── conversations/                 # AI chat history
         └── {uuid}.json
 
+# In the earlier format. For the UML format of new projects, see uml-format.md.
 ./my-project/                          # Project root (named anything)
 ├── dico.config.json                   # Project marker + derived-types registry (#107)
 ├── rules.yaml                         # (optional) global cross-package rules

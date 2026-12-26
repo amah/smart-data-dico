@@ -9,15 +9,15 @@ import {
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import AttributeSidePanel from './AttributeSidePanel';
+import TableHeader from './TableHeader';
+import PackageFilter, { usePackageParam } from './PackageFilter';
 import {
   BatchActionBar,
   Chip,
   ColumnChooser,
   DataTable,
   EmptyState,
-  Input,
   PiiChip,
-  Toolbar,
   TypeChip,
 } from './ui';
 import type { ColumnDef } from './ui';
@@ -60,6 +60,7 @@ const AttributeFlatTable = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [pkgFilter, setPkgFilter] = usePackageParam();
   const { allColumns } = useStereotypeMetadata('attribute');
   const [metaVisible, setMetaVisible] = useState<Set<string>>(() => {
     try {
@@ -170,14 +171,15 @@ const AttributeFlatTable = () => {
 
   const filtered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();
-    if (!needle) return flatAttrs;
-    return flatAttrs.filter(f =>
+    const inScope = pkgFilter ? flatAttrs.filter(f => f.packageName === pkgFilter) : flatAttrs;
+    if (!needle) return inScope;
+    return inScope.filter(f =>
       f.attribute.name.toLowerCase().includes(needle) ||
       (f.attribute.description ?? '').toLowerCase().includes(needle) ||
       f.entityName.toLowerCase().includes(needle) ||
       f.packageName.toLowerCase().includes(needle),
     );
-  }, [flatAttrs, searchTerm]);
+  }, [flatAttrs, searchTerm, pkgFilter]);
 
   // ──────────────── Save paths ────────────────
   //
@@ -409,32 +411,8 @@ const AttributeFlatTable = () => {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--fs-lg)',
-            fontWeight: 600,
-            color: 'var(--text)',
-          }}
-        >
-          Attributes
-        </h1>
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
-        >
-          {filtered.length} of {flatAttrs.length} · flat view
-        </span>
-        <Toolbar.Spacer />
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Search attributes…"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.currentTarget.value)}
-          width={240}
-        />
+      <TableHeader title="Attributes" shown={filtered.length} total={flatAttrs.length} search={searchTerm} onSearch={setSearchTerm}>
+        <PackageFilter value={pkgFilter} packages={packages} onChange={setPkgFilter} />
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}
@@ -443,14 +421,13 @@ const AttributeFlatTable = () => {
             label={`Metadata (${activeMetaCols.length})`}
           />
         )}
-      </Toolbar>
+      </TableHeader>
 
       {loading ? (
-        <EmptyState kind="loading" attached message="Loading attributes…" />
+        <EmptyState kind="loading" message="Loading attributes…" />
       ) : error ? (
         <EmptyState
           kind="error"
-          attached
           title="Failed to load attributes"
           message={error}
           action={{ label: 'Retry', icon: 'sparkle', onClick: fetchAttributes }}
@@ -467,8 +444,8 @@ const AttributeFlatTable = () => {
           onSelectionChange={setSelection}
           resizeKey="attribute-flat"
           stickyHeader
+          maxHeight="none"
           pageSize={200}
-          attached
           emptyMessage={
             <EmptyState
               inline

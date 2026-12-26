@@ -167,6 +167,15 @@ describe('CaseService — slice 6e.1 projection routing (AC8)', () => {
     expect(writtenCase.nodes!.find(n => n.path === 'Root/Child')?.exclude).toBe(true);
   });
 
+  it('forgets a path that nothing is said about any more', async () => {
+    const existing: Case = { uuid: 'case-00000000-0000-4000-8000-00000000c005', name: 'Scoped', rootEntities: [ROOT_ENTITY.uuid], nodes: [{ path: 'Root/Child', traverse: true }] };
+    await projection.writeCase('packages/blank-service/cases/Scoped', existing);
+
+    const spy = jest.spyOn(projection, 'writeCase');
+    await caseService.upsertNode(existing.uuid, { path: 'Root/Child' });
+    expect(spy.mock.calls[0][1].nodes ?? []).toEqual([]);
+  });
+
   it('CS-T5: delete returns failure (without calling deleteCase) when uuid not found', async () => {
     const deleteSpy = jest.spyOn(projection, 'deleteCase');
 

@@ -5,6 +5,7 @@ import GitStatusIndicator from './GitStatusIndicator';
 import SpotlightSearch from './SpotlightSearch';
 import { useAppMode } from '../hooks/useAppMode';
 import { usePrefs } from '../hooks/usePrefs';
+import { CONVERT_EVENT } from './ConvertToUml';
 import { Icon, DensitySwitcher } from './ui';
 
 interface NavbarProps {
@@ -25,6 +26,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
   // Project state (#95)
   const [projectName, setProjectName] = useState('');
   const [projectPath, setProjectPath] = useState('');
+  const [projectFormat, setProjectFormat] = useState<string>();
   const [, setProjectOpen] = useState(true);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
   const [showPathInput, setShowPathInput] = useState<'open' | 'init' | null>(null);
@@ -44,6 +46,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
       setProjectName(info.name);
       setProjectPath(info.path);
       setProjectOpen(info.isOpen);
+      setProjectFormat(info.format);
     } catch { /* ignore */ }
   }, []);
 
@@ -283,6 +286,11 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
                 <MenuItem onClick={() => { setShowProjectMenu(false); setShowPathInput('init'); setPathInput(''); setProjectError(''); }}>
                   New Project…
                 </MenuItem>
+                {projectFormat === 'dictionary' && (
+                  <MenuItem onClick={() => { setShowProjectMenu(false); window.dispatchEvent(new Event(CONVERT_EVENT)); }}>
+                    Convert to UML…
+                  </MenuItem>
+                )}
                 <MenuItem tone="danger" onClick={() => { setShowProjectMenu(false); handleCloseProject(); }}>
                   Close Project
                 </MenuItem>
@@ -434,12 +442,12 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
             tabIndex={0}
             className="menu menu-sm dropdown-content mt-1 z-[50] p-2 shadow bg-base-100 rounded-box w-52 text-base-content"
           >
+            <li><Link to="/metamodel">Metamodel</Link></li>
             <li><Link to="/stereotypes">Stereotypes</Link></li>
             <li><Link to="/import-export">Import / Export</Link></li>
             <li className="border-t border-base-300 mt-1 pt-1">
               <Link to="/version/history">Version History</Link>
             </li>
-            <li><Link to="/version/commit">Manual Commit</Link></li>
             <li className="border-t border-base-300 mt-1 pt-1">
               <button onClick={() => setShowAbout(true)}>About</button>
             </li>

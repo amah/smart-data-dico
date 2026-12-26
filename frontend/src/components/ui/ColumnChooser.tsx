@@ -8,6 +8,7 @@
  */
 
 import Button from './Button';
+import { TOOL_BUTTON } from './HeaderTools';
 import Menu from './Menu';
 import type { ColumnDef, ColumnGroup } from './DataTable.types';
 
@@ -39,8 +40,8 @@ const ColumnChooser = ({ columns, visible, onChange, label = 'Columns…' }: Col
       align="start"
       width={260}
       trigger={({ toggle: toggleOpen, open }) => (
-        <Button variant="ghost" size="md" icon="columns" pressed={open} onClick={toggleOpen}>
-          {label}
+        <Button variant="ghost" size="md" icon="columns" className={TOOL_BUTTON} title={label} pressed={open} onClick={toggleOpen}>
+          <span className="max-sm:sr-only">{label}</span>
         </Button>
       )}
     >

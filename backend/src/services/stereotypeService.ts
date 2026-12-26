@@ -21,12 +21,14 @@
  */
 import * as YAML from 'yaml';
 import { Stereotype, StereotypeTarget, MetadataEntry } from '../models/EntitySchema.js';
+import { stereotypesOf } from '../models/umlStructure.js';
 import { logger } from '../utils/logger.js';
 import type { MetadataValidationError } from './metadata/MetadataTypeRegistry.js';
 import { metadataTypeRegistry } from './metadata/index.js';
 import { schemaEntityService } from './schemaEntityService.js';
 import { toLegacyStereotypeView, fromLegacyStereotypeView } from './schemaEntityView.js';
 import { getSchemaPackagePath } from '../utils/fileOperations.js';
+import { listProfileStereotypes, metaclassOf } from './metamodelService.js';
 import { writeSchemaEntity, deleteSchemaEntity } from './schemaEntityWriter.js';
 import { storageRegistry } from '../storage/contract/StorageBackendToken.js';
 import type { IStorageBackend } from '../storage/contract/IStorageBackend.js';
@@ -123,13 +125,39 @@ export class StereotypeService {
       }
     }
 
-    if (appliesTo) return merged.filter(s => s.appliesTo === appliesTo);
-    return merged;
+    // UML view: every stereotype extends a metaclass. The project's own
+    // definition wins over one with the same id from a profile.
+    const own = new Set(merged.map(s => s.id));
+    const all = [
+      // A definition written without fields has no list of them.
+      ...merged.map(s => ({ ...s, metadataDefinitions: s.metadataDefinitions ?? [], metaclass: metaclassOf(s) })),
+      ...(await listProfileStereotypes()).filter(s => !own.has(s.id)),
+    ];
+
+    if (appliesTo) return all.filter(s => s.appliesTo === appliesTo);
+    return all;
   }
 
   async getStereotype(id: string): Promise<Stereotype | null> {
     const all = await this.getAllStereotypes();
     return all.find(s => s.id === id) || null;
+  }
+
+  private async findInProfile(id: string): Promise<Stereotype | undefined> {
+    return (await listProfileStereotypes()).find(s => s.id === id);
+  }
+
+  private async missingMessage(id: string): Promise<string> {
+    const found = await this.findInProfile(id);
+    return found ? `Stereotype '${id}' belongs to profile '${found.profile}' and is changed there` : 'Stereotype not found';
+  }
+
+  /** The definitions of an element's stereotypes; one that isn't defined is left out. */
+  async definitionsOf(element: Parameters<typeof stereotypesOf>[0]): Promise<Stereotype[]> {
+    const ids = stereotypesOf(element);
+    if (ids.length === 0) return [];
+    const all = await this.getAllStereotypes();
+    return ids.flatMap((id) => all.find((s) => s.id === id) ?? []);
   }
 
   // ── Write-path routing (#165b) ──────────────────────────────────────
@@ -175,6 +203,13 @@ export class StereotypeService {
       return { success: false, errors: ['appliesTo must be one of: package, entity, attribute, model, relationship'] };
     }
 
+    if (flagError(data).length > 0) return { success: false, errors: flagError(data) };
+
+    const fromProfile = await this.findInProfile(data.id);
+    if (fromProfile) {
+      return { success: false, errors: [`Stereotype '${data.id}' already exists in profile '${fromProfile.profile}'`] };
+    }
+
     const useSchemaPath = await this.preferSchemaEntityWrite();
 
     if (useSchemaPath) {
@@ -192,6 +227,7 @@ export class StereotypeService {
         domain: data.domain,
         appliesTo: data.appliesTo,
         metadataDefinitions: data.metadataDefinitions || [],
+        ...hiddenInDiagrams(data.showInDiagrams),
       };
 
       const entity = fromLegacyStereotypeView(stereotype);
@@ -226,6 +262,7 @@ export class StereotypeService {
       domain: data.domain,
       appliesTo: data.appliesTo,
       metadataDefinitions: data.metadataDefinitions || [],
+      ...hiddenInDiagrams(data.showInDiagrams),
     };
 
     all.push(stereotype);
@@ -234,6 +271,7 @@ export class StereotypeService {
   }
 
   async updateStereotype(id: string, data: Partial<Stereotype>): Promise<{ success: boolean; stereotype?: Stereotype; errors?: string[] }> {
+    if (flagError(data).length > 0) return { success: false, errors: flagError(data) };
     const existingSchemaEntity = await schemaEntityService.findByName(id);
 
     if (existingSchemaEntity) {
@@ -247,6 +285,7 @@ export class StereotypeService {
         domain: data.domain ?? currentStereotype.domain,
         appliesTo: data.appliesTo ?? currentStereotype.appliesTo,
         metadataDefinitions: data.metadataDefinitions ?? currentStereotype.metadataDefinitions,
+        ...hiddenInDiagrams(data.showInDiagrams ?? currentStereotype.showInDiagrams),
       };
       const entity = fromLegacyStereotypeView(updated);
       // Preserve the original uuid (not regenerated) for stable file references
@@ -258,15 +297,17 @@ export class StereotypeService {
     // Legacy write path
     const all = await this.readLegacyStereotypes();
     const index = all.findIndex(s => s.id === id);
-    if (index === -1) return { success: false, errors: ['Stereotype not found'] };
+    if (index === -1) return { success: false, errors: [await this.missingMessage(id)] };
 
+    const { showInDiagrams, ...existing } = all[index];
     all[index] = {
-      ...all[index],
+      ...existing,
       name: data.name ?? all[index].name,
       description: data.description ?? all[index].description,
       domain: data.domain ?? all[index].domain,
       appliesTo: data.appliesTo ?? all[index].appliesTo,
       metadataDefinitions: data.metadataDefinitions ?? all[index].metadataDefinitions,
+      ...hiddenInDiagrams(data.showInDiagrams ?? showInDiagrams),
     };
 
     await this.writeStereotypes(all);
@@ -289,7 +330,7 @@ export class StereotypeService {
     // Legacy delete path
     const all = await this.readLegacyStereotypes();
     const filtered = all.filter(s => s.id !== id);
-    if (filtered.length === all.length) return { success: false, errors: ['Stereotype not found'] };
+    if (filtered.length === all.length) return { success: false, errors: [await this.missingMessage(id)] };
     await this.writeStereotypes(filtered);
     return { success: true };
   }
@@ -312,5 +353,11 @@ export class StereotypeService {
     );
   }
 }
+
+/** Shown is the default, so only the opposite is stored. */
+const hiddenInDiagrams = (shown: boolean | undefined): Pick<Stereotype, 'showInDiagrams'> => (shown === false ? { showInDiagrams: false } : {});
+
+const flagError = (data: Partial<Stereotype>): string[] =>
+  data.showInDiagrams !== undefined && typeof data.showInDiagrams !== 'boolean' ? ['showInDiagrams must be true or false'] : [];
 
 export const stereotypeService = new StereotypeService();

@@ -1,192 +1,116 @@
-import { useState, useMemo, useCallback, type ReactNode } from 'react';
+/**
+ * A case as a tree: its root entities, what they are made of, and what they are
+ * linked to. Each linked entity can be added to the case, or taken out of it,
+ * on its own row.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { ResolvedNode, ResolvedAttribute, MetadataEntry } from '../../../../types';
-import { Cardinality } from '../../../../types';
+import type { Attribute, CaseNode, Entity, MetadataEntry, ResolvedNode } from '../../../../types';
 import { useStereotypeMetadata, setMetadataValue } from '../../../../hooks/useStereotypeMetadata';
+import type { MetadataColumn } from '../../../../hooks/useStereotypeMetadata';
+import { useStoredState } from '../../../../hooks/useStoredState';
 import InlineMetadataCell from '../../../../components/InlineMetadataCell';
 import { servicesApi } from '../../../../services/api';
-import type { Entity, Attribute } from '../../../../types';
-import type { MetadataColumn } from '../../../../hooks/useStereotypeMetadata';
-import { Button, Chip, Input, Menu, Toolbar, TreeTable, resetTreeTableWidths } from '../../../../components/ui';
+import { Button, Chip, HeaderTools, Input, Menu, TOOL_BUTTON, TreeTable } from '../../../../components/ui';
 import type { ColumnDef, TreeTableRow } from '../../../../components/ui';
+import { buildTree, isIn, isOut, parentOf, type CaseRow, type EntityRow, type FieldRow } from './caseTree';
 
-// ────────────────────────────────────────────────────────────────────────
-// Tree data model
-// ────────────────────────────────────────────────────────────────────────
-
-/**
- * A row in the tree. `kind` distinguishes entity rows (default) from
- * attribute leaf rows so we can render them differently and exclude
- * attributes from filter/expand-all semantics.
- */
-export interface TreeNode {
-  /** Unique key for React — path string for entities, `<path>#attr:<name>` for attrs. */
-  path: string;
-  kind: 'entity' | 'attribute';
-  /** Entity name (kind=entity) or attribute name (kind=attribute). */
-  label: string;
-  /** Resolved backend node — only set on entity rows. */
-  node: ResolvedNode | null;
-  /** Attribute payload — only set on attribute rows. */
-  attribute: ResolvedAttribute | null;
-  /** For attribute rows: the owning entity's service + name (for API saves). */
-  ownerService?: string;
-  ownerEntityName?: string;
-  children: TreeNode[];
-  depth: number;
-}
-
-/**
- * UML cardinality notation: 'one' → '1', 'many' → '*'. Used to render the
- * nav edge inline on each non-root entity row.
- */
 /** Escape a path for use in a CSS attribute selector (paths contain '/'). */
 function cssEscape(s: string): string {
   return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : s;
 }
-
-function formatCardinality(card?: { from: Cardinality; to: Cardinality }): string | null {
-  if (!card) return null;
-  const short = (c: Cardinality) => (c === Cardinality.ONE ? '1' : '*');
-  return `${short(card.from)}..${short(card.to)}`;
-}
-
-/**
- * Build a tree from the flat resolved-node array.
- *
- * Path contract (backend `caseService.resolve`): each path is a
- * sequence `"<rootEntityName>/<nav1>/<nav2>/…"` where `<navN>` is the
- * relationship end-name of hop N. Parent lookup strips one trailing
- * segment — the contract is NOT an alternating entity/nav pattern.
- *
- * Each entity row also carries its attributes as synthetic leaf children
- * (kind='attribute') so the user can expand an entity to inspect its
- * fields without a round-trip. Attribute leaves are filtered out of the
- * "expand all" traversal (they're data-level, not graph-level) so
- * expand-all doesn't pop thousands of rows at once.
- */
-function buildTree(nodes: ResolvedNode[]): TreeNode[] {
-  // Sort by hopDistance first (parents before children), then by path for
-  // stable ordering among siblings.
-  const sorted = [...nodes].sort((a, b) => {
-    if (a.hopDistance !== b.hopDistance) return a.hopDistance - b.hopDistance;
-    return a.path.localeCompare(b.path);
-  });
-
-  const root: TreeNode[] = [];
-  const nodeMap = new Map<string, TreeNode>();
-
-  for (const n of sorted) {
-    const segments = n.path.split('/');
-    const treeNode: TreeNode = {
-      path: n.path,
-      kind: 'entity',
-      label: n.entityName,
-      node: n,
-      attribute: null,
-      children: [],
-      depth: n.hopDistance,
-    };
-    nodeMap.set(n.path, treeNode);
-
-    // Attribute leaves as children of this entity row.
-    for (const attr of n.attributes || []) {
-      treeNode.children.push({
-        path: `${n.path}#attr:${attr.name}`,
-        kind: 'attribute',
-        label: attr.name,
-        node: null,
-        attribute: attr,
-        ownerService: n.service,
-        ownerEntityName: n.entityName,
-        children: [],
-        depth: n.hopDistance + 1,
-      });
-    }
-
-    if (n.isRoot || segments.length <= 1) {
-      root.push(treeNode);
-      continue;
-    }
-
-    // Parent path drops the trailing nav segment.
-    const parentPath = segments.slice(0, -1).join('/');
-    const parentNode = nodeMap.get(parentPath);
-
-    if (parentNode) {
-      parentNode.children.push(treeNode);
-    } else {
-      // Defensive fallback: out-of-order or orphaned node — keep it visible
-      // at the top level so nothing silently disappears from the UI.
-      root.push(treeNode);
-    }
-  }
-
-  return root;
-}
-
-// ────────────────────────────────────────────────────────────────────────
-// Component
-// ────────────────────────────────────────────────────────────────────────
+const cellAt = (path: string) => document.querySelector<HTMLElement>(`[data-ttrowkey="${cssEscape(path)}"]`);
 
 interface Props {
   nodes: ResolvedNode[];
+  /** What the case says about its paths, for the annotations. */
+  said?: CaseNode[];
   /** Called after a metadata value is saved, so the parent can re-resolve. */
   onMetadataUpdated?: () => void;
-  /**
-   * Manually expand a non-composition (association) edge into the case, or
-   * collapse it back. `include=true` crosses the edge; `false` collapses it
-   * to a stub. The parent persists a CaseNode `traverse` flag and re-resolves.
-   */
-  onExpandToggle?: (path: string, include: boolean) => void | Promise<void>;
+  onMetadataFailed?: (entityName: string) => void;
+  /** Add an entity to the case, or take it out. Absent when the case can't be changed. */
+  onScope?: (node: ResolvedNode, isWanted: boolean) => void;
+  /** Path of the row whose place in the case has just changed. */
+  changed?: { path: string };
+  /** More controls for the header. */
+  children?: ReactNode;
+  /** At the end of the menu. */
+  actions?: Array<{ label: string; run: () => void }>;
 }
 
 const LOCALSTORAGE_KEY = 'case-tree-table-columns';
+const isFieldsMode = (raw: string): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden';
+const linkClass = 'inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline';
 
-export default function CaseTreeTable({ nodes, onMetadataUpdated, onExpandToggle }: Props) {
-  const tree = useMemo(() => buildTree(nodes), [nodes]);
+const flipped = (set: Set<string>, path: string) => {
+  const next = new Set(set);
+  if (!next.delete(path)) next.add(path);
+  return next;
+};
 
-  // Path → resolved node, for the sticky "you are here" breadcrumb.
-  const nodeByPath = useMemo(() => {
-    const m = new Map<string, ResolvedNode>();
-    for (const n of nodes) m.set(n.path, n);
-    return m;
-  }, [nodes]);
+export default function CaseTreeTable({ nodes, said, onMetadataUpdated, onMetadataFailed, onScope, changed, children, actions = [] }: Props) {
+  const tree = useMemo(() => buildTree(nodes, said), [nodes, said]);
+  const nodeByPath = useMemo(() => new Map(nodes.map((n) => [n.path, n])), [nodes]);
+  const hasNotes = !!said?.some((n) => n.metadata?.length);
 
-  // Sticky breadcrumb shown under the header as the user scrolls — the full
-  // entity path of the top-most visible row, so the location is never lost in
-  // a long attribute list or a deep branch. Each crumb scrolls to its row.
-  const renderStickyPath = useCallback((top: TreeNode | null): ReactNode => {
+  // Everything is open until it is closed, so what comes into the case is seen.
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const toggle = useCallback((path: string) => setClosed((prev) => flipped(prev, path)), []);
+  // Fields are left out until asked for, everywhere or for one entity: they would hide how entities are linked.
+  const [fieldsMode, setFieldsMode] = useStoredState('sdd-case-fields', 'hidden', isFieldsMode);
+  const [otherwise, setOtherwise] = useState<Set<string>>(new Set());
+  const hasFields = useCallback((path: string) => (fieldsMode === 'shown') !== otherwise.has(path), [fieldsMode, otherwise]);
+  const toggleFields = useCallback((path: string) => {
+    setOtherwise((prev) => flipped(prev, path));
+    setClosed((prev) => (prev.has(path) ? flipped(prev, path) : prev));
+  }, []);
+  const [filter, setFilter] = useState('');
+
+  const goTo = useCallback((path: string) => {
+    setFilter('');
+    setClosed((prev) => {
+      const next = new Set(prev);
+      for (let p = parentOf(path); p; p = parentOf(p)) next.delete(p);
+      return next;
+    });
+    // Once it is drawn.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const cell = cellAt(path);
+      cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      cell?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+    }));
+  }, []);
+
+  // The button that was used is gone, or does the opposite: stay on the row, and show what changed.
+  const seen = useRef(changed);
+  useEffect(() => {
+    if (!changed || seen.current === changed) return;
+    seen.current = changed;
+    const cell = cellAt(changed.path);
+    if (!cell) return;
+    cell.scrollIntoView({ block: 'nearest' });
+    cell.classList.remove('sdd-flash');
+    void cell.offsetWidth;
+    cell.classList.add('sdd-flash');
+    if (!document.activeElement || document.activeElement === document.body) {
+      cell.closest('[role="row"]')?.querySelector<HTMLElement>('[data-scope]')?.focus({ preventScroll: true });
+    }
+  }, [changed]);
+
+  /** Where one is in the case, while scrolling: the names down to the first row in sight. */
+  const renderStickyPath = useCallback((top: CaseRow | null): ReactNode => {
     if (!top) return null;
-    // Attribute rows carry the owner entity path before the "#attr:" marker.
-    // The path bar shows the entity chain only — not the field name.
-    const entityPath = top.path.split('#')[0];
-    const segments = entityPath.split('/');
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
-        {segments.map((seg, i) => {
-          const p = segments.slice(0, i + 1).join('/');
-          const rn = nodeByPath.get(p);
-          const name = rn?.entityName ?? seg;
-          return (
-            <span key={p} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              {i > 0 && <span style={{ color: 'var(--text-subtle)', margin: '0 2px' }}>›</span>}
-              {rn?.navName && (
-                <span style={{ fontStyle: 'italic', color: 'var(--text-subtle)' }}>{rn.navName}→</span>
-              )}
-              <button
-                type="button"
-                onClick={() => document.querySelector(`[data-ttrowkey="${cssEscape(p)}"]`)?.scrollIntoView({ block: 'nearest' })}
-                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--accent)', fontWeight: 600 }}
-              >
-                {name}
-              </button>
-            </span>
-          );
-        })}
+    const steps: string[] = [];
+    for (let p = top.kind === 'field' ? top.owner.path : top.path; p; p = parentOf(p)) steps.unshift(p);
+    return steps.map((path, i) => (
+      <span key={path}>
+        {i > 0 && <span aria-hidden style={{ margin: '0 4px' }}>›</span>}
+        <button type="button" className="min-h-6 hover:underline" onClick={() => goTo(path)} style={{ color: 'var(--accent)', fontWeight: 600 }}>
+          {nodeByPath.get(path)?.entityName ?? path}
+        </button>
       </span>
-    );
-  }, [nodeByPath]);
+    ));
+  }, [nodeByPath, goTo]);
 
   // Metadata-as-columns (#93) — dual-target: entity + attribute stereotypes
   const { allColumns: entityCols, columnsByStereotype: entityColsByS } = useStereotypeMetadata('entity');
@@ -238,317 +162,121 @@ export default function CaseTreeTable({ nodes, onMetadataUpdated, onExpandToggle
 
   const activeMetaCols = allMetaCols.filter(c => visibleMetaCols.has(`${c.target}:${c.name}`));
 
-  // Single expansion dimension: a path in this Set means "show all my
-  // children (both entity descendants and attribute leaves)". Default:
-  // entities that have entity children start expanded so the graph
-  // hierarchy is visible on first view.
-  const [expanded, setExpanded] = useState<Set<string>>(() => {
-    const initial = new Set<string>();
-    function walk(items: TreeNode[]) {
-      for (const item of items) {
-        if (item.kind !== 'entity') continue;
-        const hasChildEntities = item.children.some(c => c.kind === 'entity');
-        if (hasChildEntities) {
-          initial.add(item.path);
-          walk(item.children);
-        }
-      }
-    }
-    walk(tree);
-    return initial;
-  });
 
-  // Search filter
-  const [filter, setFilter] = useState('');
-
-  const toggle = useCallback((path: string) => {
-    setExpanded(prev => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }, []);
-
-  const expandAll = useCallback(() => {
-    const all = new Set<string>();
-    function walk(items: TreeNode[]) {
-      for (const item of items) {
-        if (item.kind !== 'entity') continue;
-        if (item.children.length > 0) {
-          all.add(item.path);
-          walk(item.children);
-        }
-      }
-    }
-    walk(tree);
-    setExpanded(all);
-  }, [tree]);
-
-  const collapseAll = useCallback(() => {
-    setExpanded(new Set());
-  }, []);
-
-  // Filter: find matching nodes and keep their ancestors visible.
-  // Attribute matches also count — e.g. typing "email" surfaces every
-  // entity that has an `email` attribute, with that attribute row shown.
-  const matchingPaths = useMemo(() => {
-    if (!filter.trim()) return null;
-    const term = filter.toLowerCase();
-    const matches = new Set<string>();
-    function markAncestors(path: string) {
-      const entityPath = path.split('#')[0];
-      const segments = entityPath.split('/');
-      for (let i = 1; i <= segments.length; i++) {
-        matches.add(segments.slice(0, i).join('/'));
-      }
-      matches.add(path);
-    }
-    function walk(items: TreeNode[]) {
-      for (const item of items) {
-        if (item.kind === 'entity' && item.node) {
-          const label = item.node.entityName;
-          if (
-            label.toLowerCase().includes(term) ||
-            item.node.service.toLowerCase().includes(term)
-          ) {
-            markAncestors(item.path);
-          }
-        } else if (item.kind === 'attribute' && item.attribute) {
-          if (item.attribute.name.toLowerCase().includes(term)) {
-            markAncestors(item.path);
-          }
-        }
-        walk(item.children);
-      }
-    }
-    walk(tree);
-    return matches;
-  }, [tree, filter]);
-
-  // Flatten visible rows for TreeTable — a TreeTableRow per visible node,
-  // with the indent / hasChildren / isExpanded / toggle ops resolved here.
-  const treeRows = useMemo<TreeTableRow<TreeNode>[]>(() => {
-    const result: TreeTableRow<TreeNode>[] = [];
-    function walk(items: TreeNode[], indent: number) {
-      for (const item of items) {
-        if (matchingPaths && !matchingPaths.has(item.path)) continue;
-
-        if (item.kind === 'entity') {
-          const hasChildren = item.children.length > 0;
-          const isExpanded = expanded.has(item.path);
-          result.push({
-            row: item,
-            indent,
-            hasChildren,
-            isExpanded,
-            toggle: () => toggle(item.path),
-          });
-
-          const showChildren = isExpanded || !!matchingPaths;
-          if (!showChildren) continue;
-          for (const child of item.children) {
-            walk([child], indent + 1);
-          }
-        } else {
-          // Attribute rows are leaves.
-          result.push({
-            row: item,
-            indent,
-            hasChildren: false,
-            isExpanded: false,
-            toggle: () => { /* no-op */ },
-          });
-        }
-      }
-    }
-    walk(tree, 0);
+  /** The rows that match, and those above them. */
+  const rows = useMemo<TreeTableRow<CaseRow>[]>(() => {
+    const term = filter.trim().toLowerCase();
+    const result: TreeTableRow<CaseRow>[] = [];
+    const leaf = { hasChildren: false, isExpanded: false, toggle: () => {} };
+    /** Whether anything was added. */
+    const walk = (row: EntityRow, indent: number): boolean => {
+      const { path, node } = row;
+      const at = result.length;
+      const isMatch = !term || node.entityName.toLowerCase().includes(term) || node.service.toLowerCase().includes(term) || !!node.navName?.toLowerCase().includes(term);
+      const found = term ? row.fields.filter((f) => f.attribute.name.toLowerCase().includes(term)) : [];
+      const fields = hasFields(path) && isMatch ? row.fields : found;
+      const isExpanded = !!term || !closed.has(path);
+      result.push({ row, indent, hasChildren: row.children.length > 0 || fields.length > 0, isExpanded, toggle: () => toggle(path), label: node.entityName });
+      if (isExpanded) fields.forEach((f) => result.push({ ...leaf, row: f, indent: indent + 1 }));
+      let hasBelow = false;
+      if (isExpanded) for (const child of row.children) hasBelow = walk(child, indent + 1) || hasBelow;
+      if (isMatch || found.length > 0 || hasBelow) return true;
+      result.length = at;
+      return false;
+    };
+    tree.forEach((row) => walk(row, 0));
     return result;
-  }, [tree, expanded, matchingPaths, toggle]);
+  }, [tree, closed, filter, hasFields, toggle]);
 
-  // Save metadata callbacks — passed to InlineMetadataCell renderers.
-  const handleEntityMeta = useCallback(async (rn: ResolvedNode, name: string, value: string | number | boolean) => {
+  const saveMeta = useCallback(async (owner: ResolvedNode, field: string | undefined, name: string, value: string | number | boolean) => {
     try {
-      await saveEntityMeta(rn.service, rn.entityName, name, value);
+      if (field) await saveAttrMeta(owner.service, owner.entityName, field, name, value);
+      else await saveEntityMeta(owner.service, owner.entityName, name, value);
       onMetadataUpdated?.();
-    } catch (err) {
-      console.error('Failed to save entity metadata:', err);
+    } catch {
+      onMetadataFailed?.(owner.entityName);
     }
-  }, [onMetadataUpdated]);
+  }, [onMetadataUpdated, onMetadataFailed]);
 
-  const handleAttrMeta = useCallback(async (n: TreeNode, name: string, value: string | number | boolean) => {
-    if (!n.ownerService || !n.ownerEntityName || !n.attribute) return;
-    try {
-      await saveAttrMeta(n.ownerService, n.ownerEntityName, n.attribute.name, name, value);
-      onMetadataUpdated?.();
-    } catch (err) {
-      console.error('Failed to save attribute metadata:', err);
-    }
-  }, [onMetadataUpdated]);
-
-  const columns: ColumnDef<TreeNode>[] = useMemo(() => {
-    const std: ColumnDef<TreeNode>[] = [
-      {
-        key: 'entity',
-        header: 'Entity / Attribute',
-        group: 'standard',
-        width: 300,
-        render: (n) => renderTreeLabel(n),
+  const columns = useMemo<ColumnDef<CaseRow>[]>(() => [
+    {
+      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48vw, 340px), 1fr)',
+      render: (row) => (row.kind === 'entity' ? <EntityName row={row} /> : <FieldName row={row} />),
+    },
+    {
+      key: 'scope', header: 'In the case', width: 170,
+      render: (row) => row.kind === 'entity' && <Scope node={row.node} at={row.node.alreadyAt ? nodeByPath.get(row.node.alreadyAt) : undefined} onScope={onScope} onGoTo={goTo} />,
+    },
+    {
+      key: 'fields', header: 'Fields', width: 110,
+      render: (row) => {
+        if (row.kind === 'field') return <span className="mono" title={row.attribute.type} style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>{row.attribute.type}</span>;
+        if (row.fields.length === 0) return null;
+        return (
+          <button type="button" className={linkClass} style={{ color: 'var(--accent)' }} aria-pressed={hasFields(row.path)} aria-label={`${row.fields.length} fields of ${row.node.entityName}`} onClick={() => toggleFields(row.path)}>
+            {hasFields(row.path) ? 'Hide' : `${row.fields.length} field${row.fields.length === 1 ? '' : 's'}`}
+          </button>
+        );
       },
-      {
-        key: 'type',
-        header: 'Type',
-        group: 'standard',
-        width: 80,
-        render: (n) => n.kind === 'attribute' && n.attribute
-          ? <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>{n.attribute.type}</span>
-          : null,
-      },
-      {
-        key: 'service',
-        header: 'Service',
-        group: 'standard',
-        width: 120,
-        render: (n) => n.kind === 'entity' && n.node
-          ? <Chip tone="neutral">{n.node.service}</Chip>
-          : null,
-      },
-      {
-        key: 'hops',
-        header: 'Hops',
-        group: 'standard',
-        width: 50,
-        align: 'center',
-        render: (n) => n.kind === 'entity' && n.node ? n.node.hopDistance : null,
-      },
-      {
-        key: 'status',
-        header: 'Status',
-        group: 'standard',
-        width: 160,
-        render: (n) => {
-          if (n.kind !== 'entity' || !n.node) return null;
-          const rn = n.node;
-          // A collapsed stub the user can pull into the case.
-          const collapsedStub = rn.isFrontier && rn.isExpandable;
-          return (
-            <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-              {rn.isRoot && <Chip tone="accent">root</Chip>}
-              {!rn.isRoot && rn.isComposition && !rn.isFrontier && <Chip tone="neutral">composition</Chip>}
-              {collapsedStub && <Chip tone="warning">{rn.isComposition ? 'collapsed' : 'association'}</Chip>}
-              {rn.isManualInclusion && <Chip tone="info">included</Chip>}
-              {collapsedStub && onExpandToggle && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={(e) => { e.stopPropagation(); void onExpandToggle(rn.path, true); }}
-                  title="Cross this edge and resolve the entity into this case"
-                >
-                  Expand
-                </Button>
-              )}
-              {rn.isManualInclusion && onExpandToggle && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={(e) => { e.stopPropagation(); void onExpandToggle(rn.path, false); }}
-                  title="Collapse this association back to a stub"
-                >
-                  Collapse
-                </Button>
-              )}
-            </span>
-          );
-        },
-      },
-    ];
-
-    const meta: ColumnDef<TreeNode>[] = activeMetaCols.map((col) => {
-      const colKey = `${col.target}:${col.name}`;
-      return {
-        key: colKey,
-        header: (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title={col.description}>
-            {col.label}
-            <Chip tone="neutral">{col.target === 'entity' ? 'E' : 'A'}</Chip>
+    },
+    ...(hasNotes ? [{
+      key: 'notes', header: 'Annotations', width: 180,
+      render: (row: CaseRow) => {
+        const text = row.notes.map((m) => `${m.name}: ${String(m.value)}`).join(', ');
+        const onFields = row.kind === 'entity' && !hasFields(row.path) ? row.fields.filter((f) => f.notes.length > 0).length : 0;
+        return (
+          <span title={text || undefined}>
+            {text}
+            {onFields > 0 && row.kind === 'entity' && (
+              <button type="button" className={`${linkClass} ${text ? 'ml-2' : ''}`} style={{ color: 'var(--accent)' }} aria-label={`Show the annotations on fields of ${row.node.entityName}`} onClick={() => toggleFields(row.path)}>
+                {onFields} on fields
+              </button>
+            )}
           </span>
-        ),
-        group: 'metadata',
-        width: 120,
-        render: (n) => {
-          // Only render the inline editor when the row's kind matches the
-          // column's target — opposite-target cells stay blank ("—").
-          if (col.target === 'entity' && n.kind === 'entity' && n.node) {
-            return (
-              <InlineMetadataCell
-                value={getMetaVal(n.node.metadata, col.name)}
-                column={col}
-                onChange={(v) => handleEntityMeta(n.node!, col.name, v)}
-              />
-            );
-          }
-          if (col.target === 'attribute' && n.kind === 'attribute' && n.attribute) {
-            return (
-              <InlineMetadataCell
-                value={getMetaVal(n.attribute.metadata, col.name)}
-                column={col}
-                onChange={(v) => handleAttrMeta(n, col.name, v)}
-              />
-            );
-          }
-          return <span style={{ color: 'var(--text-subtle)' }}>—</span>;
-        },
-      };
-    });
+        );
+      },
+    }] : []),
+    {
+      key: 'package', header: 'Package', width: 140,
+      render: (row) => row.kind === 'entity' && <span style={{ color: 'var(--text-muted)' }}>{row.node.service}</span>,
+    },
+    ...activeMetaCols.map((col): ColumnDef<CaseRow> => ({
+      key: `${col.target}:${col.name}`,
+      header: <span title={`${col.label}, of ${col.target === 'entity' ? 'entities' : 'fields'}${col.description ? `. ${col.description}` : ''}`}>{col.label}</span>,
+      group: 'metadata',
+      width: 150,
+      render: (row) => {
+        if ((row.kind === 'entity') !== (col.target === 'entity')) return null;
+        const owner = row.kind === 'entity' ? row.node : row.owner;
+        if (owner.alreadyAt) return null;
+        const field = row.kind === 'field' ? row.attribute : undefined;
+        return <InlineMetadataCell value={getMetaVal((field ?? owner).metadata, col.name)} column={col} onChange={(v) => saveMeta(owner, field?.name, col.name, v)} />;
+      },
+    })),
+  ], [activeMetaCols, saveMeta, hasNotes, hasFields, toggleFields, nodeByPath, onScope, goTo]);
 
-    return [...std, ...meta];
-  }, [activeMetaCols, handleEntityMeta, handleAttrMeta, onExpandToggle]);
+  const opened = useMemo(() => {
+    const paths: string[] = [];
+    const walk = (row: EntityRow) => { if (row.children.length > 0) paths.push(row.path); row.children.forEach(walk); };
+    tree.forEach(walk);
+    return paths;
+  }, [tree]);
+  const isAllClosed = opened.length > 0 && opened.every((p) => closed.has(p));
 
   return (
-    <div className="flex flex-col gap-2">
-      <Toolbar attached>
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Filter entities or attributes…"
-          value={filter}
-          onChange={(e) => setFilter(e.currentTarget.value)}
-          width={240}
-        />
-        <Button size="sm" variant="ghost" onClick={expandAll}>Expand all</Button>
-        <Button size="sm" variant="ghost" onClick={collapseAll}>Collapse all</Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => resetTreeTableWidths('case-tree')}
-          title="Reset column widths"
-        >
-          Reset cols
+    <>
+      <HeaderTools>
+        <Input icon="search" placeholder="Search the case…" aria-label="Search the case" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} className="w-40 min-w-0 max-sm:w-auto max-sm:flex-1 [&>input]:!h-7 max-sm:[&>input]:!h-11" />
+        <Button variant="ghost" icon="rows" className={TOOL_BUTTON} title="Show the fields of every entity" aria-pressed={fieldsMode === 'shown'} pressed={fieldsMode === 'shown'} onClick={() => { setOtherwise(new Set()); setFieldsMode(fieldsMode === 'shown' ? 'hidden' : 'shown'); }}>
+          <span className="max-sm:sr-only">Fields</span>
         </Button>
-
-        <Toolbar.Spacer />
-
-        {/* Metadata column picker (#93) — entity/attribute target groups
-            don't fit the standard ColumnChooser API, so we keep a custom
-            body wrapped in the shared Menu primitive. */}
         {allMetaCols.length > 0 && (
           <Menu
             align="end"
             width={260}
-            trigger={({ open, toggle }) => (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="columns"
-                pressed={open}
-                onClick={toggle}
-              >
-                Columns
-                {activeMetaCols.length > 0 && (
-                  <span style={{ marginLeft: 6 }}>
-                    <Chip tone="accent" soft>{activeMetaCols.length}</Chip>
-                  </span>
-                )}
+            trigger={({ open, toggle: toggleOpen }) => (
+              <Button variant="ghost" icon="columns" className={TOOL_BUTTON} title="Columns" aria-expanded={open} pressed={open} onClick={toggleOpen}>
+                <span className="max-sm:sr-only">Columns</span>
               </Button>
             )}
           >
@@ -608,71 +336,96 @@ export default function CaseTreeTable({ nodes, onMetadataUpdated, onExpandToggle
             </div>
           </Menu>
         )}
-        {allMetaCols.length === 0 && (
-          <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-            {nodes.length} nodes
-          </span>
-        )}
-      </Toolbar>
-
-      <TreeTable<TreeNode>
+        {children}
+        <Menu
+          align="end"
+          width={190}
+          trigger={({ open, toggle: toggleOpen }) => <Button variant="ghost" icon="more" className={TOOL_BUTTON} aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open} pressed={open} onClick={toggleOpen} />}
+        >
+          {({ close }) => (
+            <>
+              {opened.length > 0 && <MenuItem onClick={() => { close(); setClosed(new Set(isAllClosed ? [] : opened)); }}>{isAllClosed ? 'Open all levels' : 'Close all levels'}</MenuItem>}
+              {actions.map(({ label, run }) => <MenuItem key={label} onClick={() => { close(); run(); }}>{label}</MenuItem>)}
+            </>
+          )}
+        </Menu>
+      </HeaderTools>
+      <TreeTable<CaseRow>
         columns={columns}
-        rows={treeRows}
-        getRowKey={(n) => n.path}
+        rows={rows}
+        getRowKey={(row) => row.path}
         treeColumnKey="entity"
-        resizeKey="case-tree"
+        label="Entities of the case"
+        resizeKey="case-tree-2"
         stickyHeader
         stickyFirstColumn
-        attached
+        maxHeight="none"
+        className="flex-1 min-h-0"
         renderStickyPath={renderStickyPath}
-        emptyMessage={filter ? 'No matching entities found' : 'No resolved paths'}
+        emptyMessage={filter ? 'Nothing in the case matches the search.' : 'The root entities of this case are no longer in the model. Edit the case to choose others.'}
       />
-    </div>
+    </>
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────
-// Cell renderers
-// ────────────────────────────────────────────────────────────────────────
+const MenuItem = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+  <button type="button" role="menuitem" className="block w-full text-left px-2 min-h-7 max-sm:min-h-11 hover:bg-[var(--bg-hover)]" style={{ fontSize: 'var(--fs-sm)', borderRadius: 'var(--radius-sm)' }} onClick={onClick}>{children}</button>
+);
 
-/**
- * Tree column label — entity link with optional nav prefix, or attribute
- * name with PK / required markers.
- */
-function renderTreeLabel(n: TreeNode): ReactNode {
-  if (n.kind === 'entity' && n.node) {
-    const rn = n.node;
-    const card = formatCardinality(rn.navCardinality);
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-sm)' }}>
-        {rn.navName && (
-          <span style={{ color: 'var(--text-muted)' }}>
-            <span style={{ fontStyle: 'italic' }}>{rn.navName}</span>
-            {card && <span style={{ color: 'var(--text-subtle)', marginLeft: 4 }}>({card})</span>}
-            <span style={{ color: 'var(--text-subtle)', margin: '0 4px' }}>→</span>
-          </span>
-        )}
-        <Link
-          to={`/packages/${rn.service}/entities/${rn.entityName}`}
-          style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}
-          onClick={(e) => e.stopPropagation()}
+function EntityName({ row: { node } }: { row: EntityRow }) {
+  const role = [node.navName, node.multiplicity && `[${node.multiplicity}]`].filter(Boolean).join(' ');
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full" style={{ fontSize: 'var(--fs-md)' }}>
+      <Link className={`${linkClass} shrink-0`} title={node.entityName} to={`/packages/${node.service}/entities/${encodeURIComponent(node.entityName)}`} style={{ color: isIn(node) ? 'var(--accent)' : 'var(--text-muted)', fontWeight: isIn(node) ? 600 : 400 }}>
+        {node.entityName}
+      </Link>
+      {role && <span className="truncate" title={`${role}${node.relation ? `, ${node.relation}` : ''}`} style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-sm)' }}>{role}</span>}
+    </span>
+  );
+}
+
+function FieldName({ row: { attribute } }: { row: FieldRow }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>
+      <span className="mono" title={attribute.name}>{attribute.name}</span>
+      {attribute.primaryKey && <Chip tone="neutral">PK</Chip>}
+      {attribute.required && !attribute.primaryKey && <span title="Required" aria-label="required">*</span>}
+    </span>
+  );
+}
+
+interface ScopeProps {
+  node: ResolvedNode;
+  /** The same entity, where it is in the case. */
+  at?: ResolvedNode;
+  onScope?: Props['onScope'];
+  onGoTo: (path: string) => void;
+}
+
+function Scope({ node, at, onScope, onGoTo }: ScopeProps) {
+  if (at) {
+    return <button type="button" className={linkClass} title={at.path.split('/').join(' › ')} aria-label={`${node.entityName} is already in the case. Go to it.`} onClick={() => onGoTo(at.path)} style={{ color: 'var(--accent)' }}>Already in the case</button>;
+  }
+  const canAdd = isOut(node);
+  const label = node.isRoot ? 'Root' : node.isTooDeep ? 'Too deep' : canAdd ? 'Linked' : node.isComposition ? 'Part' : 'Added';
+  const about = node.isRoot ? 'The case starts here' : node.isTooDeep ? 'A part, beyond the depth set for this case' : canAdd ? 'Not in the case' : node.isComposition ? 'In the case, because the one above it is made of it' : 'In the case, because it was added';
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Chip tone={node.isRoot ? 'accent' : 'neutral'} dashed={canAdd} title={about}>{label}</Chip>
+      {!node.isRoot && onScope && (
+        <Button
+          size="md"
+          variant={canAdd ? 'secondary' : 'ghost'}
+          className="!h-6 max-sm:!h-11"
+          data-scope
+          aria-label={canAdd ? `Add ${node.entityName} to the case` : `Remove ${node.entityName} from the case`}
+          onClick={() => onScope(node, canAdd)}
         >
-          {rn.entityName}
-        </Link>
-      </span>
-    );
-  }
-  if (n.kind === 'attribute' && n.attribute) {
-    const attr = n.attribute;
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
-        <span className="mono">{attr.name}</span>
-        {attr.primaryKey && <Chip tone="accent">PK</Chip>}
-        {attr.required && !attr.primaryKey && <Chip tone="neutral">required</Chip>}
-      </span>
-    );
-  }
-  return null;
+          {canAdd ? 'Add' : 'Remove'}
+        </Button>
+      )}
+    </span>
+  );
 }
 
 /**

@@ -6,31 +6,19 @@
  *     from the working copy into one ModelSnapshot.
  *   - Each PackageSnapshot carries its service name, so multi-service
  *     diffs can group by service downstream.
- *   - A failure loading one service doesn't abort the whole snapshot.
+ *   - A package that can't be read is an error, not an empty package.
  */
 jest.mock('../../utils/logger');
 jest.mock('../../utils/fileOperations', () => ({
   listMicroservices: jest.fn(),
-  getPackagePath: (n: string) => `/tmp/${n}`,
-}));
-jest.mock('../serviceService', () => ({
-  serviceService: {
-    getServiceEntities: jest.fn(),
-    getPackageRelationships: jest.fn(),
-  },
-}));
-jest.mock('../ruleService', () => ({
-  ruleService: { listRules: jest.fn() },
+  loadPackage: jest.fn(),
+  normalizedRelationships: (r: unknown) => r,
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { loadModelSnapshot } = require('../modelSnapshotLoader');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { listMicroservices } = require('../../utils/fileOperations');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { serviceService } = require('../serviceService');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { ruleService } = require('../ruleService');
+const { listMicroservices, loadPackage } = require('../../utils/fileOperations');
 
 const entity = (uuid: string, name: string) => ({
   uuid,
@@ -40,6 +28,8 @@ const entity = (uuid: string, name: string) => ({
   attributes: [],
 });
 
+const pkg = (...entities: unknown[]) => ({ entities, relationships: [], rules: [] });
+
 beforeEach(() => {
   jest.clearAllMocks();
 });
@@ -47,11 +37,9 @@ beforeEach(() => {
 describe("loadModelSnapshot — { type: 'all-services' }", () => {
   it('loads every service and populates the `service` field on each package', async () => {
     listMicroservices.mockResolvedValue(['order-service', 'user-service']);
-    serviceService.getServiceEntities.mockImplementation(async (name: string) =>
-      name === 'order-service' ? [entity('o1', 'Order')] : [entity('u1', 'User')],
+    loadPackage.mockImplementation(async (name: string) =>
+      name === 'order-service' ? pkg(entity('o1', 'Order')) : pkg(entity('u1', 'User')),
     );
-    serviceService.getPackageRelationships.mockResolvedValue([]);
-    ruleService.listRules.mockResolvedValue([]);
 
     const snap = await loadModelSnapshot({ type: 'all-services' });
 
@@ -68,25 +56,19 @@ describe("loadModelSnapshot — { type: 'all-services' }", () => {
     expect(order.entities[0].name).toBe('Order');
   });
 
-  it('continues loading remaining services when one fails', async () => {
+  it('refuses, naming the package, when one is unreadable', async () => {
     listMicroservices.mockResolvedValue(['broken', 'ok-service']);
-    serviceService.getServiceEntities.mockImplementation(async (name: string) => {
+    loadPackage.mockImplementation(async (name: string) => {
       if (name === 'broken') throw new Error('disk ate my entities');
-      return [entity('e1', 'E')];
+      return pkg(entity('e1', 'E'));
     });
-    serviceService.getPackageRelationships.mockResolvedValue([]);
-    ruleService.listRules.mockResolvedValue([]);
 
-    const snap = await loadModelSnapshot({ type: 'all-services' });
-    expect(snap.packages).toHaveLength(1);
-    expect(snap.packages[0].service).toBe('ok-service');
+    await expect(loadModelSnapshot({ type: 'all-services' })).rejects.toThrow('"broken" of the current files can\'t be read: disk ate my entities');
   });
 
   it("also populates `service` for { type: 'service' } (single-service path)", async () => {
     listMicroservices.mockResolvedValue(['order-service']);
-    serviceService.getServiceEntities.mockResolvedValue([entity('o1', 'Order')]);
-    serviceService.getPackageRelationships.mockResolvedValue([]);
-    ruleService.listRules.mockResolvedValue([]);
+    loadPackage.mockResolvedValue(pkg(entity('o1', 'Order')));
 
     const snap = await loadModelSnapshot({ type: 'service', name: 'order-service' });
     expect(snap.packages).toHaveLength(1);

@@ -14,7 +14,8 @@
  *           (action --emits--> event --triggers--> action, action --invokes--> action).
  */
 import { z } from 'zod';
-import type { Entity, Relationship } from '../models/EntitySchema.js';
+import type { Entity, Relationship, Stereotype } from '../models/EntitySchema.js';
+import { aggregationOf, generalizationsOf, multiplicityOf, stereotypesOf } from '../models/umlStructure.js';
 import type { Action } from '../models/Action.js';
 import type { Event } from '../models/Event.js';
 import type { StateMachine } from '../models/StateMachine.js';
@@ -27,6 +28,7 @@ export interface MermaidServices {
   stateMachineService: { list(filters: { ownerRef?: string }): Promise<StateMachine[]> };
   actionService: { list(filters: { packageName?: string }): Promise<Action[]> };
   eventService: { list(filters: { packageName?: string }): Promise<Event[]> };
+  stereotypeService?: { getAllStereotypes(): Promise<Stereotype[]> };
 }
 
 export type MermaidResult = { summary: string; mermaid: string; diagram: string; scope: string } | { error: string };
@@ -94,11 +96,14 @@ function erDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<str
   return lines.join('\n');
 }
 
-function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<string, string>): string {
+function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<string, string>, notShown: Set<string>): string {
   const lines = ['classDiagram'];
   for (const e of entities) {
     lines.push(`  class ${sid(e.name)} {`);
-    if (e.stereotype) lines.push(`    <<${sid(e.stereotype)}>>`);
+    // Mermaid shows one annotation, and the stereotype says more than the kind.
+    const annotation = stereotypesOf(e).find((s) => !notShown.has(s)) ?? (e.kind && e.kind !== 'class' ? e.kind : e.isAbstract ? 'abstract' : undefined);
+    if (annotation) lines.push(`    <<${sid(annotation)}>>`);
+    for (const l of e.literals ?? []) lines.push(`    ${sid(l.name)}`);
     for (const a of e.attributes ?? []) {
       lines.push(`    +${sid(String(a.type || 'string'))} ${sid(a.name)}`);
     }
@@ -108,9 +113,19 @@ function classDiagram(entities: Entity[], rels: Relationship[], nameByUuid: Map<
     const s = nameByUuid.get(r.source.entity);
     const t = nameByUuid.get(r.target.entity);
     if (!s || !t) continue;
-    const sc = r.source.cardinality === 'many' ? '"*"' : '"1"';
-    const tc = r.target.cardinality === 'many' ? '"*"' : '"1"';
-    lines.push(`  ${sid(s)} ${sc} --> ${tc} ${sid(t)} : ${label(r.description, 'relates')}`);
+    const sc = `"${multiplicityOf(r.source)}"`;
+    const tc = `"${multiplicityOf(r.target)}"`;
+    const whole = { none: '', shared: 'o', composite: '*' };
+    const left = whole[aggregationOf(r.source)];
+    const right = whole[aggregationOf(r.target)];
+    const line = left || right ? `${left}--${right}` : '-->';
+    lines.push(`  ${sid(s)} ${sc} ${line} ${tc} ${sid(t)} : ${label(r.description, 'relates')}`);
+  }
+  const names = new Set(nameByUuid.values());
+  const nameOf = (ref: string) => nameByUuid.get(ref) ?? (names.has(ref) ? ref : undefined);
+  for (const e of entities) {
+    for (const ref of generalizationsOf(e)) if (nameOf(ref)) lines.push(`  ${sid(nameOf(ref)!)} <|-- ${sid(e.name)}`);
+    for (const ref of e.implements ?? []) if (nameOf(ref)) lines.push(`  ${sid(nameOf(ref)!)} <|.. ${sid(e.name)}`);
   }
   return lines.join('\n');
 }
@@ -172,6 +187,12 @@ async function listPackages(packageName: string | undefined): Promise<string[]> 
 }
 
 /** All entities across packages — used to resolve relationship endpoint UUIDs → names. */
+/** Stereotypes that only add data. */
+async function stereotypesNotShown(services: MermaidServices): Promise<Set<string>> {
+  const all = await services.stereotypeService?.getAllStereotypes() ?? [];
+  return new Set(all.filter((s) => s.showInDiagrams === false).map((s) => s.id));
+}
+
 async function allEntities(services: MermaidServices): Promise<Entity[]> {
   const pkgs = await listPackages(undefined);
   const out: Entity[] = [];
@@ -217,7 +238,7 @@ export async function generateMermaidDiagram(input: GenerateMermaidInput, servic
     }
     if (!entities.length) return { error: `No entities to diagram in ${scope}.` };
     const mermaid = input.diagram === 'class'
-      ? classDiagram(entities, rels, nameByUuid)
+      ? classDiagram(entities, rels, nameByUuid, await stereotypesNotShown(services))
       : erDiagram(entities, rels, nameByUuid);
     return { summary: `${input.diagram} diagram of ${scope}`, mermaid, diagram: input.diagram, scope };
   } catch (err) {

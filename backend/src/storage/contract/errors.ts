@@ -39,3 +39,8 @@ export class PermissionDeniedError extends BackendError {
     this.name = 'PermissionDeniedError';
   }
 }
+
+/** A change the project can't hold: the user must see why, so it isn't turned into a plain failure. */
+export function rethrowRefusal(error: unknown): void {
+  if ((error as { code?: string } | undefined)?.code === 'invalid-argument') throw error;
+}

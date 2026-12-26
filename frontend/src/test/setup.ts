@@ -33,6 +33,8 @@ export const server = setupServer(
     return HttpResponse.json({ data: [] });
   }),
 
+  http.get('/api/metamodel/element-styles', () => HttpResponse.json({ data: [] })),
+
   // Default derived-types handler — surfaces that resolve value domains
   // (flat attributes view, attribute editor) fetch `/api/config/types`.
   // Empty list keeps render paths happy; tests override via server.use(...).

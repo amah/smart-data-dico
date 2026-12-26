@@ -81,12 +81,27 @@ export interface ElementStyle {
   border?: string;
   borderWidth?: number;
   borderStyle?: 'solid' | 'dashed' | 'dotted';
-  shape?: string;
+  shape?: string;               // drawn instead of the UML box: built in, or a DiagramShape
+  icon?: string;                // the same, drawn small in the corner of the box
   opacity?: number;
   textColor?: string;
   badge?: string;               // short tag, e.g. "AR"
   emphasis?: boolean | number;  // level 1 light / 2 medium / 3 strong (true = 3); z-order boost
   default?: boolean;            // applied to any element nothing else styles (at most one)
+}
+
+/**
+ * An outline of the project's own, for a style's `shape` or `icon`. It is drawn
+ * with the colours of the style. Only path data is accepted, never whole SVG
+ * documents, so there is nothing in it to run or to load.
+ */
+export interface DiagramShape {
+  name: string;
+  label?: string;
+  /** The `d` of an SVG path. */
+  path: string;
+  /** What `path` is drawn on; `0 0 100 100` when omitted. */
+  viewBox?: string;
 }
 
 /** Binds an {@link ElementStyle} to elements matching a role/name (glob or regex). */
@@ -102,7 +117,10 @@ export interface DicoConfig {
   types?: DerivedType[];
   hideRules?: HideRule[];
   elementStyles?: ElementStyle[];
+  shapes?: DiagramShape[];
   styleRules?: StyleRule[];
+  /** Built-in UML profiles this project applies, e.g. `ddd`. */
+  profiles?: string[];
 }
 
 const HIDE_MATCH_KINDS = new Set(['physicalTableName', 'entityName', 'packageName']);
@@ -134,6 +152,11 @@ export async function readConfig(): Promise<DicoConfig> {
 async function writeConfig(next: DicoConfig): Promise<void> {
   const body = JSON.stringify(next, null, 2) + '\n';
   await storageRegistry.getBackend().write(DICT_WS, CONFIG_PATH, body);
+}
+
+/** Replace some top-level fields, keeping the rest. */
+export async function updateConfig(changes: Partial<DicoConfig>): Promise<void> {
+  await writeConfig({ ...(await readConfig()), ...changes });
 }
 
 /** Return the current `types[]` list, or `[]` if unset. */
@@ -181,6 +204,50 @@ export async function listElementStyles(): Promise<ElementStyle[]> {
   return Array.isArray(cfg.elementStyles) ? cfg.elementStyles : [];
 }
 
+export async function listShapes(): Promise<DiagramShape[]> {
+  const cfg = await readConfig();
+  return Array.isArray(cfg.shapes) ? cfg.shapes : [];
+}
+
+const SHAPE_KEYS = ['name', 'label', 'path', 'viewBox'];
+const PATH_DATA = /^\s*[Mm][MmLlHhVvCcSsQqTtAaZz\d\s,.eE+-]*$/;
+const NUMBER = '-?\\d+(?:\\.\\d+)?';
+const VIEW_BOX = new RegExp(`^\\s*${NUMBER}[\\s,]+${NUMBER}[\\s,]+(${NUMBER})[\\s,]+(${NUMBER})\\s*$`);
+const MAX_PATH = 20_000;
+
+export function validateShapes(shapes: unknown): string[] {
+  if (!Array.isArray(shapes)) return ['`shapes` must be a list'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  shapes.forEach((s, i) => {
+    if (!s || typeof s !== 'object' || typeof s.name !== 'string' || !KEBAB.test(s.name)) {
+      errors.push(`Shape ${i + 1}: \`name\` must be lower-case words joined by dashes`);
+      return;
+    }
+    const where = `Shape '${s.name}'`;
+    if (seen.has(s.name)) errors.push(`${where} is defined twice`);
+    seen.add(s.name);
+    for (const key of Object.keys(s)) if (!SHAPE_KEYS.includes(key)) errors.push(`${where}: unknown key \`${key}\` (expected one of ${SHAPE_KEYS.join(', ')})`);
+    if (s.label !== undefined && typeof s.label !== 'string') errors.push(`${where}: \`label\` must be text`);
+    if (typeof s.path !== 'string' || !PATH_DATA.test(s.path)) errors.push(`${where}: \`path\` must be the path data of an SVG, such as "M0 0 H100 V60 Z"`);
+    else if (s.path.length > MAX_PATH) errors.push(`${where}: \`path\` is longer than ${MAX_PATH} characters`);
+    if (s.viewBox !== undefined) {
+      const size = typeof s.viewBox === 'string' ? VIEW_BOX.exec(s.viewBox) : null;
+      if (!size || !(Number(size[1]) > 0) || !(Number(size[2]) > 0)) errors.push(`${where}: \`viewBox\` must be four numbers, such as "0 0 24 24"`);
+    }
+  });
+  return errors;
+}
+
+export async function replaceShapes(next: DiagramShape[]): Promise<{ success: boolean; errors?: string[] }> {
+  const errors = validateShapes(next);
+  if (errors.length > 0) return { success: false, errors };
+  const cfg = await readConfig();
+  cfg.shapes = next;
+  await writeConfig(cfg);
+  return { success: true };
+}
+
 export async function listStyleRules(): Promise<StyleRule[]> {
   const cfg = await readConfig();
   return Array.isArray(cfg.styleRules) ? cfg.styleRules : [];
@@ -196,6 +263,7 @@ export function validateElementStyles(styles: ElementStyle[]): string[] {
     else if (seen.has(s.name)) errors.push(`Style ${i}: duplicate name "${s.name}"`);
     else seen.add(s.name);
     if (s.borderStyle && !STYLE_BORDER_STYLES.has(s.borderStyle)) errors.push(`Style ${i}: borderStyle must be one of ${[...STYLE_BORDER_STYLES].join(', ')}`);
+    for (const key of ['shape', 'icon'] as const) if (s[key] != null && typeof s[key] !== 'string') errors.push(`Style ${i}: ${key} must be the name of a shape`);
     if (s.opacity != null && (typeof s.opacity !== 'number' || s.opacity < 0 || s.opacity > 1)) errors.push(`Style ${i}: opacity must be 0..1`);
     if (s.borderWidth != null && (typeof s.borderWidth !== 'number' || s.borderWidth < 0)) errors.push(`Style ${i}: borderWidth must be ≥ 0`);
     if (s.emphasis != null && typeof s.emphasis !== 'boolean' && !(typeof s.emphasis === 'number' && Number.isInteger(s.emphasis) && s.emphasis >= 1 && s.emphasis <= 3))

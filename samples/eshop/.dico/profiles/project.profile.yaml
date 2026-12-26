@@ -1,0 +1,124 @@
+profile: project
+label: Project
+origin: stereotypes
+stereotypes:
+  - name: AggregateRoot
+    id: 7372efbf-3caf-4919-8344-b35fc235049e
+    label: Aggregate Root
+    description: Root entity of an aggregate boundary
+    domain: DDD
+    extends: Classifier
+    ownedAttributes:
+      - id: 98f16e02-8df1-4252-ac51-e8df1f1b55f6
+        name: bounded-context
+        description: Name of the bounded context this aggregate belongs to
+        type: String
+        multiplicity: 1
+      - id: 9d75df9a-2242-4390-9915-da204472fe1b
+        name: invariants
+        description: Business invariants enforced by this aggregate
+        type: Rule
+        multiplicity: 0..1
+  - name: Deprecated
+    id: 0548da0e-1f32-4dc3-b420-421b11e09b40
+    label: Deprecated
+    description: Attribute scheduled for removal
+    domain: Lifecycle
+    extends: Property
+    ownedAttributes:
+      - id: 16605dd4-3b2e-49a0-b491-f2e0516a1d2e
+        name: deprecated-since
+        description: Date when this attribute was deprecated
+        type: Date
+        multiplicity: 1
+      - id: baf38c80-79e9-4d74-b46e-25ad77f85ff2
+        name: replacement
+        description: Name of the replacement attribute
+        type: String
+        multiplicity: 0..1
+      - id: f035a058-5028-42de-8690-e6d7986e1a72
+        name: removal-target
+        description: Target date for removal
+        type: Date
+        multiplicity: 0..1
+  - name: Event
+    id: ca661443-bc03-4d0f-8650-b85d75516755
+    label: Domain Event
+    description: An event that represents something that happened in the domain
+    domain: DDD
+    extends: Classifier
+    ownedAttributes:
+      - id: b467d836-bb4b-454a-bc5a-a5c0c72afdda
+        name: event-source
+        description: The aggregate or service that emits this event
+        type: String
+        multiplicity: 1
+      - id: 94229418-306b-45a1-89ee-7a79b9d36b5a
+        name: idempotent
+        description: Whether processing this event is idempotent
+        type: Flag
+        multiplicity: 0..1
+  - name: Indexed
+    id: f5af1a72-a191-45d5-97f1-b814e8cf3c73
+    label: Indexed
+    description: Database-indexed attribute
+    domain: Database
+    extends: Property
+    ownedAttributes:
+      - id: 51630862-39e4-4739-b786-5379bcf5880c
+        name: index-type
+        description: "Index type: btree, hash, gin, gist"
+        type: String
+        multiplicity: 0..1
+      - id: cd4a09db-b45e-48ee-a1cc-c4b2f67522cc
+        name: unique-index
+        description: Whether the index enforces uniqueness
+        type: Flag
+        multiplicity: 0..1
+  - name: Pii
+    id: eacafa0f-e2c6-481c-ae89-b64b353ef94c
+    label: PII
+    description: Personally Identifiable Information
+    domain: Privacy
+    extends: Property
+    ownedAttributes:
+      - id: 4de2568a-8b0d-428f-9760-655241030c60
+        name: pii-category
+        description: "Category: direct, indirect, or sensitive"
+        type: String
+        multiplicity: 1
+      - id: 17d38389-ce26-4c8c-b804-b332e4424749
+        name: retention-days
+        description: Data retention period in days
+        type: Real
+        multiplicity: 0..1
+      - id: f749559a-095a-4b9b-b919-85e45894895e
+        name: encryption-required
+        description: Whether this field must be encrypted at rest
+        type: Flag
+        multiplicity: 0..1
+  - name: ReferenceData
+    id: 086624e7-29fc-4621-a3f4-a505a9c7bc45
+    label: Reference Data
+    description: Slowly-changing lookup/reference data
+    domain: Reference Data
+    extends: Classifier
+    ownedAttributes:
+      - id: 103a3acc-e5b6-4bd8-94ee-fcf151286739
+        name: cacheable
+        description: Whether this data can be cached
+        type: Flag
+        multiplicity: 1
+      - id: 98ce4cd2-315c-4b16-8568-33be2ae5ca70
+        name: update-frequency
+        description: How often this data changes (daily, weekly, rarely)
+        type: String
+        multiplicity: 0..1
+  - name: ValueObject
+    id: 08a0c6af-98a8-4ff3-9ded-dd2942329f2a
+    label: Value Object
+    description: An immutable object defined by its attributes rather than identity
+    domain: DDD
+    extends: Classifier
+    ownedAttributes:
+      - { id: 5a25e3f4-23b2-46d0-9eaf-8f609c453401, name: immutable, description: "", type: Flag, multiplicity: 1 }
