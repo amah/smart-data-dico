@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useCommand } from '../kernel/useCommand';
+import { VERSIONS_CHANGED } from '../utils/versionLinks';
 import { Button, Chip, Icon, Menu } from './ui';
 
 interface GitStatus {
@@ -43,7 +44,8 @@ export default function GitStatusIndicator() {
   useEffect(() => {
     fetchStatus();
     const interval = setInterval(fetchStatus, 30000);
-    return () => clearInterval(interval);
+    window.addEventListener(VERSIONS_CHANGED, fetchStatus);
+    return () => { clearInterval(interval); window.removeEventListener(VERSIONS_CHANGED, fetchStatus); };
   }, []);
 
   const handlePull = async () => {
@@ -151,7 +153,7 @@ export default function GitStatusIndicator() {
           </div>
 
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <MenuLink to="/version/save" onClick={close}>Save &amp; Publish</MenuLink>
+            <MenuLink to="/version/save" onClick={close}>Save and publish</MenuLink>
             <MenuLink to="/version/workspaces" onClick={close}>Workspaces</MenuLink>
             <MenuLink to="/version/merge" onClick={close}>Merge</MenuLink>
             <MenuLink to="/version/history" onClick={close}>History</MenuLink>

@@ -272,6 +272,7 @@ export function createDataDictionaryPlugin(options: DataDictionaryPluginOptions 
         ctx.commands.register('data-dictionary.git.pull',         ({ remote }: { remote?: string }) => git!.pull(remote));
         ctx.commands.register('data-dictionary.git.push',         ({ remote }: { remote?: string }) => git!.push(remote));
 
+        ctx.commands.register('data-dictionary.publish.previewSave', () => publish.previewSave());
         ctx.commands.register('data-dictionary.publish.save',    ({ message }: { message: string }) => publish.save(message));
         ctx.commands.register('data-dictionary.publish.publish', ({ remote }: { remote?: string }) => publish.publish(remote));
         ctx.commands.register('data-dictionary.publish.sync',    ({ remote }: { remote?: string }) => publish.sync(remote));

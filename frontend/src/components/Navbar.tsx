@@ -448,7 +448,6 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
             <li className="border-t border-base-300 mt-1 pt-1">
               <Link to="/version/history">Version History</Link>
             </li>
-            <li><Link to="/version/commit">Manual Commit</Link></li>
             <li className="border-t border-base-300 mt-1 pt-1">
               <button onClick={() => setShowAbout(true)}>About</button>
             </li>

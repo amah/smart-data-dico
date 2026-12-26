@@ -5,10 +5,11 @@
  * somebody else, and stays when going from the list to the diagram.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import ChangeDiagram from '../components/changes/ChangeDiagram';
 import ChangeTree from '../components/changes/ChangeTree';
 import { Button, EmptyState, Icon } from '../components/ui';
+import ChangesHeader from '../components/versions/ChangesHeader';
 import { useCommand } from '../kernel/useCommand';
 import type { ChangeNode, ModelChanges } from '../types/changes';
 import { countsOf, filterChanges, kindsIn, STATUS_LABEL, STATUS_SIGN, STATUSES, type OwnStatus } from '../utils/changeTree';
@@ -195,13 +196,7 @@ export default function LogicalDiffPage() {
 
   return (
     <div className="flex flex-col gap-4 h-full" style={{ padding: 16 }}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h1 style={{ fontSize: 'var(--fs-2xl)', fontWeight: 600, margin: 0 }}>Compare versions</h1>
-        <div className="flex gap-4 items-center" style={{ fontSize: 'var(--fs-sm)', color: 'var(--accent)' }}>
-          <Link className="link inline-flex items-center min-h-6 max-sm:min-h-11" to="/version/history">History</Link>
-          <Link className="link inline-flex items-center min-h-6 max-sm:min-h-11" to="/version/save">Save and publish</Link>
-        </div>
-      </div>
+      <ChangesHeader title="Compare versions" />
 
       <div className="flex flex-wrap items-end gap-2">
         <VersionSelect label="Before" value={left} options={options} onChange={(ref) => setVersions(ref, right)} />

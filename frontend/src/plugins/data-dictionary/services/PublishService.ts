@@ -5,6 +5,12 @@ export interface SaveResult {
   commitHash?: string;
 }
 
+/** What saving would put in the new version. `head` is the last one, or git's empty tree. */
+export interface SavePreview {
+  head: string;
+  files: Array<{ path: string; status: 'added' | 'removed' | 'changed' }>;
+}
+
 /** What was previewed: nothing else must be applied in its place. */
 export interface PreviewedResult {
   head: string;
@@ -37,6 +43,11 @@ export class PublishService {
     http?: AxiosInstance,
   ) {
     this.http = http ?? PublishService.createDefaultHttp();
+  }
+
+  /** What is not saved yet. Changes nothing. */
+  async previewSave(): Promise<SavePreview> {
+    return (await this.http.get<{ data: SavePreview }>('/save/preview')).data.data;
   }
 
   /** Saves all changes of the project as a new version. */

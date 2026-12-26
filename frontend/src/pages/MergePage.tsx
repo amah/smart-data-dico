@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ChangesHeader from '../components/versions/ChangesHeader';
 import VersionChangePreview, { Refusal, useVersionChange } from '../components/versions/VersionChangePreview';
 import { Button } from '../components/ui';
 import { useCommand } from '../kernel/useCommand';
@@ -38,14 +39,13 @@ export default function MergePage() {
   };
 
   return (
-    <div style={{ padding: 16, maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 16, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: 'var(--fs-2xl)', fontWeight: 600 }}>Merge a workspace</h1>
-        <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>
+    <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+      <ChangesHeader title="Merge a workspace" />
+      <div style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <p style={{ margin: 0, color: 'var(--text-muted)' }}>
           Brings the saved changes of another workspace into {branches ? <strong>{friendlyName(branches.current)}</strong> : 'the current one'}.
           Nothing changes until you confirm.
         </p>
-      </div>
 
       {branches && branches.others.length === 0 && <p style={{ margin: 0 }}>There is no other workspace to merge.</p>}
       {branches && branches.others.length > 0 && (
@@ -77,6 +77,7 @@ export default function MergePage() {
         </>
       )}
       {error && <Refusal>{error}</Refusal>}
+      </div>
     </div>
   );
 }

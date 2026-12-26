@@ -30,7 +30,6 @@ import AttributeFlatTable from './components/AttributeFlatTable';
 import SearchComponent from './components/SearchComponent';
 
 // Version Control Components
-import CommitChanges from './components/CommitChanges';
 import CommitHistory from './components/CommitHistory';
 
 // Authentication Components
@@ -157,11 +156,7 @@ function App() {
               <MergePage />
             </AuthGuard>
           } />
-          <Route path="commit" element={
-            <AuthGuard roles={['admin', 'editor']}>
-              <CommitChanges />
-            </AuthGuard>
-          } />
+          <Route path="commit" element={<Navigate to="/version/save" replace />} />
         </Route>
         
         {/* User Profile & Settings */}

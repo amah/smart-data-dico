@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { EMPTY_TREE, loadModelSnapshot } from './modelSnapshotLoader.js';
-import { git, GitFailure, projectPrefix, resolveVersion, splitZ, unsavedFiles, VersionError } from './projectGit.js';
+import { git, GitFailure, projectPrefix, resolveVersion, splitZ, unsavedChanges, unsavedFiles, VersionError, type UnsavedFile } from './projectGit.js';
 import { reloadProject } from './projectReload.js';
 import { logger } from '../utils/logger.js';
 
@@ -63,6 +63,13 @@ export async function applyChange(change: VersionChange, expected?: Expected): P
     await reloadProject();
     return { commit };
   });
+}
+
+/** What saving would put in the new version. `head` can be compared with the current files, also before the first version. */
+export async function previewSave(): Promise<{ head: string; files: UnsavedFile[] }> {
+  const files = await unsavedChanges();
+  const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).catch(() => '')).trim();
+  return { head: head || EMPTY_TREE, files };
 }
 
 /**

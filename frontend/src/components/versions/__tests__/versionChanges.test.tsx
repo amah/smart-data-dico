@@ -49,7 +49,7 @@ describe('merging a workspace', () => {
       sent.push(['/merge', await request.json()]);
       return HttpResponse.json({ message: 'The project has changed since this preview.' }, { status: 409 });
     }));
-    render(<MergePage />);
+    render(<MergePage />, { wrapper: MemoryRouter });
     fireEvent.change(await screen.findByLabelText('Workspace to merge'), { target: { value: 'workspace/draft' } });
     const button = screen.getByRole('button', { name: 'Merge draft into main' });
     expect(button).toBeDisabled();
@@ -70,7 +70,7 @@ describe('merging a workspace', () => {
     [{ empty: true, files: [] }, 'Nothing would change'],
   ])('refuses %j', async (part, text) => {
     server.use(http.post('/api/merge/preview', () => HttpResponse.json({ data: { ...clean, ...part } })));
-    render(<MergePage />);
+    render(<MergePage />, { wrapper: MemoryRouter });
     fireEvent.change(await screen.findByLabelText('Workspace to merge'), { target: { value: 'workspace/draft' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(screen.getByRole('button', { name: /^Merge draft/ })).toBeDisabled();

@@ -109,9 +109,22 @@ export async function readFilesAt(tree: string, prefix: string, wanted: (path: s
   return texts;
 }
 
-/** Files of the project that are not saved in a version yet, as paths from the project's folder. */
-export async function unsavedFiles(): Promise<string[]> {
+/** A file that is not saved in a version yet, by its path from the project's folder. */
+export interface UnsavedFile {
+  path: string;
+  status: 'added' | 'removed' | 'changed';
+}
+
+export async function unsavedChanges(): Promise<UnsavedFile[]> {
   const prefix = await projectPrefix();
   const entries = splitZ(await git(['--no-optional-locks', 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.']));
-  return entries.map((e) => e.slice(3)).map((p) => (p.startsWith(prefix) ? p.slice(prefix.length) : p));
+  return entries.map((e) => {
+    const [code, path] = [e.slice(0, 2), e.slice(3)];
+    return {
+      path: path.startsWith(prefix) ? path.slice(prefix.length) : path,
+      status: code.includes('D') ? 'removed' : /[?A]/.test(code) ? 'added' : 'changed',
+    };
+  });
 }
+
+export const unsavedFiles = async (): Promise<string[]> => (await unsavedChanges()).map((f) => f.path);

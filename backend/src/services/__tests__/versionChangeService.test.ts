@@ -5,8 +5,8 @@ import os from 'os';
 import path from 'path';
 import { config } from '../../kernel/config.js';
 import { diffModels } from '../logicalDiff.js';
-import { loadModelSnapshot } from '../modelSnapshotLoader.js';
-import { applyChange, previewChange, saveVersion } from '../versionChangeService.js';
+import { EMPTY_TREE, loadModelSnapshot } from '../modelSnapshotLoader.js';
+import { applyChange, previewChange, previewSave, saveVersion } from '../versionChangeService.js';
 import { versionService } from '../versionService.js';
 
 jest.mock('../../utils/logger');
@@ -130,12 +130,30 @@ describe.each([['at the root of its repository', ''], ['in a subfolder', 'models
     fs.rmSync(at('sales/Line.model.yaml'));
     if (prefix) fs.writeFileSync(path.join(repo, 'README.md'), 'hello');
 
+    const preview = await previewSave();
+    expect(preview.head).toBe(git('rev-parse', 'HEAD'));
+    expect(preview.files.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      { path: 'sales/Line.model.yaml', status: 'removed' },
+      { path: 'sales/New.model.yaml', status: 'added' },
+      { path: 'sales/Order.model.yaml', status: 'changed' },
+    ]);
+
     const { commit, files } = await saveVersion('my changes');
     expect(files.sort()).toEqual(['sales/Line.model.yaml', 'sales/New.model.yaml', 'sales/Order.model.yaml']);
     expect(git('rev-parse', 'HEAD')).toBe(commit);
     expect(git('log', '-1', '--format=%s')).toBe('my changes');
     expect(git('status', '--porcelain')).toBe(prefix ? '?? README.md' : '');
+    expect((await previewSave()).files).toEqual([]);
     await expect(saveVersion('again')).rejects.toThrow('nothing to save');
+  });
+
+  it('previews and saves the very first version', async () => {
+    git('update-ref', '-d', 'HEAD');
+    const preview = await previewSave();
+    expect(preview.head).toBe(EMPTY_TREE);
+    expect(preview.files).toHaveLength(3);
+    expect(preview.files.every((f) => f.status === 'added')).toBe(true);
+    expect((await saveVersion('first')).files).toHaveLength(3);
   });
 
   it('undoes a merge', async () => {

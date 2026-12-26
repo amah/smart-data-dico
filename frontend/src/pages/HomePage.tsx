@@ -2,7 +2,7 @@
  * Home / Packages landing — Phase 4.4 redesign.
  *
  * Grammar (Home / Packages):
- *   - workspace KPI strip: 4 tiles (Quality · Integrity · Open diff ·
+ *   - workspace KPI strip: 4 tiles (Quality · Integrity · Unsaved changes ·
  *     Physical sync)
  *   - package cards in a 3-col auto-fit grid (minmax(320px, 1fr), 16px
  *     gap). Primary action "Open"; Diagram demoted to a ghost icon
@@ -13,7 +13,7 @@
  * KPI data sources:
  *   - Quality      → commands.run('data-dictionary.quality.getReport') → overall %
  *   - Integrity    → commands.run('data-dictionary.integrity.getReport') → count of severity=error
- *   - Open diff    → commands.run('data-dictionary.git.getStatus') → uncommitted file count
+ *   - Unsaved      → commands.run('data-dictionary.git.getStatus') → uncommitted file count
  *   - Physical sync → placeholder (— "not run") until the Phase 6
  *     drift job is wired up
  */
@@ -288,15 +288,15 @@ const HomePage = () => {
           )}
         />
         <KpiTile
-          label="Open diff"
+          label="Unsaved changes"
           icon="branch"
           valueRender={() => kpis.openDiff === null
             ? <Unknown />
             : <span style={{ color: kpis.openDiff > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>{kpis.openDiff}</span>}
-          href="/version/history"
+          href="/diff/logical"
           extra={kpis.openDiff !== null && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-              {kpis.openDiff === 0 ? 'clean working tree' : `${kpis.openDiff} uncommitted`}
+              {kpis.openDiff === 0 ? 'everything is saved' : `file${kpis.openDiff === 1 ? '' : 's'} to save`}
             </span>
           )}
         />

@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { versionService } from '../../services/versionService.js';
 import { UserRole } from '../../middleware/auth.js';
 import { authorizeJwt } from '../../middleware/jwtAuth.js';
-import { applyChange, previewChange, saveVersion, type Expected, type VersionChange } from '../../services/versionChangeService.js';
+import { applyChange, previewChange, previewSave, saveVersion, type Expected, type VersionChange } from '../../services/versionChangeService.js';
 import { VersionError } from '../../services/projectGit.js';
 import { logger } from '../../utils/logger.js';
 
@@ -135,6 +135,23 @@ router.post('/api/merge', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), (req:
   if (!isName(source) || !expected) return res.status(400).json({ message: 'source, head and result are required' });
   return answer(res, () => applyChange({ type: 'merge', source } satisfies VersionChange, expected));
 });
+
+/**
+ * @swagger
+ * /api/save/preview:
+ *   get:
+ *     summary: What saving would put in the new version
+ *     description: >
+ *       Changes nothing. Gives the unsaved `files` of the project, each with a `status` (added, removed or changed), and
+ *       `head`, the version to give as `before` to `/api/uml/changes` to see the changes of the model.
+ *     tags: [Publish]
+ *     responses:
+ *       200:
+ *         description: The last version and the unsaved files
+ *       422:
+ *         description: The project is not in a Git repository
+ */
+router.get('/api/save/preview', authorizeJwt([UserRole.ADMIN, UserRole.EDITOR]), (_req: Request, res: Response) => answer(res, previewSave));
 
 /**
  * @swagger

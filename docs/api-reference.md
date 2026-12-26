@@ -352,6 +352,21 @@ GET /git/dictionaries/log/.?maxCount=20
 }
 ```
 
+#### Preview a save
+
+What saving would put in the new version. Changes nothing. Compare `head` with the current files to see
+the changes of the model: `GET /uml/changes?before=<head>&after=`. Editor or administrator.
+
+```http
+GET /save/preview
+```
+
+```json
+{ "data": { "head": "abc123…", "files": [{ "path": "product-service/Supplier.uml.yaml", "status": "added" }] } }
+```
+
+`status` is `added`, `removed` or `changed`.
+
 #### Save
 
 Saves all changed, new and deleted files of the project as a new version. Answers 409 when there is

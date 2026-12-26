@@ -45,7 +45,7 @@ import type {
   GitBranchListDTO,
   GitLogEntryDTO,
 } from '../plugins/git/services/GitService';
-import type { PreviewedResult, SaveResult, VersionChangePreview } from '../plugins/data-dictionary/services/PublishService';
+import type { PreviewedResult, SavePreview, SaveResult, VersionChangePreview } from '../plugins/data-dictionary/services/PublishService';
 import type { SearchCommandResult } from '../plugins/search/searchPlugin';
 
 export interface CommandMap {
@@ -166,6 +166,7 @@ export interface CommandMap {
   'data-dictionary.git.push': { input: { remote?: string }; output: void; };
 
   // ── Save & Publish (PublishService composites) ──────────────────────────
+  'data-dictionary.publish.previewSave': { input: void; output: SavePreview; };
   'data-dictionary.publish.save': { input: { message: string }; output: SaveResult; };
   'data-dictionary.publish.publish': { input: { remote?: string }; output: void; };
   'data-dictionary.publish.sync': { input: { remote?: string }; output: void; };

@@ -1,175 +1,223 @@
-import { useState, useEffect } from 'react';
+/**
+ * Save and publish: what changed in the model since the last saved version,
+ * beside the form that saves it, so nobody saves something they haven't seen.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import ChangeTree from '../components/changes/ChangeTree';
+import { Button, EmptyState } from '../components/ui';
+import ChangesHeader from '../components/versions/ChangesHeader';
+import { Refusal } from '../components/versions/VersionChangePreview';
 import { useCommand } from '../kernel/useCommand';
-import Breadcrumbs from '../components/Breadcrumbs';
-import { PageHeader } from '../components/ui';
+import type { GitStatusDTO } from '../plugins/git/services/GitService';
+import type { SavePreview } from '../plugins/data-dictionary/services/PublishService';
+import type { ChangeNode } from '../types/changes';
+import { sentencesOf, STATUS_LABEL, STATUS_SIGN } from '../utils/changeTree';
+import { errorText } from '../utils/errorText';
+import { comparisonLink, VERSIONS_CHANGED } from '../utils/versionLinks';
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/** What to call a version when the user doesn't say. */
+export function describeChanges(changes: ChangeNode[], files: number): string {
+  const sentences = sentencesOf(changes);
+  if (sentences.length === 0) return `Update ${count(files, 'file')}`;
+  if (sentences.length <= 2) return sentences.map((s) => s.text).join('; ');
+  const packages = [...new Set(sentences.map((s) => (s.package === 'Whole project' ? 'the whole project' : s.package)))];
+  return `${count(sentences.length, 'change')} in ${packages.length > 3 ? count(packages.length, 'package') : packages.join(', ')}`;
+}
+
+interface Unsaved {
+  preview?: SavePreview;
+  changes?: ChangeNode[];
+  /** Why the files can't be read, or why the models can't be compared. */
+  error?: string;
+  compareError?: string;
+}
+
+function useUnsaved() {
+  const run = useCommand();
+  const [unsaved, setUnsaved] = useState<Unsaved>({});
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++latest.current;
+    const show = (next: Unsaved) => { if (mine === latest.current) setUnsaved(next); };
+    let preview: SavePreview;
+    try {
+      preview = await run('data-dictionary.publish.previewSave');
+    } catch (e) {
+      return show({ error: errorText(e, 'The unsaved changes could not be read.') });
+    }
+    if (preview.files.length === 0) return show({ preview, changes: [] });
+    // The changes shown before stay until the new ones are there.
+    if (mine === latest.current) setUnsaved((u) => ({ preview, changes: u.changes?.length ? u.changes : undefined }));
+    try {
+      const { changes } = await run('data-dictionary.diff.getChanges', { before: preview.head, after: '' });
+      show({ preview, changes });
+    } catch (e) {
+      show({ preview, compareError: errorText(e, 'The models could not be compared.') });
+    }
+  }, [run]);
+  useEffect(() => {
+    void load();
+    // The files can change outside the app.
+    const again = () => void load();
+    window.addEventListener('focus', again);
+    return () => { latest.current++; window.removeEventListener('focus', again); };
+  }, [load]);
+  return { ...unsaved, load };
+}
+
+type Shared = { name: string; tracking: boolean; ahead: number; behind: number };
+
+function sharedOf(status: GitStatusDTO): Shared {
+  const branch = typeof status.branch === 'object' ? status.branch : undefined;
+  const ahead = branch?.ahead ?? status.ahead ?? 0;
+  return {
+    name: branch?.current ?? (typeof status.branch === 'string' ? status.branch : status.current) ?? 'main',
+    tracking: !!branch?.tracking || ahead > 0,
+    ahead,
+    behind: branch?.behind ?? status.behind ?? 0,
+  };
+}
+
+const panel = { padding: 14, border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', background: 'var(--bg-raised)' } as const;
+const heading = { margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 600 } as const;
+const hint = { margin: 0, color: 'var(--text-muted)' } as const;
 
 export default function SavePublishPage() {
-  const [status, setStatus] = useState<any>(null);
-  const [message, setMessage] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [result, setResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const run = useCommand();
+  const { preview, changes, error, compareError, load } = useUnsaved();
+  const [shared, setShared] = useState<Shared>();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState<'save' | 'publish' | 'sync'>();
+  const [done, setDone] = useState<{ text: string; version?: { before: string; after: string } }>();
+  const [failure, setFailure] = useState<string>();
 
-  const fetchStatus = async () => {
+  const loadShared = useCallback(() => {
+    run('data-dictionary.git.getStatus').then((s) => setShared(sharedOf(s))).catch(() => setShared(undefined));
+  }, [run]);
+  useEffect(loadShared, [loadShared]);
+
+  const act = async (what: 'save' | 'publish' | 'sync', work: () => Promise<NonNullable<typeof done>>, problem: string) => {
+    setBusy(what);
+    setDone(undefined);
+    setFailure(undefined);
     try {
-      const data = await run('data-dictionary.git.getStatus');
-      setStatus(data);
-    } catch {
-      setStatus(null);
+      setDone(await work());
+    } catch (e) {
+      setFailure(errorText(e, problem));
     }
+    await load();
+    loadShared();
+    window.dispatchEvent(new Event(VERSIONS_CHANGED));
+    setBusy(undefined);
   };
 
-  useEffect(() => { fetchStatus(); }, []);
+  const files = preview?.files ?? [];
+  const proposed = describeChanges(changes ?? [], files.length);
+  const save = () => act('save', async () => {
+    const { commitHash } = await run('data-dictionary.publish.save', { message: message.trim() || proposed });
+    setMessage('');
+    return { text: 'Your changes are saved as a new version.', version: commitHash ? { before: preview!.head, after: commitHash } : undefined };
+  }, 'The changes could not be saved.');
+  const publish = () => act('publish', async () => {
+    await run('data-dictionary.publish.publish', {});
+    return { text: 'Your versions are published to the team.' };
+  }, 'The versions could not be published. Get the latest from the team first, then publish again.');
+  const sync = () => act('sync', async () => {
+    await run('data-dictionary.publish.sync', {});
+    return { text: 'You have the latest versions of the team.' };
+  }, 'The latest versions could not be fetched. Save your changes first, then try again.');
 
-  const changedFiles = status?.files || [];
-  const unsavedCount = changedFiles.length;
-  const branchInfo = typeof status?.branch === 'object' ? status.branch : null;
-  const ahead = branchInfo?.ahead || status?.ahead || 0;
-  const currentBranch = branchInfo?.current || (typeof status?.branch === 'string' ? status.branch : status?.current) || 'main';
-
-  const handleSave = async () => {
-    setSaving(true);
-    setResult(null);
-    try {
-      const commitMessage = message.trim() || `Updated data dictionary — ${unsavedCount} file${unsavedCount !== 1 ? 's' : ''} changed`;
-      await run('data-dictionary.publish.save', { message: commitMessage });
-      setResult({ type: 'success', text: 'Changes saved successfully.' });
-      setMessage('');
-      fetchStatus();
-    } catch (err: any) {
-      setResult({ type: 'error', text: err.response?.data?.message || 'Failed to save.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handlePublish = async () => {
-    setPublishing(true);
-    setResult(null);
-    try {
-      await run('data-dictionary.publish.publish', {});
-      setResult({ type: 'success', text: 'Published to shared repository.' });
-      fetchStatus();
-    } catch (err: any) {
-      setResult({ type: 'error', text: err.response?.data?.message || 'Failed to publish. Try syncing first.' });
-    } finally {
-      setPublishing(false);
-    }
-  };
-
-  const handleSync = async () => {
-    setResult(null);
-    try {
-      await run('data-dictionary.publish.sync', {});
-      setResult({ type: 'success', text: 'Synced with shared repository.' });
-      fetchStatus();
-    } catch (err: any) {
-      setResult({ type: 'error', text: err.response?.data?.message || 'Failed to sync.' });
-    }
-  };
+  const modelChanges = sentencesOf(changes ?? []);
+  const breaking = modelChanges.filter((c) => c.breaking).length;
 
   return (
-    <div className="px-4 pb-4 max-w-2xl space-y-4" style={{ paddingTop: 5 }}>
-      <PageHeader
-        breadcrumb={
-          <Breadcrumbs
-            items={[
-              { label: 'Home', path: '/' },
-              { label: 'Save & Publish', path: '/save-publish' },
-            ]}
-          />
-        }
-      />
+    <div className="flex flex-col gap-4" style={{ padding: 16, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+      <ChangesHeader title="Save and publish" />
 
-      {result && (
-        <div className={`alert ${result.type === 'success' ? 'alert-success' : 'alert-error'}`}>
-          <span>{result.text}</span>
-        </div>
+      {done && (
+        <p role="status" style={{ margin: 0, padding: '8px 12px', background: 'var(--success-soft)', border: '1px solid var(--success)', borderRadius: 'var(--radius-sm)' }}>
+          {done.text}{' '}
+          {done.version && <Link className="link" to={comparisonLink(done.version.before, done.version.after)}>See what it contains</Link>}
+        </p>
       )}
+      {failure && <Refusal>{failure}</Refusal>}
 
-      {/* Status summary */}
-      <div className="stats shadow w-full">
-        <div className="stat">
-          <div className="stat-title">Unsaved Changes</div>
-          <div className={`stat-value text-lg ${unsavedCount > 0 ? 'text-warning' : 'text-success'}`}>
-            {unsavedCount}
-          </div>
-        </div>
-        <div className="stat">
-          <div className="stat-title">Saves Ahead</div>
-          <div className={`stat-value text-lg ${ahead > 0 ? 'text-info' : ''}`}>
-            {ahead}
-          </div>
-          <div className="stat-desc">Not yet published</div>
-        </div>
-        <div className="stat">
-          <div className="stat-title">Workspace</div>
-          <div className="stat-value text-lg font-mono">{currentBranch}</div>
-        </div>
-      </div>
+      <div className="grid gap-6 items-start lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4">
+          <section aria-labelledby="save-title" className="flex flex-col gap-3" style={panel}>
+            <h2 id="save-title" style={heading}>Save a version</h2>
+            <label className="flex flex-col gap-1">
+              <span>What did you change? <span style={{ color: 'var(--text-muted)' }}>(optional)</span></span>
+              <textarea
+                rows={3}
+                value={message}
+                placeholder={files.length > 0 ? proposed : undefined}
+                onChange={(e) => setMessage(e.target.value)}
+                className="placeholder:text-[var(--text-muted)] placeholder:opacity-100"
+                style={{ padding: '6px 8px', font: 'inherit', color: 'var(--text)', background: 'var(--bg)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', resize: 'vertical' }}
+              />
+            </label>
+            <Button size="lg" variant="primary" className="max-sm:!h-11 justify-center" onClick={save} disabled={!!busy || files.length === 0}>
+              {busy === 'save' ? 'Saving…' : files.length > 0 ? `Save ${count(files.length, 'file')}` : 'Nothing to save'}
+            </Button>
+          </section>
 
-      {/* Changed files */}
-      {unsavedCount > 0 && (
-        <div className="card bg-base-200">
-          <div className="card-body p-4">
-            <h3 className="font-semibold">Changed Files</h3>
-            <ul className="space-y-1 mt-2">
-              {changedFiles.map((f: any, i: number) => (
-                <li key={i} className="text-sm flex gap-2">
-                  <span className={`badge badge-xs ${f.status === 'added' || f.working_dir === '?' ? 'badge-success' : f.status === 'deleted' ? 'badge-error' : 'badge-warning'}`}>
-                    {f.status || f.working_dir || 'M'}
-                  </span>
-                  <span className="font-mono">{f.path || f}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <section aria-labelledby="publish-title" className="flex flex-col gap-3" style={panel}>
+            <h2 id="publish-title" style={heading}>Share with the team</h2>
+            <p style={hint}>
+              {!shared ? 'The shared copy can\'t be reached.'
+                : !shared.tracking ? <>The workspace <strong>{shared.name}</strong> has no shared copy yet.</>
+                  : <>
+                    Workspace <strong>{shared.name}</strong>: {shared.ahead === 0 ? 'every saved version is published' : `${count(shared.ahead, 'version')} not published yet`}
+                    {shared.behind > 0 && `, ${count(shared.behind, 'new version')} from the team`}.
+                  </>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="lg" variant="secondary" className="max-sm:!h-11" onClick={publish} disabled={!!busy || !shared?.ahead}>
+                {busy === 'publish' ? 'Publishing…' : 'Publish'}
+              </Button>
+              <Button size="lg" variant="ghost" className="max-sm:!h-11" onClick={sync} disabled={!!busy || !shared?.tracking}>
+                {busy === 'sync' ? 'Getting…' : 'Get the latest'}
+              </Button>
+            </div>
+          </section>
         </div>
-      )}
 
-      {/* Save section */}
-      <div className="card bg-base-200">
-        <div className="card-body p-4">
-          <h3 className="font-semibold">Save Changes</h3>
-          <p className="text-sm text-base-content/70">Save creates a checkpoint of your current changes.</p>
-          <textarea
-            className="textarea textarea-bordered textarea-sm mt-2"
-            placeholder="Describe what changed (optional)..."
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            rows={2}
-          />
-          <button
-            className="btn btn-primary btn-sm mt-2 w-fit"
-            onClick={handleSave}
-            disabled={saving || unsavedCount === 0}
-          >
-            {saving && <span className="loading loading-spinner loading-xs" />}
-            Save {unsavedCount > 0 ? `(${unsavedCount} changes)` : ''}
-          </button>
-        </div>
-      </div>
-
-      {/* Publish section */}
-      <div className="card bg-base-200">
-        <div className="card-body p-4">
-          <h3 className="font-semibold">Publish & Sync</h3>
-          <p className="text-sm text-base-content/70">Publish shares your saved changes with the team. Sync pulls the latest from the team.</p>
-          <div className="flex gap-2 mt-2">
-            <button
-              className="btn btn-sm btn-primary"
-              onClick={handlePublish}
-              disabled={publishing || ahead === 0}
-            >
-              {publishing && <span className="loading loading-spinner loading-xs" />}
-              Publish ({ahead} save{ahead !== 1 ? 's' : ''})
-            </button>
-            <button className="btn btn-sm btn-ghost" onClick={handleSync}>
-              Sync from Team
-            </button>
-          </div>
-        </div>
+        <section aria-labelledby="changes-title" className="flex flex-col gap-3 min-w-0">
+          <h2 id="changes-title" style={heading}>Not saved yet</h2>
+          {error && <Refusal>{error}</Refusal>}
+          {!preview && !error && <EmptyState kind="loading" inline title="Looking for changes" />}
+          {preview && files.length === 0 && <EmptyState inline title="Everything is saved" message="Your files are the same as in the last version." />}
+          {files.length > 0 && (
+            <>
+              {compareError && <Refusal>{compareError} You can still save the files.</Refusal>}
+              {!changes && !compareError && <EmptyState kind="loading" inline title="Comparing with the last version" />}
+              {changes && (
+                <p role="status" style={hint}>
+                  {modelChanges.length === 0 ? 'No change to the model' : <strong style={{ color: 'var(--text)' }}>{count(modelChanges.length, 'change')} in the model</strong>}
+                  {breaking > 0 && `, ${breaking} may break something`}, {count(files.length, 'file')}.{' '}
+                  {modelChanges.length > 0 && <Link className="link" style={{ color: 'var(--accent)' }} to={`${comparisonLink(preview!.head)}&view=diagram`}>Show as a diagram</Link>}
+                </p>
+              )}
+              {changes && changes.length > 0 && <ChangeTree nodes={changes} />}
+              <details open={changes?.length === 0 || !!compareError}>
+                <summary className="cursor-pointer min-h-6 max-sm:min-h-11" style={{ color: 'var(--text-muted)' }}>Files ({files.length})</summary>
+                <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>
+                  {files.map((f) => (
+                    <li key={f.path} className="flex gap-2" style={{ padding: '2px 0', overflowWrap: 'anywhere' }}>
+                      <span aria-hidden="true" className="font-mono shrink-0" style={{ width: 14 }}>{STATUS_SIGN[f.status]}</span>
+                      <span className="sr-only">{STATUS_LABEL[f.status]}: </span>
+                      <span className="font-mono min-w-0">{f.path}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
+          )}
+        </section>
       </div>
     </div>
   );

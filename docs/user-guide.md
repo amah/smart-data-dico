@@ -215,8 +215,10 @@ The system includes version control to track changes to your data dictionaries.
 
 ### Saving
 
-Open the workspace menu at the top right and choose **Save & Publish**. **Save** keeps all changes of
-the project as a new version; **Publish** sends the saved versions to the team.
+Choose **Changes → Save and publish**, or **Save and publish** in the workspace menu at the top right.
+The page shows what changed in the model since the last saved version, as in **Compare versions**, and
+the files concerned. **Save** keeps all of it as a new version. Without a description, the version is
+named after its changes. **Publish** sends the saved versions to the team, **Get the latest** fetches theirs.
 
 ### Comparing versions
 
@@ -230,7 +232,7 @@ the project as a new version; **Publish** sends the saved versions to the team.
 With many changes, the list starts with the packages and how much changed in each. Arrow keys move through it as in a file tree. If a version can't be read, the page says why.
 
 **History**, also under **Changes**, lists the saved versions. **What changed** compares a version with
-the one before it, **With now** with the current files.
+the one before it, **Compare with now** with the current files.
 
 ### Undoing a version
 
