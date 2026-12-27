@@ -42,10 +42,11 @@ Application modelling built on Domain-Driven Design, business case flows and sta
 
 **Capabilities**
 
-- Packages, entities, attributes, relationships, stereotypes and derived types
-- Business cases, rules, actions, events and state machines
-- Interactive diagrams, search and flat tables
-- Logical and physical model diffs, with migration generation
+- A UML 2.5.1 model in YAML: packages, classifiers, attributes, associations and data types, extended with stereotypes from built-in profiles (persistence, validation, governance, DDD) and the project's own
+- Business cases, rules, operations, events, activities and state machines
+- Actors and use cases, components, and deployment
+- UML diagrams and tables of the same model, with a switch between them, favorites and search
+- Comparison of model versions as a list or a diagram, and of the model with a database, with migration generation
 - Quality and integrity reporting, review comments and a draft / submitted / approved / returned lifecycle
 - AI chat that reads and edits the model, and read-only SQL execution against a connected database
 
@@ -56,6 +57,7 @@ Application modelling built on Domain-Driven Design, business case flows and sta
 
 **Terminology**
 
+- The model is UML. Screens say Entity, Attribute and Relationship for what UML calls Class, Property and Association.
 - "Case" is the current term; "Perspective" is its deprecated former name.
 - Validation (attribute type limits), Constraint (database-level) and Rule (business invariant) are three distinct concepts and must not be merged.
 

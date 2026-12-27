@@ -11,9 +11,9 @@ Profile           local (default)                 team | server
 Auth              None (auto-admin)               JWT + login page
 Users             Single user                     Multi-user with roles
 Data location     Local directory (--data-dir)     Server-configured path
-Settings          ~/.dico-app/dico-app.json        /data/users/{userId}/prefs.json
-AI conversations  ~/.dico-app/storage/             /data/users/{userId}/conversations/
-AI config         ~/.dico-app/ (user-managed)      Server env vars (admin-managed)
+Settings          ~/.dico-app/dico-app.json        The same, in the server account's home
+AI conversations  ~/.dico-app/storage/             The same, shared by all users
+AI config         ~/.dico-app/ (user-managed)      Settings, or env vars (admin only)
 Git               Local git CLI                    Server-side git (team commits)
 Frontend auth     Hidden (no login page)           Login page + user menu
 ```
@@ -58,36 +58,19 @@ node bin/cli.js --data-dir ./my-project
 | `PROFILE` | `local` | Must be `local` for desktop mode |
 | `ANTHROPIC_API_KEY` | - | AI provider key (optional, or configure in Settings) |
 
-### File Structure (post-#104/#105/#106)
+### File structure
 
-A project is any folder containing `dico.config.json` (#104). Packages are top-level folders inside the project root — each carrying a `package.yaml` marker (#105). Any `.yaml` file inside a package may declare any subset of `entities:`, `relationships:`, `rules:`, `perspectives:` sections (#106).
+A project is any folder containing `dico.config.json`; its files are described in [UML format](uml-format.md#files).
+Projects in the [earlier format](format-reference.md) still open. What belongs to the computer rather than to the
+project is in the home folder:
 
 ```
-~/.dico-app/                           # App-level config (per machine)
-├── dico-app.json                      # AI settings, preferences
+~/.dico-app/
+├── dico-app.json                      # AI settings, preferences, database connections
 └── storage/
     ├── bookmarks/                     # Favorites and recent items, a file per project and user
+    ├── prompts/                       # Saved prompts
     └── conversations/                 # AI chat history
-        └── {uuid}.json
-
-# In the earlier format. For the UML format of new projects, see uml-format.md.
-./my-project/                          # Project root (named anything)
-├── dico.config.json                   # Project marker + derived-types registry (#107)
-├── rules.yaml                         # (optional) global cross-package rules
-├── .dico/                             # Project-level system files
-│   ├── stereotypes.yaml               # Metadata schemas per element type
-│   ├── metadata.yaml                  # (optional) model-level metadata (#94)
-│   └── diagrams/                      # Saved diagram layouts
-│       └── {id}.json
-├── order-service/                     # One folder per package
-│   ├── package.yaml                   # Package marker
-│   ├── Order.model.yaml               # `entities:` + optional other sections
-│   ├── OrderItem.model.yaml
-│   ├── relationships.model.yaml       # `relationships:` (conventional filename)
-│   ├── rules.model.yaml               # `rules:` (package scope)
-│   └── Ordering.perspective.yaml      # `perspectives:` (one convention)
-└── user-service/
-    └── …
 ```
 
 ## Server Mode (Profile: `team` or `server`)
@@ -101,7 +84,7 @@ Server mode is designed for teams sharing a data dictionary over a network. Auth
 | Profile | Auth | Git | Use Case |
 |---------|------|-----|----------|
 | `team` | JWT (local accounts) | Auto-commit per user | Small teams, shared server |
-| `server` | JWT + Auth0/OIDC | Central git with PR workflow | Enterprise, production |
+| `server` | JWT | Central git | Shared by an organization |
 
 ### How to Run
 
@@ -122,44 +105,24 @@ docker-compose up -d
 
 - **Login required**: Users must authenticate via login page
 - **Role-based access**: Admin (full), Editor (create/update), Viewer (read-only). It applies to every request that writes, and to the AI chat, file (`/fs`) and git (`/api/git`) routes, so scripts that call them must send a token. Reading the model stays open
-- **Server-side storage**: Preferences and AI conversations stored per-user on server
+- **Server-side storage**: AI settings and conversations are in `~/.dico-app/` of the account that runs the server. Mount it to keep them when the container is replaced. Conversations aren't separated by user
 - **Shared data**: All users see the same data directory
-- **Centralized AI config**: AI provider/keys managed by admin via env vars
-- **Git integration**: Team profile auto-commits; server profile supports PR workflows
+- **Centralized AI config**: An administrator sets the AI provider and keys, in Settings or with env vars
+- **Git integration**: Saving, publishing and merging work on the project folder of the server
 
 ### Configuration
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | 3001 | Server port |
-| `DATA_DIR` | `/data/dictionaries` | Shared data directory |
+| `DATA_DIR` | `./data-dictionaries` | Shared project folder |
 | `PROFILE` | - | `team` or `server` |
 | `JWT_SECRET` | - | **Required**: Secret for JWT signing |
-| `JWT_EXPIRES_IN` | `24h` | Token expiration |
-| `AUTH0_DOMAIN` | - | Auth0 domain (server profile only) |
-| `AUTH0_CLIENT_ID` | - | Auth0 client ID (server profile only) |
+| `TOKEN_EXPIRATION` | `24h` | How long a login lasts |
 | `ANTHROPIC_API_KEY` | - | AI provider key (shared for all users) |
 | `AI_PROVIDER` | `anthropic` | AI provider type |
 | `AI_MODEL` | `claude-sonnet-4-5-20250514` | AI model |
 | `GIT_AUTO_COMMIT` | `true` | Auto-commit on entity changes |
-
-### User Storage Structure (Server Mode)
-
-```
-/data/
-├── dictionaries/                      # Shared project folder (all users)
-│   ├── dico.config.json               # Project marker (#104)
-│   ├── .dico/                         # stereotypes, diagrams, model metadata
-│   ├── <pkg>/package.yaml             # One folder per package (#105)
-│   │   └── *.model.yaml               # Multi-kind sections (#106)
-│   └── rules.yaml                     # (optional) global rules
-└── users/                             # Per-user storage
-    ├── {userId}/
-    │   ├── prefs.json                 # User preferences
-    │   └── conversations/             # AI chat history
-    │       └── {uuid}.json
-    └── ...
-```
 
 The Docker image ships with no bundled project — operators supply their own at the mount point (see `docker-compose.yml`). The repo's `samples/eshop/` is a dev-only fixture and is excluded from the production build via `.dockerignore`.
 
@@ -191,27 +154,6 @@ Server Mode:
                             ├─────────────────────────────────┤
                             │ Server filesystem / volume       │
                             │  ├─ /data/dictionaries/          │
-                            │  └─ /data/users/                 │
+                            │  └─ ~/.dico-app/                 │
                             └─────────────────────────────────┘
 ```
-
-## Implementation Phases
-
-### Phase 1 — Clean Desktop Mode
-- Remove login redirect in local profile
-- Auto-authenticate as admin (bypass auth entirely)
-- Hide login/register UI elements
-- Status endpoint returns `{ mode: 'desktop' | 'server' }`
-- Frontend detects mode and adapts UI
-
-### Phase 2 — Server Mode Foundation
-- Docker deployment with proper auth
-- User-scoped storage service (prefs + conversations)
-- Admin-managed AI config (env vars, not per-user)
-- Role-based tool access in AI chat
-
-### Phase 3 — Multi-User Features
-- Concurrent editing awareness (who's editing what)
-- User activity tracking
-- Event channel for real-time updates (uses @hamak/event-channel)
-- Role-based AI tool approval settings

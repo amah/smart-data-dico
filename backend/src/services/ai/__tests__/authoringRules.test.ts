@@ -5,6 +5,8 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { checkModel } from '../../../uml/checkModel.js';
+import { readUml } from '../../../uml/umlFiles.js';
 import { AUTHORING_RULES } from '../authoringRules.js';
 
 // Constructs that MUST appear in both the agent rules and the format spec.
@@ -35,8 +37,31 @@ describe('AUTHORING_RULES', () => {
     }
   });
 
-  it('does not drift from the authoring skill on the UML constructs', () => {
-    const skill = fs.readFileSync(path.resolve(process.cwd(), '../docs/SKILL.md'), 'utf8');
+  it('does not drift from what the skill says about the earlier format', () => {
+    const skill = fs.readFileSync(path.resolve(process.cwd(), '../docs/authoring-earlier-format.md'), 'utf8');
     for (const c of ['kind', 'isAbstract', 'extends', 'implements', 'literals', 'multiplicity', 'aggregation', '.dico/profiles/']) expect(skill).toContain(c);
+  });
+});
+
+describe('the authoring skill', () => {
+  const skill = fs.readFileSync(path.resolve(process.cwd(), '../docs/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const examples = [...skill.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+
+  it('has examples that are a correct model', () => {
+    const [invoice, association, profile] = examples;
+    const { model } = readUml(new Map([
+      ['dico.config.json', '{ "version": 1, "format": "uml" }'],
+      ['model.uml.yaml', 'model: shop\nprofileApplications: [ddd]\n'],
+      ['.dico/profiles/shop.profile.yaml', profile],
+      ['billing/Invoice.uml.yaml', invoice],
+      ['billing/InvoiceLine.uml.yaml', 'package: billing\npackagedElements:\n  - { metaclass: Class, name: InvoiceLine, appliedStereotypes: { "shop::Secured": { level: internal } } }\n'],
+      ['billing/associations.uml.yaml', `package: billing\npackagedElements:\n${association}`],
+    ]));
+    expect(model.packages[0].packagedElements.map((e) => e.metaclass).sort()).toEqual(['Association', 'Class', 'Class']);
+    expect(checkModel(model)).toEqual([]);
+  });
+
+  it('links only to pages that are installed with it', () => {
+    for (const [, file] of skill.matchAll(/`([a-z-]+\.md)`/g)) expect(fs.existsSync(path.resolve(process.cwd(), '../docs', file))).toBe(true);
   });
 });
