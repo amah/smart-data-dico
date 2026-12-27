@@ -5,6 +5,7 @@ packagedElements:
     name: Address
     description: Postal address value object, embedded in orders (shipping & billing)
     appliedStereotypes:
+      project::ValueObject: { immutable: true }
       persistence::MappedClass: { package: com.eshop.order, embeddable: true }
     ownedAttributes:
       - id: 12b79feb-225a-408d-9f55-6cf5ddbfcfa4

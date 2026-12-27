@@ -4,6 +4,8 @@ packagedElements:
     id: 6b0431f8-8330-4b4c-954e-8dec12c56d93
     name: Review
     description: Product review entity for customer feedback
+    appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Catalog }
     ownedAttributes:
       - id: 04212836-b96f-4504-98cd-b0ed0cdf473f
         name: id

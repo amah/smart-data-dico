@@ -4,6 +4,8 @@ packagedElements:
     id: 0375ab51-bca0-4bed-9b4b-cf22178010c8
     name: Product
     description: Product entity representing items available for purchase
+    appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Catalog, invariants: product-discontinued-cannot-be-featured }
     ownedAttributes:
       - id: 014d25be-3b3d-4fe9-a7b1-39c861193ee0
         name: id

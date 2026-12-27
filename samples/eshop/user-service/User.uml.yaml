@@ -4,6 +4,8 @@ packagedElements:
     id: 702d22b1-7296-436a-b1a0-434b8b662577
     name: User
     description: User entity representing a system user
+    appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Accounts, invariants: user-active-requires-email-verified }
     ownedAttributes:
       - id: 3a80a002-2e03-4e32-a6dd-514afbf59f31
         name: id

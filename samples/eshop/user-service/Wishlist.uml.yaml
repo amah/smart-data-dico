@@ -4,6 +4,8 @@ packagedElements:
     id: 6012847c-284f-45d8-9292-43c99c8b4039
     name: Wishlist
     description: User wishlist for saving favorite products
+    appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Accounts }
     ownedAttributes:
       - id: bb587c3d-80b0-4a28-8f30-141be06ed1ba
         name: id

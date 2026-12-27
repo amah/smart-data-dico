@@ -5,6 +5,7 @@ packagedElements:
     name: Order
     description: Order entity representing a customer purchase
     appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Ordering, invariants: order-total-positive }
       persistence::MappedClass: { package: com.eshop.order, className: Order }
       persistence::Table: { name: orders, schema: commerce }
       governance::Lifecycle: { updatedAt: 2026-06-06T06:56:23.749Z }

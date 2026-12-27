@@ -4,6 +4,8 @@ packagedElements:
     id: f24b182f-9a15-41b6-b2d8-822dca2d1647
     name: Category
     description: Product category entity for organizing products
+    appliedStereotypes:
+      project::AggregateRoot: { bounded-context: Catalog }
     ownedAttributes:
       - id: 74836db5-1ed2-44cb-9540-ce8496c2b314
         name: id
