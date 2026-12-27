@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type { StereotypeDefinition, StereotypeList } from '../../types/uml';
 import { umlApi } from '../../services/api';
@@ -17,7 +18,7 @@ const list: StereotypeList = {
 it('edits the stereotypes of an attribute, and says why a save failed', async () => {
   const save = vi.spyOn(umlApi, 'saveStereotypes').mockRejectedValueOnce({ response: { data: { message: 'Text: maxLength must be a whole number.' } } }).mockResolvedValue(undefined);
   const onSaved = vi.fn().mockResolvedValue(undefined);
-  render(<ElementStereotypes element={{ id: 'a-1', name: 'email', appliedStereotypes: { 'validation::Text': { maxLength: 9 } } }} metaclass="Property" list={list} onSaved={onSaved} />);
+  render(<ElementStereotypes element={{ id: 'a-1', name: 'email', appliedStereotypes: { 'validation::Text': { maxLength: 9 } } }} metaclass="Property" list={list} onSaved={onSaved} />, { wrapper: MemoryRouter });
   const add = screen.getByLabelText('Add a stereotype');
   expect(within(add).queryByText('Table')).not.toBeInTheDocument();
   fireEvent.change(add, { target: { value: 'persistence::Column' } });
@@ -35,7 +36,7 @@ it('offers the allowed values of a list as checkboxes, also when stored as text'
   const save = vi.spyOn(umlApi, 'saveStereotypes').mockResolvedValue(undefined);
   const mapped = definition('persistence::MappedAssociation', 'Association', 'cascade', 'Any');
   mapped.properties = [{ name: 'cascade', type: 'Any', multiplicity: '0..*', values: ['PERSIST', 'MERGE', 'REMOVE'] }];
-  render(<ElementStereotypes element={{ id: 'r-1', appliedStereotypes: { 'persistence::MappedAssociation': { cascade: 'PERSIST, REMOVE' } } }} metaclass="Association" list={{ ...list, stereotypes: [mapped] }} onSaved={async () => {}} />);
+  render(<ElementStereotypes element={{ id: 'r-1', appliedStereotypes: { 'persistence::MappedAssociation': { cascade: 'PERSIST, REMOVE' } } }} metaclass="Association" list={{ ...list, stereotypes: [mapped] }} onSaved={async () => {}} />, { wrapper: MemoryRouter });
   expect(screen.getByLabelText('REMOVE')).toBeChecked();
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   fireEvent.click(screen.getByLabelText('MERGE'));

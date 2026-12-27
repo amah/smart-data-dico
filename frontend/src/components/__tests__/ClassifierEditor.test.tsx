@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type { Entity } from '../../types';
 import type { StereotypeDefinition, StereotypeList, UmlClassifier } from '../../types/uml';
@@ -27,7 +28,7 @@ const classifier: UmlClassifier = {
 };
 const entity: Entity = { uuid: 'u-1', name: 'Order', attributes: [] };
 const show = (onSave = vi.fn().mockResolvedValue(undefined)) => {
-  render(<ClassifierEditor entity={entity} classifier={classifier} all={[entity]} list={list} onSave={onSave} />);
+  render(<ClassifierEditor entity={entity} classifier={classifier} all={[entity]} list={list} onSave={onSave} />, { wrapper: MemoryRouter });
   return onSave;
 };
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));

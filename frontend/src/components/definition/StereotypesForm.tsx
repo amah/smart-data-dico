@@ -1,10 +1,11 @@
 /** The stereotypes of an element: a block for each, a list to add one from, and the values no stereotype defines. */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { StereotypeList } from '../../types/uml';
 import { choicesFor, titleOf, type Applied, type Tags } from '../../utils/classifierForm';
 import { Button } from '../ui';
 import { fieldStyle } from '../ui/Field';
-import { FreeValues, StereotypeBlock } from './StereotypeBlock';
+import { FreeValues, STEREOTYPES_ID, StereotypeBlock } from './StereotypeBlock';
 
 const isUsed = (tags: Tags | undefined) => Object.values(tags ?? {}).some((v) => v !== undefined);
 
@@ -30,8 +31,14 @@ export function StereotypesForm({ list, metaclass, heading, saved, applied, onCh
   const choices = choicesFor(list, metaclass, applied);
   const name = (key: string) => { const d = definitions.get(key); return d ? titleOf(d) : key; };
 
+  // A link can lead to one of the blocks.
+  const { hash, key: visit } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.focus();
+  }, [hash, visit]);
+
   return (
-    <div>
+    <div id={STEREOTYPES_ID} tabIndex={-1} style={{ scrollMarginTop: 12 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         {heading && <h2 style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 600 }}>Stereotypes</h2>}
         {choices.length > 0 && (

@@ -6,7 +6,12 @@ import { Button } from '../ui';
 import { Field, fieldStyle } from '../ui/Field';
 import { hint, Remove } from './parts';
 
+/** Where a link to the stereotypes of an element, or to one of them, leads. */
+export const STEREOTYPES_ID = 'stereotypes';
+export const blockId = (key: string) => `stereotype-${key.replace('::', '-')}`;
+
 interface BlockProps {
+  id?: string;
   title: string;
   profile?: string;
   about?: string;
@@ -15,9 +20,9 @@ interface BlockProps {
   children?: ReactNode;
 }
 
-function Block({ title, profile, about, note, onRemove, children }: BlockProps) {
+function Block({ id, title, profile, about, note, onRemove, children }: BlockProps) {
   return (
-    <section aria-label={title} style={{ borderTop: '1px solid var(--border)', padding: '8px 0 12px' }}>
+    <section id={id} tabIndex={id ? -1 : undefined} aria-label={title} style={{ scrollMarginTop: 12, borderTop: '1px solid var(--border)', padding: '8px 0 12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
         <h3 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: 600 }}>{title}</h3>
         {profile && <span style={hint}>{profile}</span>}
@@ -47,7 +52,7 @@ export function StereotypeBlock({ stereotypeKey, definition, tags, fits, otherKi
 }) {
   if (!definition) {
     return (
-      <Block title={stereotypeKey} onRemove={onRemove}
+      <Block id={blockId(stereotypeKey)} title={stereotypeKey} onRemove={onRemove}
         note={<p role="alert" style={{ ...hint, color: 'var(--danger)', margin: 0 }}>No profile defines this stereotype. Add its definition, or remove it here.</p>} />
     );
   }
@@ -55,7 +60,7 @@ export function StereotypeBlock({ stereotypeKey, definition, tags, fits, otherKi
   // A value set in the files under a name the stereotype doesn't have.
   const unknown = Object.keys(tags).filter((name) => !definition.properties.some((p) => p.name === name));
   return (
-    <Block title={title} profile={definition.profileLabel} about={definition.description} onRemove={onRemove}
+    <Block id={blockId(stereotypeKey)} title={title} profile={definition.profileLabel} about={definition.description} onRemove={onRemove}
       note={!fits && <p role="alert" style={{ ...hint, color: 'var(--danger)', margin: '8px 0 0' }}>{title} is not meant for this kind of element. Remove it{otherKinds && ', or choose another kind'}.</p>}>
       {definition.properties.length > 0 && (
         <div style={FIELDS}>

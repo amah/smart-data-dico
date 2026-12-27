@@ -6,6 +6,7 @@ import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, 
 import OrmMappingSection from './OrmMappingSection';
 import OrmInheritancePanel, { type EntityRef } from './OrmInheritancePanel';
 import EntityPhysicalSection from './EntityPhysicalSection';
+import PersistenceOverview from './PersistenceOverview';
 import RelationshipOrmOverview from './RelationshipOrmOverview';
 import ReviewComments from './ReviewComments';
 import LineageView from './LineageView';
@@ -81,11 +82,9 @@ const EntityDetail = (props: EntityDetailProps) => {
   const packageOfRelationship = useMemo(() => new Map((uml?.associations ?? []).map((a) => [a.id ?? '', a.package])), [uml]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // `?tab=` opens the page where a search result is.
-  const [searchParams] = useSearchParams();
-  const wantedTab = searchParams.get('tab') as TabId | null;
-  const [activeTab, setActiveTab] = useState<TabId>(wantedTab ?? 'attributes');
-  useEffect(() => { setActiveTab(wantedTab ?? 'attributes'); }, [wantedTab, service, entity]);
+  // In the address, so that search results lead to a tab, and Back returns to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = (searchParams.get('tab') ?? 'attributes') as TabId;
   const [impact, setImpact] = useState<ImpactAnalysis | null>(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [isCreateMode, setIsCreateMode] = useState(false);
@@ -275,6 +274,19 @@ const EntityDetail = (props: EntityDetailProps) => {
       setError(err.response?.data?.message || 'Failed to clone entity');
     }
   };
+
+  useEffect(() => {
+    const uuid = entityData?.uuid;
+    if (activeTab !== 'impact' || !uuid) return;
+    let cancelled = false;
+    setImpact(null);
+    setImpactLoading(true);
+    servicesApi.getImpactAnalysis(uuid)
+      .then((found) => { if (!cancelled) setImpact(found); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setImpactLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeTab, entityData?.uuid]);
 
   const refreshEntity = async () => {
     if (!service || !entity) return;
@@ -520,16 +532,7 @@ const EntityDetail = (props: EntityDetailProps) => {
               key={t.id}
               role="tab"
               aria-selected={isActive}
-              onClick={() => {
-                setActiveTab(t.id);
-                if (t.id === 'impact' && !impact && entityData?.uuid) {
-                  setImpactLoading(true);
-                  servicesApi.getImpactAnalysis(entityData.uuid)
-                    .then(setImpact)
-                    .catch(() => {})
-                    .finally(() => setImpactLoading(false));
-                }
-              }}
+              onClick={() => setSearchParams({ tab: t.id }, { replace: true })}
               style={{
                 padding: '8px 12px',
                 background: 'transparent',
@@ -622,7 +625,19 @@ const EntityDetail = (props: EntityDetailProps) => {
           </div>
         )}
 
-        {activeTab === 'orm' && entityData && (
+        {activeTab === 'orm' && entityData && uml && stereotypeList?.canEdit && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <PersistenceOverview detail={uml} list={stereotypeList} />
+            <OrmInheritancePanel current={entityData} all={ormEntities} />
+          </div>
+        )}
+
+        {activeTab === 'orm' && entityData && !uml && stereotypeList?.canEdit && (
+          <MutedText>Reading how it is stored. Reload the page if this doesn't go away.</MutedText>
+        )}
+
+        {/* The same values in a project of the earlier format, edited here. */}
+        {activeTab === 'orm' && entityData && stereotypeList && !stereotypeList.canEdit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <EntityPhysicalSection
               metadata={entityData.metadata}
@@ -713,7 +728,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                 </ImpactSection>
               </div>
             ) : (
-              <MutedText>Click the Impact tab to load dependency analysis.</MutedText>
+              <MutedText>The impact could not be worked out. Open the tab again to retry.</MutedText>
             )}
           </div>
         )}

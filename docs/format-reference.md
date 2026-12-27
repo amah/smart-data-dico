@@ -684,6 +684,8 @@ The diagram reads this both ways: structural / ORM views draw a **composition** 
 
 ### Editing in the app
 
+> In a project in the UML format these values are edited in the stereotype blocks: on the entity's **Definition** tab, and in the **Stereotypes** section of the attribute and relationship pages. The **ORM** tab is then a read-only overview that links to them. What follows is for projects in this format.
+
 You normally don't hand-edit these keys — the app provides typed editors driven by the **same vocabulary** the validator uses (`GET /api/orm/vocabulary`, sourced from `backend/src/models/ormVocabulary.ts`), so the UI and validation can't drift. Inputs are typed per key: enum → dropdown, flag → checkbox, `orm.cascade` → multi-select, `orm.extends` → entity picker.
 
 - **Entity** — a dedicated **ORM** tab on the entity page (between *Metadata* and *Lineage*). It shows, top to bottom:
