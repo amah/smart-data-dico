@@ -110,6 +110,8 @@ async function resolveEntity(
 // 1. STEREOTYPE
 // ===========================================================================
 
+const SHOW_IN_DIAGRAMS = 'False for one that only records data, such as a security level, so diagrams leave it out (default true)';
+
 export const createStereotypeInputSchema = z.object({
   id: z.string().describe('kebab-case id, e.g. aggregate-root, value-object, pii, domain-event'),
   name: z.string().optional().describe('Human-readable display name (defaults to a title-cased id)'),
@@ -117,6 +119,7 @@ export const createStereotypeInputSchema = z.object({
     .describe('What element the stereotype classifies (default: entity)'),
   description: z.string().optional(),
   domain: z.string().optional().describe('Free-form grouping, e.g. DDD, CQRS, Privacy'),
+  showInDiagrams: z.boolean().optional().describe(SHOW_IN_DIAGRAMS),
 });
 export type CreateStereotypeInput = z.infer<typeof createStereotypeInputSchema>;
 
@@ -129,6 +132,7 @@ export const createStereotypeParameters = {
     appliesTo: { type: 'string', enum: ['entity', 'attribute', 'package', 'model', 'relationship'], description: 'Default: entity' },
     description: { type: 'string' },
     domain: { type: 'string', description: 'Free-form grouping, e.g. DDD, CQRS, Privacy' },
+    showInDiagrams: { type: 'boolean', description: SHOW_IN_DIAGRAMS },
   },
 } as const;
 
@@ -150,6 +154,7 @@ export async function executeCreateStereotype(
       appliesTo,
       ...(input.description ? { description: input.description } : {}),
       ...(input.domain ? { domain: input.domain } : {}),
+      ...(input.showInDiagrams === false ? { showInDiagrams: false } : {}),
       metadataDefinitions: [],
     };
     const result = await services.stereotypeService.createStereotype(stereotype);
@@ -320,7 +325,7 @@ export const createCaseInputSchema = z.object({
   rootEntityNames: z.array(z.string()).min(1).describe('Names of the entities the case is rooted on'),
   description: z.string().optional(),
   packageName: z.string().optional().describe('Preferred package to disambiguate entity names'),
-  maxDepth: z.number().optional().describe('BFS traversal depth (default 10)'),
+  maxDepth: z.number().optional().describe('Levels of parts that come along by themselves (default 10)'),
 });
 export type CreateCaseInput = z.infer<typeof createCaseInputSchema>;
 
@@ -332,7 +337,7 @@ export const createCaseParameters = {
     rootEntityNames: { type: 'array', items: { type: 'string' }, description: 'Entity names the case is rooted on (≥1)' },
     description: { type: 'string' },
     packageName: { type: 'string', description: 'Preferred package to disambiguate entity names' },
-    maxDepth: { type: 'integer', description: 'BFS traversal depth (default 10)' },
+    maxDepth: { type: 'integer', description: 'Levels of parts that come along by themselves (default 10)' },
   },
 } as const;
 

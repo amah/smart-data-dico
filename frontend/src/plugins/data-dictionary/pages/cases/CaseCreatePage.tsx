@@ -6,6 +6,8 @@ import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
 import type { CaseService } from '../../services/CaseService';
 import CaseEntityPicker from '../../components/cases/CaseEntityPicker';
 import MetadataEditor from '../../../../components/MetadataEditor';
+import Breadcrumbs from '../../../../components/Breadcrumbs';
+import { PageHeader } from '../../../../components/ui';
 import type { MetadataEntry } from '../../../../types';
 
 export default function CaseCreatePage() {
@@ -33,7 +35,7 @@ export default function CaseCreatePage() {
       setMaxDepth(c.maxDepth ?? 10);
       setMetadata(c.metadata || []);
       setLoaded(true);
-    }).catch(() => { setError('Failed to load case'); setLoaded(true); });
+    }).catch(() => { setError('The case could not be loaded. Reload the page to try again.'); setLoaded(true); });
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,7 +58,7 @@ export default function CaseCreatePage() {
         navigate(`/cases/${result.data.uuid}`);
       }
     } catch (err: any) {
-      setError(err.response?.data?.errors?.[0] || 'Failed to save');
+      setError(err.response?.data?.errors?.[0] || 'The case could not be saved. Try again.');
     } finally {
       setSaving(false);
     }
@@ -67,15 +69,19 @@ export default function CaseCreatePage() {
   }
 
   return (
-    <div className="p-6 max-w-2xl">
-      <h1 className="text-2xl font-bold mb-6">{isEdit ? 'Edit' : 'Create'} Case</h1>
+    <div className="flex flex-col gap-3 pb-6">
+      <h1 className="sr-only">{isEdit ? 'Edit case' : 'New case'}</h1>
+      <PageHeader
+        breadcrumb={<Breadcrumbs items={[{ label: 'Home', path: '/' }, { label: 'Cases', path: '/cases' }, ...(isEdit ? [{ label: name || 'Case', path: `/cases/${id}` }, { label: 'Edit', path: '' }] : [{ label: 'New case', path: '' }])]} />}
+      />
 
-      {error && <div className="alert alert-error mb-4"><span>{error}</span></div>}
+      {error && <div role="alert" className="alert alert-error max-w-2xl"><span>{error}</span></div>}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
         <div className="form-control">
-          <label className="label"><span className="label-text">Name</span></label>
+          <label className="label" htmlFor="case-name"><span className="label-text">Name</span></label>
           <input
+            id="case-name"
             type="text"
             className="input input-bordered"
             value={name}
@@ -86,8 +92,9 @@ export default function CaseCreatePage() {
         </div>
 
         <div className="form-control">
-          <label className="label"><span className="label-text">Description</span></label>
+          <label className="label" htmlFor="case-description"><span className="label-text">Description</span></label>
           <textarea
+            id="case-description"
             className="textarea textarea-bordered"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -96,34 +103,37 @@ export default function CaseCreatePage() {
           />
         </div>
 
+        <fieldset className="form-control min-w-0">
+          <legend className="label-text px-1 pt-2">Root entities</legend>
+          <p className="px-1 pb-2 text-xs" style={{ color: 'var(--text-muted)' }}>Where the case starts, such as the root of an aggregate. The parts it is made of come along; the case then shows what else is linked, to be added.</p>
+          <CaseEntityPicker selected={rootEntities} onChange={setRootEntities} />
+        </fieldset>
+
         <div className="form-control">
-          <label className="label"><span className="label-text">Max Traversal Depth</span></label>
+          <label className="label" htmlFor="case-depth"><span className="label-text">Levels of parts</span></label>
           <input
+            id="case-depth"
             type="number"
             className="input input-bordered w-24"
             value={maxDepth}
             onChange={(e) => setMaxDepth(Number(e.target.value))}
+            aria-describedby="case-depth-help"
             min={1}
             max={20}
           />
-          <label className="label"><span className="label-text-alt">How many relationship hops to follow from root entities</span></label>
+          <p id="case-depth-help" className="pt-1 px-1 text-xs" style={{ color: 'var(--text-muted)' }}>How far down parts come along by themselves. What you add to the case is not limited.</p>
         </div>
 
         <div className="form-control">
-          <label className="label"><span className="label-text">Root Entities</span></label>
-          <CaseEntityPicker selected={rootEntities} onChange={setRootEntities} />
-        </div>
-
-        <div className="form-control">
-          <label className="label"><span className="label-text">Case Metadata</span></label>
+          <h2 className="label-text px-1 py-2">Metadata</h2>
           <MetadataEditor entries={metadata} onChange={setMetadata} />
         </div>
 
         <div className="flex gap-2 justify-end pt-4">
-          <button type="button" className="btn btn-ghost" onClick={() => navigate('/cases')}>Cancel</button>
+          <button type="button" className="btn btn-ghost" onClick={() => navigate(isEdit ? `/cases/${id}` : '/cases')}>Cancel</button>
           <button type="submit" className="btn btn-primary" disabled={saving || !name || rootEntities.length === 0}>
             {saving && <span className="loading loading-spinner loading-sm" />}
-            {isEdit ? 'Update' : 'Create'}
+            {isEdit ? 'Save' : 'Create'}
           </button>
         </div>
       </form>

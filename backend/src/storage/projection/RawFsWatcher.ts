@@ -37,6 +37,8 @@ export interface RawFsWatcherOptions {
   /** Reserved for future per-file targeted dispatching (slice 6e successor —
    *  see spec §7). Held but not yet read by this slice. */
   index?: UuidIndex;
+  /** Another path to report for a changed file, or undefined to say nothing (UML projects). */
+  translate?: (rel: string) => string | undefined;
   /**
    * Coalesce window: chokidar events for the same path within this many
    * milliseconds collapse into a single emission. Tests may pass `0` to
@@ -47,7 +49,7 @@ export interface RawFsWatcherOptions {
 }
 
 export class RawFsWatcher {
-  private readonly opts: Required<Omit<RawFsWatcherOptions, 'index'>> & { index?: UuidIndex };
+  private readonly opts: Required<Omit<RawFsWatcherOptions, 'index' | 'translate'>> & Pick<RawFsWatcherOptions, 'index' | 'translate'>;
   private watcher: FSWatcher | null = null;
   private readonly pending = new Map<string, NodeJS.Timeout>();
   /** Captured changeKind per-path so the coalescer fires with the LAST one
@@ -61,6 +63,7 @@ export class RawFsWatcher {
       projection: opts.projection,
       coalesceWindowMs: opts.coalesceWindowMs ?? 250,
       index: opts.index,
+      translate: opts.translate,
     };
   }
 
@@ -137,8 +140,10 @@ export class RawFsWatcher {
    * promises.
    */
   private dispatch(kind: 'add' | 'change' | 'unlink', absOrRel: string): void {
-    const rel = this.toWorkspaceRelative(absOrRel);
-    if (!this.isYaml(rel)) return;
+    const changed = this.toWorkspaceRelative(absOrRel);
+    if (!this.isYaml(changed)) return;
+    const rel = this.opts.translate ? this.opts.translate(changed) : changed;
+    if (rel === undefined) return;
     if (this.opts.projection.isSuppressed(rel)) {
       // Consumed — see LogicalProjection.isSuppressed.
       return;

@@ -17,7 +17,7 @@
  *   #9  StereotypesPage uses commands.run for the four CRUD methods.
  *   #10 IntegrityPage uses commands.run for integrity.getReport.
  *   #11 HomePage uses commands.run for integrity and quality.
- *   #12 LogicalDiffPage uses commands.run for diff.getLogical.
+ *   #12 LogicalDiffPage uses commands.run for diff.getChanges.
  *   #13 PhysicalDiffPage uses commands.run for three diff commands.
  *   #14 ImportExportPage uses commands.run for four methods.
  *   #15 QualityDashboardPage uses commands.run for quality.getReport.
@@ -118,11 +118,11 @@ describe('#163 acceptance #2 — typed CommandMap exists with 30 entries', () =>
     expect(content).toMatch(/export interface CommandMap\b/);
   });
 
-  it('CommandMap has exactly 47 command keys', () => {
+  it('CommandMap has exactly 51 command keys', () => {
     const content = read(COMMANDS_TS);
     // Count quoted keys ending in `: {` pattern (command entries in interface)
     const matches = content.match(/^\s*['"][a-z][^'"]+['"]\s*:/gm) ?? [];
-    expect(matches.length).toBe(47);
+    expect(matches.length).toBe(51);
   });
 
   const commandNames = [
@@ -131,7 +131,7 @@ describe('#163 acceptance #2 — typed CommandMap exists with 30 entries', () =>
     'data-dictionary.stereotype.update',
     'data-dictionary.stereotype.delete',
     'data-dictionary.integrity.getReport',
-    'data-dictionary.diff.getLogical',
+    'data-dictionary.diff.getChanges',
     'data-dictionary.diff.getPhysicalConfig',
     'data-dictionary.diff.getPhysicalForService',
     'data-dictionary.diff.getPhysicalAll',
@@ -203,7 +203,7 @@ describe('#163 acceptance #5 — data-dictionary plugin registers 29 data-dictio
     'data-dictionary.stereotype.update',
     'data-dictionary.stereotype.delete',
     'data-dictionary.integrity.getReport',
-    'data-dictionary.diff.getLogical',
+    'data-dictionary.diff.getChanges',
     'data-dictionary.diff.getPhysicalConfig',
     'data-dictionary.diff.getPhysicalForService',
     'data-dictionary.diff.getPhysicalAll',
@@ -402,10 +402,10 @@ describe('#163 acceptance #11 — HomePage uses command bus for integrity and qu
 
 // ── Acceptance #12 — LogicalDiffPage ─────────────────────────────────────
 
-describe('#163 acceptance #12 — LogicalDiffPage uses command bus for diff.getLogical', () => {
-  it('LogicalDiffPage.tsx references data-dictionary.diff.getLogical', () => {
+describe('#163 acceptance #12 — LogicalDiffPage uses command bus for diff.getChanges', () => {
+  it('LogicalDiffPage.tsx references data-dictionary.diff.getChanges', () => {
     const content = read(LOGICAL_DIFF_PAGE);
-    expect(content).toMatch(/['"]data-dictionary\.diff\.getLogical['"]/);
+    expect(content).toMatch(/['"]data-dictionary\.diff\.getChanges['"]/);
   });
 
   it('LogicalDiffPage.tsx imports useCommand', () => {
@@ -413,9 +413,9 @@ describe('#163 acceptance #12 — LogicalDiffPage uses command bus for diff.getL
     expect(content).toMatch(/from\s+['"]\.\.\/kernel\/useCommand['"]/);
   });
 
-  it('LogicalDiffPage.tsx does not call diffSvc.getLogical() directly', () => {
+  it('LogicalDiffPage.tsx does not call diffSvc.getChanges() directly', () => {
     const content = read(LOGICAL_DIFF_PAGE);
-    expect(content).not.toMatch(/diffSvc\.getLogical\s*\(/);
+    expect(content).not.toMatch(/diffSvc\.getChanges\s*\(/);
   });
 });
 
@@ -546,10 +546,10 @@ describe('#163 acceptance #21 — no commands.execute calls in frontend/src', ()
     ).toEqual([]);
   });
 
-  it('dataDictionaryPlugin.ts has 46 ctx.commands.register calls', () => {
+  it('dataDictionaryPlugin.ts has 50 ctx.commands.register calls', () => {
     const content = read(DATA_DICTIONARY_PLUGIN);
     const matches = content.match(/ctx\.commands\.register\s*\(/g) ?? [];
-    expect(matches.length).toBe(46);
+    expect(matches.length).toBe(50);
   });
 
   it('searchPlugin.ts has 1 ctx.commands.register call (per-plugin total)', () => {

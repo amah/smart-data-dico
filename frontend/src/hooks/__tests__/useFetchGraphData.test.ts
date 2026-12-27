@@ -1,69 +1,42 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { entityApi, relationshipApi, servicesApi } from '../../services/api';
-import { Cardinality, type Entity, type Package, type Relationship } from '../../types';
+import { afterEach, expect, it, vi } from 'vitest';
+import { umlApi } from '../../services/api';
+import type { DiagramModel } from '../../types/uml';
 import { useFetchGraphData } from '../useFetchGraphData';
 
-vi.mock('../../services/api', () => ({
-  entityApi: { getAllPackages: vi.fn() },
-  servicesApi: {
-    getAllServices: vi.fn(),
-    getServiceEntities: vi.fn(),
-    getEntitySchema: vi.fn(),
-  },
-  relationshipApi: { getPackageRelationships: vi.fn() },
-}));
-
-const entity = (uuid: string, name: string): Entity => ({
-  uuid,
-  name,
-  attributes: [],
+const model = (name: string): DiagramModel => ({
+  packages: ['root', 'root/child'], associations: [],
+  classifiers: [{ metaclass: 'Class', id: name, name, package: 'root' }],
 });
 
-describe('useFetchGraphData organization scope', () => {
-  beforeEach(() => vi.clearAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
-  it('builds the full graph from one bulk package request', async () => {
-    const source = entity('source-id', 'Source');
-    const target = entity('target-id', 'Target');
-    const relationship: Relationship = {
-      uuid: 'relationship-id',
-      description: 'Source to target',
-      source: { entity: source.uuid, cardinality: Cardinality.ONE },
-      target: { entity: target.uuid, cardinality: Cardinality.MANY },
-    };
-    const packages: Package[] = [{
-      id: 'root-id',
-      name: 'root',
-      entities: [source],
-      relationships: [relationship],
-      subPackages: [{
-        id: 'child-id',
-        name: 'child',
-        entities: [target],
-        relationships: [],
-      }],
-    }];
-    vi.mocked(entityApi.getAllPackages).mockResolvedValue(packages);
+it('asks once for what it draws, and for an entity only within its package', async () => {
+  const get = vi.spyOn(umlApi, 'getDiagram').mockResolvedValue(model('Order'));
+  const { result, rerender } = renderHook(({ s, e }: { s?: string; e?: string }) => useFetchGraphData(s, e), { initialProps: {} });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(result.current).toMatchObject({ nodes: [{ id: 'Order', service: 'root' }], edges: [], services: ['root', 'root/child'], error: null });
 
-    const { result } = renderHook(() => useFetchGraphData());
+  rerender({ s: 'root', e: 'Order' });
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith({ package: 'root', classifier: 'Order' }));
+});
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(entityApi.getAllPackages).toHaveBeenCalledTimes(1);
-    expect(servicesApi.getAllServices).not.toHaveBeenCalled();
-    expect(servicesApi.getServiceEntities).not.toHaveBeenCalled();
-    expect(relationshipApi.getPackageRelationships).not.toHaveBeenCalled();
-    expect(result.current.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: source.uuid, service: 'root' }),
-      expect.objectContaining({ id: target.uuid, service: 'root/child' }),
-    ]));
-    expect(result.current.edges).toEqual([
-      expect.objectContaining({
-        id: relationship.uuid,
-        source: source.uuid,
-        target: target.uuid,
-      }),
-    ]);
-    expect(result.current.services).toEqual(['root', 'root/child']);
-  });
+it('ignores a slow answer for what is no longer shown', async () => {
+  let finishFirst!: (m: DiagramModel) => void;
+  vi.spyOn(umlApi, 'getDiagram')
+    .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
+    .mockResolvedValueOnce(model('Second'));
+  const { result, rerender } = renderHook(({ s }) => useFetchGraphData(s), { initialProps: { s: 'a' } });
+  rerender({ s: 'b' });
+  await waitFor(() => expect(result.current.nodes[0]?.id).toBe('Second'));
+  finishFirst(model('First'));
+  await Promise.resolve();
+  expect(result.current.nodes[0].id).toBe('Second');
+});
+
+it('gives the reason the server gave', async () => {
+  vi.spyOn(umlApi, 'getDiagram').mockRejectedValue({ response: { data: { message: 'Package not found' } } });
+  const { result } = renderHook(() => useFetchGraphData('gone'));
+  await waitFor(() => expect(result.current.error).toBe('Package not found'));
 });

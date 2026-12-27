@@ -1,0 +1,16 @@
+package: order-service
+packagedElements:
+  - metaclass: Class
+    id: 2e47ea53-9c5c-4dee-8948-49391355d73b
+    name: Quote
+    description: ""
+    appliedStereotypes:
+      custom::ClassifierData: { package: order-service }
+      governance::Lifecycle: { createdAt: 2025-05-28T16:35:13.210Z, updatedAt: 2025-05-28T16:35:42.706Z }
+      dico::Preserved: { id: 2e47ea53-9c5c-4dee-8948-49391355d73b, microservice: order-service, version: 1.0.0 }
+    ownedAttributes:
+      - id: cd018dcb-2328-4fd7-960a-874e14aa2e87
+        name: UUID
+        description: Unique ID
+        type: String
+        multiplicity: 1

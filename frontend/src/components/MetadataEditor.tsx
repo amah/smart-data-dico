@@ -204,7 +204,8 @@ export function MetadataField({ value, definition, onChange, path, readOnly }: M
 
 interface MetadataBlockProps {
   entries: MetadataEntry[];
-  stereotype?: Stereotype | null;
+  /** The element's stereotypes, whose fields are offered. */
+  stereotypes?: Stereotype[];
   onChange: (entries: MetadataEntry[]) => void;
   readOnly?: boolean;
 }
@@ -213,12 +214,20 @@ interface MetadataBlockProps {
  * Top-level block editor; iterates definitions + entries and delegates
  * per-field rendering to <MetadataField />.
  */
-export function MetadataBlock({ entries, stereotype, onChange, readOnly }: MetadataBlockProps): JSX.Element {
+export function MetadataBlock({ entries, stereotypes = [], onChange, readOnly }: MetadataBlockProps): JSX.Element {
   const [newName, setNewName] = useState('');
   const [newValue, setNewValue] = useState('');
 
-  // Merge stereotype definitions with current entries
-  const definitions = stereotype?.metadataDefinitions || [];
+  // Merge stereotype definitions with current entries. A field several stereotypes
+  // define is one entry, required as soon as one of them needs it.
+  const definitions: Array<MetadataDefinition & { from: string }> = [];
+  for (const s of stereotypes) {
+    for (const def of s.metadataDefinitions ?? []) {
+      const same = definitions.find((d) => d.name === def.name);
+      if (!same) definitions.push({ ...def, from: s.name });
+      else Object.assign(same, { from: `${same.from}, ${s.name}`, required: same.required || def.required });
+    }
+  }
   const allEntries = [...entries];
 
   // Add missing required/optional entries from stereotype
@@ -228,7 +237,7 @@ export function MetadataBlock({ entries, stereotype, onChange, readOnly }: Metad
     }
   }
 
-  const getDef = (name: string): MetadataDefinition | undefined =>
+  const getDef = (name: string) =>
     definitions.find((d) => d.name === name);
 
   const updateEntry = (name: string, value: MetadataValue, severity?: RuleSeverity) => {
@@ -262,7 +271,6 @@ export function MetadataBlock({ entries, stereotype, onChange, readOnly }: Metad
       {allEntries.map((entry) => {
         const def = getDef(entry.name);
         const isRequired = def?.required;
-        const isFromStereotype = !!def;
 
         // For rule-typed entries, render severity alongside the field
         const isRule = def?.type === 'rule';
@@ -277,8 +285,8 @@ export function MetadataBlock({ entries, stereotype, onChange, readOnly }: Metad
               {def?.description && (
                 <p className="text-xs text-base-content/50">{def.description}</p>
               )}
-              {isFromStereotype && (
-                <span className="badge badge-xs badge-outline mt-0.5">stereotype</span>
+              {def && (
+                <span className="badge badge-xs badge-outline mt-0.5 h-auto py-0.5" title="The stereotype that has this field">{def.from}</span>
               )}
             </div>
             <div className="flex-1">

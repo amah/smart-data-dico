@@ -9,7 +9,7 @@
  * Acceptance criteria 1–5.
  */
 
-import { awaitApproval, settleApproval, abortStreamApprovals } from '../approvalRegistry';
+import { awaitApproval, settleApproval, abortStreamApprovals } from '../approvalRegistry.js';
 
 describe('approvalRegistry', () => {
   // AC1: settle('approve') resolves the awaiting promise with 'approve'.

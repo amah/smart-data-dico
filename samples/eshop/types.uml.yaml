@@ -1,0 +1,45 @@
+model: eshop
+packagedElements:
+  - metaclass: DataType
+    name: email
+    description: RFC-5322 email
+    generalizations: [ String ]
+    appliedStereotypes:
+      validation::Text: { maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" }
+  - metaclass: DataType
+    name: work-email
+    description: Work-only email
+    generalizations: [ email ]
+    appliedStereotypes:
+      validation::Text: { maxLength: 200 }
+  - metaclass: DataType
+    name: money
+    description: Money w/ 2 decimal places
+    generalizations: [ Real ]
+    appliedStereotypes:
+      validation::Number: { precision: 12, scale: 2 }
+  - metaclass: Enumeration
+    name: order-status
+    description: Lifecycle status of an order — inline closed set
+    generalizations: [ String ]
+    ownedLiterals: [ PENDING, PROCESSING, SHIPPED, DELIVERED, CANCELLED, REFUNDED ]
+  - metaclass: Enumeration
+    name: currency-code
+    description: ISO-4217 currency — static code list
+    generalizations: [ String ]
+    ownedLiterals: [ USD, EUR, GBP, JPY ]
+    appliedStereotypes:
+      governance::CodeList: { source: ISO-4217 }
+  - metaclass: Enumeration
+    name: iso-3166
+    description: ISO-3166 country codes — static code list
+    generalizations: [ String ]
+    ownedLiterals: [ FR, US, GB, DE, JP ]
+    appliedStereotypes:
+      governance::CodeList: { source: ISO-3166 }
+  - metaclass: DataType
+    name: country-ref
+    description: Country — referential, sourced from the iso-3166 code list
+    generalizations: [ String ]
+    appliedStereotypes:
+      governance::Reference: { source: iso-3166 }

@@ -130,6 +130,7 @@ function makeMockServices(overrides: Partial<{
       deleteEntity: jest.fn().mockResolvedValue(deleteEntityResult),
       getEntitySchema: jest.fn().mockResolvedValue(existingEntity),
       findEntityAcrossPackages: jest.fn().mockResolvedValue(findAcrossResult),
+      getServiceEntities: jest.fn().mockResolvedValue([]),
       getPackageRelationships: jest.fn().mockResolvedValue(packageRelationships),
       createRelationship: jest.fn().mockResolvedValue(createRelationshipResult),
       updateRelationship: jest.fn().mockResolvedValue(updateRelationshipResult),
@@ -382,6 +383,31 @@ describe('executeCreateEntity — validation failures do NOT call serviceService
     expect(persisted.stereotype).toBe('aggregate-root');
   });
 
+  it('gives an entity several stereotypes, and leaves out one that is not defined', async () => {
+    const stereotypes = [{ id: 'aggregate-root', name: 'Aggregate Root', appliesTo: 'entity' }, { id: 'secured', name: 'Secured', appliesTo: 'entity' }];
+    const services = makeMockServices({ stereotypes });
+    const result = await executeCreateEntity({
+      packageName: 'product-service', name: 'Order', stereotype: 'aggregate-root', additionalStereotypes: ['Secured', 'nope'], attributes: [],
+    }, services);
+    const persisted = (services.serviceService.createEntity as jest.Mock).mock.calls[0][1];
+    expect([persisted.stereotype, persisted.additionalStereotypes]).toEqual(['aggregate-root', ['secured']]);
+    expect(result.success && result.summary).toMatch(/stereotypes aggregate-root, secured.*"nope" was ignored/);
+  });
+
+  it('keeps or clears the additional stereotypes of an entity it updates', async () => {
+    const stereotypes = [{ id: 'aggregate-root', name: 'Aggregate Root', appliesTo: 'entity' }, { id: 'secured', name: 'Secured', appliesTo: 'entity' }];
+    const existingEntity = { uuid: '11111111-1111-4111-8111-111111111111', name: 'Order', stereotype: 'aggregate-root', additionalStereotypes: ['secured'], attributes: [] };
+    const updated = async (input: object) => {
+      const services = makeMockServices({ stereotypes, existingEntity });
+      await executeUpdateEntity({ packageName: 'product-service', name: 'Order', ...input }, services);
+      const { stereotype, additionalStereotypes } = (services.serviceService.updateEntity as jest.Mock).mock.calls[0][1];
+      return [stereotype, additionalStereotypes];
+    };
+    expect(await updated({ description: 'x' })).toEqual(['aggregate-root', ['secured']]);
+    expect(await updated({ stereotype: '' })).toEqual(['secured', undefined]);
+    expect(await updated({ additionalStereotypes: [] })).toEqual(['aggregate-root', undefined]);
+  });
+
   it('persists attribute-level validation (pattern/maxLength/minimum/enumValues) through the tool', async () => {
     // Regression for the silent-drop bug: the tool used to accept only
     // enumValues, discarding maxLength/pattern/minimum while reporting success.
@@ -496,6 +522,26 @@ describe('executeUpdateEntity — success contract', () => {
     const [, entityArg] = (services.serviceService.updateEntity as jest.Mock).mock.calls[0];
     const idAttr = entityArg.attributes.find((a: any) => a.name === 'id');
     expect(idAttr.uuid).toBe(attrAUuid); // preserved
+  });
+
+  it('keeps what the input leaves out of an existing attribute', async () => {
+    const rich = {
+      uuid: attrBUuid, name: 'name', type: 'string', description: 'Shown to buyers', required: true, unique: true,
+      validation: { maxLength: 80 }, examples: ['Lamp'], metadata: [{ name: 'physical.columnName', value: 'NAME' }],
+    };
+    const save = async (attribute: object) => {
+      const services = makeMockServices({ existingEntity: { ...existingEntity, attributes: [rich] } as any });
+      await executeUpdateEntity({ ...input, attributes: [{ name: 'name', type: 'string', ...attribute }] }, services);
+      return (services.serviceService.updateEntity as jest.Mock).mock.calls[0][1].attributes[0];
+    };
+    expect(await save({})).toEqual(rich);
+    expect(await save({ validation: { maxLength: 40 } })).toEqual({ ...rich, validation: { maxLength: 40 } });
+    expect(await save({ validation: {} })).not.toHaveProperty('validation');
+
+    const retyped = await save({ type: 'integer', required: false });
+    expect(retyped).toMatchObject({ type: 'integer', required: false, metadata: rich.metadata });
+    expect(retyped).not.toHaveProperty('validation'); // a length means nothing on a number
+    expect(retyped).not.toHaveProperty('examples');
   });
 
   it('returns {success:false} when entity does not exist, without calling updateEntity', async () => {
@@ -769,6 +815,30 @@ describe('executeUpdateRelationship — success contract', () => {
     expect(result.summary).toMatch(/0\.\.\*\s*→\s*0\.\.\*/);
   });
 
+  it('keeps roles, metadata and UML facts the tool does not cover', async () => {
+    const stored = {
+      uuid: existingRel.uuid,
+      description: 'kept',
+      ends: [
+        { entity: srcUuidU, cardinality: 'one', role: 'items', aggregation: 'composite', multiplicity: '1' },
+        { entity: tgtUuidU, cardinality: 'many', role: 'order', multiplicity: '1..*' },
+      ],
+      metadata: [{ name: 'orm.fetch', value: 'LAZY' }],
+      source: { entity: srcUuidU, cardinality: 'one', name: 'items' },
+      target: { entity: tgtUuidU, cardinality: 'many', name: 'order' },
+    };
+    const services = makeMockServices({ packageRelationships: [stored] });
+    (services.serviceService.findEntityAcrossPackages as jest.Mock)
+      .mockResolvedValueOnce({ entity: srcEntity, packageName: 'order-service' })
+      .mockResolvedValueOnce({ entity: tgtEntity, packageName: 'order-service' });
+    const result = await executeUpdateRelationship({ ...input, sourceCardinality: 'one', targetCardinality: 'one' }, services);
+    expect(result.success).toBe(true);
+    const saved = (services.serviceService.updateRelationship as jest.Mock).mock.calls[0][2];
+    expect(saved).toMatchObject({ description: 'kept', metadata: stored.metadata, source: { name: 'items', multiplicity: '1', aggregation: 'composite' } });
+    // 1..* contradicts the requested "one", so it goes; the role stays.
+    expect(saved.ends[1]).toEqual({ entity: tgtUuidU, cardinality: 'one', role: 'order' });
+  });
+
   it('returns {success:false} when relationship not found in package', async () => {
     const services = makeMockServices({ packageRelationships: [] }); // no rels
     (services.serviceService.findEntityAcrossPackages as jest.Mock)
@@ -831,5 +901,32 @@ describe('executeDeleteRelationship — success contract', () => {
     if (result.success) return;
     expect(result.error).toMatch(/no relationship.*found/i);
     expect(services.serviceService.deleteRelationship).not.toHaveBeenCalled();
+  });
+});
+
+describe('several relationships between the same two entities', () => {
+  const [a, b] = ['550e8400-e29b-41d4-a716-446655440051', '550e8400-e29b-41d4-a716-446655440052'];
+  const billing = { ...makeRelationship(a, b), uuid: '550e8400-e29b-41d4-a716-446655440053', description: 'billing address' };
+  const shipping = { ...makeRelationship(a, b), uuid: '550e8400-e29b-41d4-a716-446655440054', description: 'shipping address' };
+  const names = { sourceEntityName: 'Order', targetEntityName: 'Address' };
+  const setUp = () => {
+    const services = makeMockServices({ packageRelationships: [billing, shipping] });
+    (services.serviceService.findEntityAcrossPackages as jest.Mock).mockImplementation(async (name: string) =>
+      ({ entity: makeEntity({ uuid: name === 'Order' ? a : b, name }), packageName: 'order-service' }));
+    return services;
+  };
+
+  it.each([
+    ['delete', (s: MutationServices, id?: string) => executeDeleteRelationship({ packageName: 'order-service', ...names, relationshipId: id }, s), 'deleteRelationship'],
+    ['update', (s: MutationServices, id?: string) => executeUpdateRelationship({ ...names, description: 'new', relationshipId: id }, s), 'updateRelationship'],
+  ] as const)('%s asks which one, and then takes that one', async (_, run, method) => {
+    const services = setUp();
+    const asked = await run(services);
+    expect(asked).toMatchObject({ success: false, error: expect.stringMatching(/2 relationships link.*0053.*billing address.*0054/) });
+    expect(await run(services, 'other')).toMatchObject({ success: false, error: expect.stringMatching(/has the id other/) });
+    expect(services.serviceService[method]).not.toHaveBeenCalled();
+
+    expect(await run(services, '550e8400-e29b-41d4-a716-446655440054')).toMatchObject({ success: true });
+    expect((services.serviceService[method] as jest.Mock).mock.calls[0].slice(0, 2)).toEqual(['order-service', '550e8400-e29b-41d4-a716-446655440054']);
   });
 });

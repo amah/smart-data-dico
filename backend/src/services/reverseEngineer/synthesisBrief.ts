@@ -173,7 +173,7 @@ function writeAgentDoc(file: string, opts: SynthesisOptions, entityCount: number
     '## Output mode: **' + opts.mode + '**',
     opts.mode === 'review'
       ? `- Write your proposals into \`./proposals/<Entity>.md\` (one per entity). **Do not edit the dico YAML.** A human reviews them, then runs the apply step to merge approved text into the dictionary.`
-      : `- Edit the dico project YAML directly: \`../${pkg}/<Entity>.model.yaml\` — set entity \`description\`, per-attribute \`description\`, and add \`rules\`.`,
+      : `- Edit the dico project YAML directly: \`../${pkg}/<Entity>.uml.yaml\` — set the class's \`description\`, per-attribute \`description\`, and add \`ownedRules\`. In a project in the earlier format, the file is \`<Entity>.model.yaml\` and the key is \`rules\`.`,
     '',
     '## Rules',
     '- **Cite the source** (Jira key / Confluence title / commit) for every statement.',

@@ -2,7 +2,7 @@ import path from 'path';
 import YAML from 'yaml';
 
 import { Dictionary, Package } from '../models/Dictionary.js';
-import { Entity, Relationship } from '../models/EntitySchema.js';
+import { Entity, Relationship, normalizeRelationship } from '../models/EntitySchema.js';
 import { listAllDictionaries, listMicroservices, loadPackage, readEntityFile, readRelationshipsFile, writeDictionaryMetadata } from '../utils/fileOperations.js';
 import { logger } from '../utils/logger.js';
 import { config } from '../kernel/config.js';
@@ -265,7 +265,8 @@ export class DictionaryService {
       // read from a non-existent top-level folder and come back empty (#move-entity).
       const model = await loadPackage(String(dirPath));
       entities = model.entities;
-      relationships = model.relationships;
+      // Both shapes, and one/many worked out from exact multiplicities.
+      relationships = model.relationships.map(r => normalizeRelationship(r) ?? r);
       cases = model.cases.map(c => ({
         uuid: c.uuid,
         name: c.name,

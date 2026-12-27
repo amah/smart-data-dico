@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { createStylesheet, buildServiceColorMap } from './cytoscapeStylesheet';
 import type { ElementStyle } from '../../utils/elementStyle';
+import type { DiagramShape } from '../../utils/diagramShapes';
 
 export function useCytoscapeStyles(
   cyRef: React.RefObject<Core | null>,
   services: string[],
   elementStyles: ElementStyle[] = [],
+  shapes?: DiagramShape[],
 ) {
   const serviceColorMap = useMemo(() => buildServiceColorMap(services), [services]);
-  const stylesheet = useMemo(() => createStylesheet(serviceColorMap, elementStyles), [serviceColorMap, elementStyles]);
+  const stylesheet = useMemo(() => createStylesheet(serviceColorMap, elementStyles, shapes), [serviceColorMap, elementStyles, shapes]);
 
   // Watch for theme changes and rebuild styles
   const prevThemeRef = useRef<string | null>(null);
@@ -21,7 +23,7 @@ export function useCytoscapeStyles(
         prevThemeRef.current = theme;
         const cy = cyRef.current;
         if (cy) {
-          const newStyles = createStylesheet(serviceColorMap, elementStyles);
+          const newStyles = createStylesheet(serviceColorMap, elementStyles, shapes);
           cy.style().fromJson(newStyles).update();
         }
       }
@@ -35,7 +37,7 @@ export function useCytoscapeStyles(
     prevThemeRef.current = document.documentElement.getAttribute('data-theme');
 
     return () => observer.disconnect();
-  }, [cyRef, serviceColorMap, elementStyles]);
+  }, [cyRef, serviceColorMap, elementStyles, shapes]);
 
   return { stylesheet, serviceColorMap };
 }

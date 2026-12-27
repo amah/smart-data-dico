@@ -3,24 +3,23 @@
  *
  * Nodes stay compact in every view; the selected-node detail in the info panel
  * varies by mode:
- *   - structural: attribute name · type · PK · required (unchanged behaviour).
- *   - logical: attribute ORM facts — @Id / @GeneratedValue, @Enumerated,
- *     @Embedded, @Lob, @Version and the Java type.
- *   - physical: columns (physical.columnName + physical.dbType) plus the
- *     PK / FK / unique flags and the table's constraints[].
+ *   - structural: attributes as UML writes them (`status : OrderStatus`,
+ *     `notes : String [0..1]`).
+ *   - logical: how each is mapped (@Id / @GeneratedValue, @Enumerated,
+ *     @Embedded, @Lob, @Version) and its type in code.
+ *   - physical: columns (`persistence::Column`) with PK / FK / unique flags, and
+ *     the table's constraints.
  *
- * Pure functions of (attributes, constraints) — unit-tested in isolation and
- * consumed by CytoscapeInfoPanel.
+ * Pure functions — unit-tested in isolation and consumed by CytoscapeInfoPanel.
  */
-import type { Attribute, PhysicalConstraint } from '../../types';
+import type { UmlProperty } from '../../types/uml';
+import { tagFlag, tagText, typeText, type TableConstraint } from '../../utils/umlElement';
 import type { DetailMode } from './CytoscapeGraph.types';
-import { readMetaString, readMetaFlag } from './elementMeta';
 
 export interface StructuralAttrRow {
   name: string;
   type: string;
   primaryKey: boolean;
-  required: boolean;
 }
 
 export interface LogicalAttrRow {
@@ -38,7 +37,7 @@ export interface PhysicalColumnRow {
 }
 
 export interface ConstraintRow {
-  kind: PhysicalConstraint['kind'];
+  kind: TableConstraint['kind'];
   label: string;
 }
 
@@ -47,148 +46,83 @@ export type NodeInfo =
   | { mode: 'logical'; attributes: LogicalAttrRow[] }
   | { mode: 'physical'; columns: PhysicalColumnRow[]; constraints: ConstraintRow[] };
 
-const isPrimaryKey = (attr: Attribute): boolean =>
-  attr.primaryKey === true || readMetaFlag(attr.metadata, 'isPrimaryKey');
+const COLUMN = 'persistence::Column';
+const MAPPED = 'persistence::MappedProperty';
 
-const isForeignKey = (attr: Attribute): boolean =>
-  readMetaFlag(attr.metadata, 'isForeignKey');
+/** Physical column name: the one stated, else the attribute name. */
+export const columnName = (attr: UmlProperty): string => tagText(attr, COLUMN, 'name') ?? attr.name ?? '';
 
-/** Physical column name — `physical.columnName` else the attribute name. */
-export function columnName(attr: Attribute): string {
-  return readMetaString(attr.metadata, 'physical.columnName') || attr.name;
-}
-
-/**
- * Display type for a structural attribute row. An object/array attribute that
- * carries an `orm.javaType` (e.g. an embeddable like `Address`) shows that type
- * name instead of the bare `object`; collections (`array`) are suffixed `[]`.
- */
-export function structuralTypeLabel(attr: Attribute): string {
-  const javaType = readMetaString(attr.metadata, 'orm.javaType');
-  if (attr.type === 'array') {
-    const itemType =
-      (attr.items && (readMetaString(attr.items.metadata, 'orm.javaType') || attr.items.type)) ||
-      javaType;
-    return `${itemType || 'object'}[]`;
-  }
-  if (attr.type === 'object') {
-    return javaType || 'object';
-  }
-  return String(attr.type);
-}
+/** Whether the attribute holds a part, stored in the owner's own table. */
+const isEmbedded = (attr: UmlProperty): boolean => attr.aggregation === 'composite' && attr.type?.metaclass !== 'PrimitiveType';
 
 /** ORM facts for one attribute in the logical view. */
-export function logicalAttrFacts(attr: Attribute): LogicalAttrRow {
-  const facts: string[] = [];
-  if (isPrimaryKey(attr)) facts.push('@Id');
-  const generated = readMetaString(attr.metadata, 'orm.generatedValue');
-  if (generated && generated !== 'NONE') facts.push(`@GeneratedValue: ${generated}`);
-  const enumerated = readMetaString(attr.metadata, 'orm.enumerated');
-  if (enumerated) facts.push(`@Enumerated: ${enumerated}`);
-  if (readMetaFlag(attr.metadata, 'orm.embedded')) facts.push('@Embedded');
-  if (readMetaFlag(attr.metadata, 'orm.elementCollection')) facts.push('@ElementCollection');
-  if (readMetaFlag(attr.metadata, 'orm.lob')) facts.push('@Lob');
-  if (readMetaFlag(attr.metadata, 'orm.version')) facts.push('@Version');
-  if (readMetaFlag(attr.metadata, 'orm.transient')) facts.push('@Transient');
-  const temporal = readMetaString(attr.metadata, 'orm.temporal');
-  if (temporal) facts.push(`@Temporal: ${temporal}`);
-  const javaType = readMetaString(attr.metadata, 'orm.javaType') || '';
-  return { name: attr.name, javaType, facts };
+export function logicalAttrFacts(attr: UmlProperty): LogicalAttrRow {
+  const text = (name: string) => tagText(attr, MAPPED, name);
+  const generated = text('generatedValue');
+  const withValue = (label: string, value: string | undefined) => (value ? [`${label}: ${value}`] : []);
+  const flag = (label: string, name: string) => (tagFlag(attr, MAPPED, name) ? [label] : []);
+  return {
+    name: attr.name ?? '',
+    javaType: text('javaType') ?? text('enumType') ?? (attr.type?.metaclass === 'PrimitiveType' ? '' : attr.type?.name ?? ''),
+    facts: [
+      ...(attr.isID ? ['@Id'] : []),
+      ...withValue('@GeneratedValue', generated === 'NONE' ? undefined : generated),
+      ...withValue('@Enumerated', text('enumerated')),
+      ...(isEmbedded(attr) ? ['@Embedded'] : []),
+      ...flag('@ElementCollection', 'elementCollection'),
+      ...flag('@Lob', 'lob'),
+      ...flag('@Version', 'version'),
+      ...flag('@Transient', 'transient'),
+      ...withValue('@Temporal', text('temporal')),
+    ],
+  };
 }
 
 /** Column facts (name / dbType / PK-FK-UQ flags) for one attribute in physical view. */
-export function physicalColumn(
-  attr: Attribute,
-  fkColumns: Set<string>,
-  uniqueColumns: Set<string>,
-): PhysicalColumnRow {
+export function physicalColumn(attr: UmlProperty, fkColumns: Set<string>, uniqueColumns: Set<string>): PhysicalColumnRow {
   const name = columnName(attr);
-  const flags: string[] = [];
-  if (isPrimaryKey(attr)) flags.push('PK');
-  if (isForeignKey(attr) || fkColumns.has(name)) flags.push('FK');
-  if (attr.unique || uniqueColumns.has(name)) flags.push('UQ');
-  return { name, dbType: readMetaString(attr.metadata, 'physical.dbType') || '', flags };
+  return {
+    name,
+    dbType: tagText(attr, COLUMN, 'type') ?? '',
+    flags: [
+      ...(attr.isID ? ['PK'] : []),
+      ...(tagFlag(attr, COLUMN, 'isForeignKey') || fkColumns.has(name) ? ['FK'] : []),
+      ...(tagFlag(attr, COLUMN, 'unique') || uniqueColumns.has(name) ? ['UQ'] : []),
+    ],
+  };
 }
 
 /** Human summary line for a physical constraint. */
-export function constraintRow(c: PhysicalConstraint): ConstraintRow {
-  const cols = (c.columns ?? []).join(', ');
-  let label: string;
-  switch (c.kind) {
-    case 'foreignKey':
-      label = `${cols} → ${c.references?.table ?? '?'}(${(c.references?.columns ?? []).join(', ')})`;
-      break;
-    case 'check':
-      label = c.expression ?? c.name ?? 'check';
-      break;
-    default: // unique / index
-      label = cols || c.name || c.kind;
-  }
+export function constraintRow(c: TableConstraint): ConstraintRow {
+  const columns = c.columns.join(', ');
+  const label = c.kind === 'foreignKey' ? `${columns} → ${c.table ?? '?'}(${c.referencedColumns.join(', ')})`
+    : c.kind === 'check' ? c.expression ?? c.name ?? 'check'
+      : columns || c.name || c.kind; // unique / index
   return { kind: c.kind, label };
 }
 
-/**
- * Fields an attribute contributes to the owner's physical table. An `@Embedded`
- * reference (`orm.embedded` + an `orm.javaType` resolving to a known embeddable)
- * is flattened into the owner's table, so it returns the embeddable's attributes;
- * otherwise null (the attribute is a plain column).
- */
-function embeddedFieldsFor(
-  attr: Attribute,
-  embeddables: Map<string, Attribute[]>,
-): Attribute[] | null {
-  if (!readMetaFlag(attr.metadata, 'orm.embedded')) return null;
-  const target = readMetaString(attr.metadata, 'orm.javaType');
-  if (target && embeddables.has(target)) return embeddables.get(target) ?? null;
-  return null;
-}
-
+/** `parts`: attributes of the embeddable classes on the canvas, by id. An attribute holding one gives its columns. */
 export function buildNodeInfo(
   viewMode: DetailMode | undefined,
-  attributes: Attribute[] = [],
-  constraints: PhysicalConstraint[] = [],
-  embeddables: Map<string, Attribute[]> = new Map(),
+  attributes: UmlProperty[] = [],
+  constraints: TableConstraint[] = [],
+  parts: Map<string, UmlProperty[]> = new Map(),
 ): NodeInfo {
-  if (viewMode === 'logical') {
-    return { mode: 'logical', attributes: attributes.map(logicalAttrFacts) };
-  }
+  if (viewMode === 'logical') return { mode: 'logical', attributes: attributes.map(logicalAttrFacts) };
   if (viewMode === 'physical') {
-    const fkColumns = new Set<string>();
-    const uniqueColumns = new Set<string>();
-    for (const c of constraints) {
-      if (c.kind === 'foreignKey') (c.columns ?? []).forEach((col) => fkColumns.add(col));
-      if (c.kind === 'unique') (c.columns ?? []).forEach((col) => uniqueColumns.add(col));
-    }
-    const columns: PhysicalColumnRow[] = [];
-    for (const a of attributes) {
-      const embedded = embeddedFieldsFor(a, embeddables);
-      if (embedded) {
-        // Embeddable flattened into this table — prefix each field by the owning
-        // attribute (so shipping_* and billing_* don't collide).
-        for (const f of embedded) {
-          columns.push({
-            name: `${a.name}.${columnName(f)}`,
-            dbType: readMetaString(f.metadata, 'physical.dbType') || '',
-            flags: f.unique ? ['UQ'] : [],
-          });
-        }
-      } else {
-        columns.push(physicalColumn(a, fkColumns, uniqueColumns));
-      }
-    }
+    const columnsOf = (kind: TableConstraint['kind']) => new Set(constraints.filter((c) => c.kind === kind).flatMap((c) => c.columns));
+    const fkColumns = columnsOf('foreignKey');
+    const uniqueColumns = columnsOf('unique');
     return {
       mode: 'physical',
-      columns,
+      columns: attributes.flatMap((a) => {
+        const fields = isEmbedded(a) ? parts.get(a.type?.id ?? '') : undefined;
+        if (!fields) return physicalColumn(a, fkColumns, uniqueColumns);
+        // Prefixed by the attribute, so shipping and billing addresses stay apart.
+        return fields.map((f) => ({ ...physicalColumn({ ...f, isID: false }, new Set(), new Set()), name: `${a.name}.${columnName(f)}` }));
+      }),
       constraints: constraints.map(constraintRow),
     };
   }
-  return {
-    mode: 'structural',
-    attributes: attributes.map((a) => ({
-      name: a.name,
-      type: structuralTypeLabel(a),
-      primaryKey: a.primaryKey === true || readMetaFlag(a.metadata, 'isPrimaryKey'),
-      required: a.required,
-    })),
-  };
+  return { mode: 'structural', attributes: attributes.map((a) => ({ name: a.name ?? '', type: typeText(a), primaryKey: !!a.isID })) };
 }

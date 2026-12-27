@@ -7,6 +7,7 @@ import { useService } from '../kernel/useService';
 import type { StoreFileSystemFacade } from '@hamak/ui-store-impl';
 import type { FileNode } from '@hamak/ui-store-api';
 import { STORE_FS_TOKEN } from '../kernel/tokens';
+import { SEARCH_KINDS, type SearchKind } from '../plugins/search/kinds';
 import type { SearchFilters } from '../plugins/search/services/SearchService';
 import type { SearchResultFileContent, SearchCommandResult } from '../plugins/search/searchPlugin';
 import type { SearchResult, Stereotype } from '../types';
@@ -19,6 +20,9 @@ const TYPE_BADGES: Record<string, string> = {
   relationship: 'badge-info',
   package: 'badge-warning',
 };
+
+/** Documentation has its own page. */
+const FILTER_KINDS = (Object.keys(SEARCH_KINDS) as SearchKind[]).filter((kind) => kind !== 'document' && kind !== 'documentation-chunk');
 
 const SearchComponent = () => {
   const navigate = useNavigate();
@@ -113,6 +117,7 @@ const SearchComponent = () => {
   };
 
   const getResultLink = (result: SearchResult) => {
+    if (result.route) return result.route;
     if (result.type === 'package') return `/packages/${result.service}`;
     if (result.type === 'relationship') return `/packages/${result.service}`;
     return `/packages/${result.service}/entities/${result.entityName}`;
@@ -161,11 +166,7 @@ const SearchComponent = () => {
               onChange={(e) => handleFilterChange('type', e.target.value)}
             >
               <option value="all">All Types</option>
-              <option value="entity">Entities</option>
-              <option value="attribute">Attributes</option>
-              <option value="metadata">Metadata</option>
-              <option value="relationship">Relationships</option>
-              <option value="package">Packages</option>
+              {FILTER_KINDS.map((kind) => <option key={kind} value={kind}>{SEARCH_KINDS[kind]}</option>)}
             </select>
           </div>
 
@@ -241,7 +242,7 @@ const SearchComponent = () => {
                     >
                       <td>
                         <span className={`badge badge-sm ${TYPE_BADGES[result.type] || 'badge-ghost'}`}>
-                          {result.type}
+                          {SEARCH_KINDS[result.type] ?? result.type}
                         </span>
                       </td>
                       <td className="font-mono font-medium">{highlightText(result.name, query)}</td>

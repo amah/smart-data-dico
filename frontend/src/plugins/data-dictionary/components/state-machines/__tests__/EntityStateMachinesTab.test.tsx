@@ -4,14 +4,13 @@
  * Tests that EntityStateMachinesTab:
  *   1. Renders one card per state machine.
  *   2. Shows the empty state when no machines exist.
- *   3. Expanding a card renders the StateMachineDiagram component (by
+ *   3. Expanding a card renders the diagram (by
  *      verifying the container div is rendered — we skip the Cytoscape
  *      canvas render itself since it's a third-party canvas element).
  *   4. Clicking the edit button opens the "Edit state machine" side panel.
  *
- * StateMachineDiagram is mocked to avoid the Cytoscape canvas requirement
- * in jsdom. The mock asserts the component is mounted with the correct `sm`
- * prop, satisfying "diagram component mounted with the right props".
+ * BehaviorDiagram is mocked to avoid the Cytoscape canvas requirement in
+ * jsdom. The mock shows which machine of the UML model it was given.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -20,20 +19,14 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../../../test/setup';
 import type { StateMachine } from '../../../../../types';
 import type { Entity } from '../../../../../types';
+import type { UmlClassifier, UmlStateMachine } from '../../../../../types/uml';
 import { EntityStateMachinesTab } from '../EntityStateMachinesTab';
 
-// ── Mock StateMachineDiagram (Cytoscape requires a real DOM canvas) ─────────
+// ── Mock the diagram (Cytoscape requires a real DOM canvas) ─────────────────
 
-vi.mock('../StateMachineDiagram', () => ({
-  StateMachineDiagram: ({ sm, height }: { sm: StateMachine; height?: number }) => (
-    <div
-      data-testid="state-machine-diagram"
-      data-sm-uuid={sm.uuid}
-      data-sm-name={sm.name}
-      data-height={height}
-    >
-      diagram-mock-{sm.name}
-    </div>
+vi.mock('../../../../../components/BehaviorDiagram/BehaviorDiagram', () => ({
+  BehaviorDiagram: ({ behavior, owner }: { behavior: { machine: UmlStateMachine }; owner?: string }) => (
+    <div data-testid="state-machine-diagram" data-sm-id={behavior.machine.id} data-owner={owner} />
   ),
 }));
 
@@ -72,6 +65,15 @@ const makeStateMachine = (overrides: Partial<StateMachine> = {}): StateMachine =
   ...overrides,
 });
 
+/** The same entity in the UML model. */
+const classifier: UmlClassifier = {
+  metaclass: 'Class', name: 'Order', package: 'orders',
+  ownedBehaviors: ['sm-001', 'sm-002'].map((id) => ({
+    metaclass: 'StateMachine', id, subvertices: [{ metaclass: 'State', name: 'PENDING' }],
+    transitions: [{ source: 'PENDING', target: 'PENDING', effect: [{ id: 'act-1', name: 'reserveStock' }] }],
+  })),
+};
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('EntityStateMachinesTab', () => {
@@ -89,7 +91,7 @@ describe('EntityStateMachinesTab', () => {
       makeStateMachine({ uuid: 'sm-001', name: 'fulfillment' }),
       makeStateMachine({ uuid: 'sm-002', name: 'payment', stateAttribute: 'paymentStatus' }),
     ];
-    render(<EntityStateMachinesTab entity={entity} machines={machines} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={machines} classifier={classifier} onMachinesChanged={noop} />);
 
     expect(screen.getByText('fulfillment')).toBeInTheDocument();
     expect(screen.getByText('payment')).toBeInTheDocument();
@@ -107,7 +109,7 @@ describe('EntityStateMachinesTab', () => {
 
   it('shows machine description when provided', () => {
     const sm = makeStateMachine({ description: 'Tracks the delivery lifecycle' });
-    render(<EntityStateMachinesTab entity={entity} machines={[sm]} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={[sm]} classifier={classifier} onMachinesChanged={noop} />);
 
     expect(screen.getByText('Tracks the delivery lifecycle')).toBeInTheDocument();
   });
@@ -116,9 +118,9 @@ describe('EntityStateMachinesTab', () => {
 
   it('auto-expands the card when there is exactly one machine', () => {
     const sm = makeStateMachine();
-    render(<EntityStateMachinesTab entity={entity} machines={[sm]} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={[sm]} classifier={classifier} onMachinesChanged={noop} />);
 
-    // When auto-expanded, the StateMachineDiagram mock is rendered
+    // When auto-expanded, the diagram mock is rendered
     expect(screen.getByTestId('state-machine-diagram')).toBeInTheDocument();
   });
 
@@ -127,7 +129,7 @@ describe('EntityStateMachinesTab', () => {
       makeStateMachine({ uuid: 'sm-001', name: 'fulfillment' }),
       makeStateMachine({ uuid: 'sm-002', name: 'payment' }),
     ];
-    render(<EntityStateMachinesTab entity={entity} machines={machines} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={machines} classifier={classifier} onMachinesChanged={noop} />);
 
     // Neither card is auto-expanded
     expect(screen.queryByTestId('state-machine-diagram')).not.toBeInTheDocument();
@@ -135,28 +137,34 @@ describe('EntityStateMachinesTab', () => {
 
   // ── AC: Diagram component mounted with right props ────────────────────────────
 
-  it('renders StateMachineDiagram with the correct sm prop when card is expanded', () => {
+  it('draws the machine of the UML model when the card is expanded', () => {
     const sm = makeStateMachine({ uuid: 'sm-001', name: 'fulfillment' });
-    render(<EntityStateMachinesTab entity={entity} machines={[sm]} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={[sm]} classifier={classifier} onMachinesChanged={noop} />);
 
     // Single machine — auto-expanded
     const diagram = screen.getByTestId('state-machine-diagram');
-    expect(diagram).toHaveAttribute('data-sm-uuid', 'sm-001');
-    expect(diagram).toHaveAttribute('data-sm-name', 'fulfillment');
+    expect(diagram).toHaveAttribute('data-sm-id', 'sm-001');
+    expect(diagram).toHaveAttribute('data-owner', 'Order');
   });
 
-  it('renders StateMachineDiagram for each machine when manually expanded', () => {
+  it('names the actions a transition invokes', () => {
+    const sm = makeStateMachine({ transitions: [{ uuid: 'tr-1', from: 'PENDING', to: 'PROCESSING', on: 'paid', invoke: ['act-1', 'act-gone'] }] });
+    render(<EntityStateMachinesTab entity={entity} machines={[sm]} classifier={classifier} onMachinesChanged={noop} />);
+    expect(screen.getByText('reserveStock, act-gone')).toBeInTheDocument();
+  });
+
+  it('draws the diagram for each machine when manually expanded', () => {
     const machines = [
       makeStateMachine({ uuid: 'sm-001', name: 'fulfillment' }),
       makeStateMachine({ uuid: 'sm-002', name: 'payment' }),
     ];
-    render(<EntityStateMachinesTab entity={entity} machines={machines} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={machines} classifier={classifier} onMachinesChanged={noop} />);
 
     // Click on the fulfillment card header to expand it
     fireEvent.click(screen.getByText('fulfillment'));
 
     const diagram = screen.getByTestId('state-machine-diagram');
-    expect(diagram).toHaveAttribute('data-sm-uuid', 'sm-001');
+    expect(diagram).toHaveAttribute('data-sm-id', 'sm-001');
 
     // Click on payment card to expand it (and collapse fulfillment — or both shown depending on impl)
     fireEvent.click(screen.getByText('payment'));
@@ -168,7 +176,7 @@ describe('EntityStateMachinesTab', () => {
 
   it('opens the "Edit state machine" panel when the edit button is clicked', () => {
     const sm = makeStateMachine();
-    render(<EntityStateMachinesTab entity={entity} machines={[sm]} onMachinesChanged={noop} />);
+    render(<EntityStateMachinesTab entity={entity} machines={[sm]} classifier={classifier} onMachinesChanged={noop} />);
 
     // Panel not open initially
     expect(screen.queryByText('Edit state machine')).not.toBeInTheDocument();

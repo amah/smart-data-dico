@@ -3,7 +3,7 @@
  * stereotype → none) and the zero-tagging role detectors.
  */
 import { describe, it, expect } from 'vitest';
-import { detectRole, compileStyleRules, resolveElementStyle, type ElementStyle, type StyleRule } from '../elementStyle';
+import { detectRole, compileStyleRules, resolveElementStyle, styleableEntity, type ElementStyle, type StyleRule } from '../elementStyle';
 
 const STYLES: ElementStyle[] = [
   { name: 'aggregate-root', border: 'primary', emphasis: true },
@@ -11,7 +11,7 @@ const STYLES: ElementStyle[] = [
   { name: 'reference' },
   { name: 'remote-ref' },
 ];
-const el = (name: string, meta: Array<{ name: string; value: string }> = [], stereotype?: string) => ({ name, metadata: meta, stereotype });
+const el = (name: string, metadata: Array<{ name: string; value: string }> = [], stereotype?: string) => styleableEntity({ name, metadata, stereotype });
 const resolve = (element: Parameters<typeof resolveElementStyle>[0], signals: Parameters<typeof resolveElementStyle>[1], rules: StyleRule[] = []) =>
   resolveElementStyle(element, signals, STYLES, compileStyleRules(rules));
 
@@ -24,6 +24,15 @@ describe('detectRole', () => {
 });
 
 describe('resolveElementStyle precedence', () => {
+  it('lets a rule match any stereotype, also one that diagrams leave out', () => {
+    const element = { name: 'Order', stereotypes: ['other', 'secured'] };
+    const known = new Map([['secured', { name: 'Secured', showInDiagrams: false }]]);
+    const styles = [{ name: 'secured' }, { name: 'locked' }];
+    expect(resolveElementStyle(element, undefined, styles, [], known).styleName).toBeUndefined();
+    const rules = compileStyleRules([{ match: 'stereotype', pattern: 'secured', style: 'locked' }]);
+    expect(resolveElementStyle(element, undefined, styles, rules, known).styleName).toBe('locked');
+  });
+
   it('explicit system.style override wins', () => {
     const r = resolve(el('Order', [{ name: 'system.style', value: 'aggregate-root' }]), { isJunction: true });
     expect(r.styleName).toBe('aggregate-root'); // beats the junction signal

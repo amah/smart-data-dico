@@ -6,6 +6,7 @@
 import { Request, Response } from 'express';
 import { diffModels } from '../services/logicalDiff.js';
 import { loadModelSnapshot, SnapshotSource } from '../services/modelSnapshotLoader.js';
+import { VersionError } from '../services/projectGit.js';
 import { diffPhysicalModel, PhysicalDiff } from '../services/physicalDiff.js';
 import { buildImpactDiff, DdlOperation, ImpactDiff } from '../services/impactDiff.js';
 import { generateMigration, MigrationFormat } from '../services/migrationGenerator.js';
@@ -56,6 +57,12 @@ export const logicalDiff = async (req: Request, res: Response) => {
       loadModelSnapshot(right),
     ]);
 
+    // Otherwise a misspelt package would look like one without changes.
+    const service = [left, right].map((s) => (s.type === 'service' ? s.name : s.type === 'git-ref' ? s.service : undefined)).find(Boolean);
+    if (service && leftSnapshot.packages.length + rightSnapshot.packages.length === 0) {
+      return res.status(404).json({ message: `Neither version has a package "${service}".` });
+    }
+
     const diff = diffModels(leftSnapshot, rightSnapshot);
 
     res.json({
@@ -63,6 +70,7 @@ export const logicalDiff = async (req: Request, res: Response) => {
       data: diff,
     });
   } catch (error) {
+    if (error instanceof VersionError) return res.status(error.status).json({ message: error.message });
     logger.error('Error computing logical diff', error);
     res.status(500).json({ message: 'Error computing logical diff', error: String(error) });
   }

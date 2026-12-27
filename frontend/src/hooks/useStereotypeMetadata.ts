@@ -35,8 +35,7 @@ export function useStereotypeMetadata(appliesTo?: StereotypeTarget) {
       .finally(() => setLoading(false));
   }, [appliesTo]);
 
-  /** All possible metadata columns, grouped by stereotype */
-  const allColumns = useMemo<MetadataColumn[]>(() => {
+  const stereotypeColumns = useMemo<MetadataColumn[]>(() => {
     const cols: MetadataColumn[] = [];
     for (const st of stereotypes) {
       for (const md of st.metadataDefinitions || []) {
@@ -54,15 +53,25 @@ export function useStereotypeMetadata(appliesTo?: StereotypeTarget) {
     return cols;
   }, [stereotypes]);
 
+  /**
+   * Every metadata column once. Columns are matched by name, so a field that
+   * several stereotypes share (for example by inheriting it) is one column.
+   */
+  const allColumns = useMemo(() => {
+    const byName = new Map<string, MetadataColumn>();
+    for (const col of stereotypeColumns) if (!byName.has(col.name)) byName.set(col.name, col);
+    return [...byName.values()];
+  }, [stereotypeColumns]);
+
   /** Map from stereotype id to its columns */
   const columnsByStereotype = useMemo(() => {
     const map: Record<string, MetadataColumn[]> = {};
-    for (const col of allColumns) {
+    for (const col of stereotypeColumns) {
       if (!map[col.stereotypeId]) map[col.stereotypeId] = [];
       map[col.stereotypeId].push(col);
     }
     return map;
-  }, [allColumns]);
+  }, [stereotypeColumns]);
 
   return { stereotypes, allColumns, columnsByStereotype, loading };
 }

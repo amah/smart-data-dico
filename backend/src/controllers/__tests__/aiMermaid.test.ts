@@ -68,6 +68,19 @@ describe('generateMermaidDiagram', () => {
     }
   });
 
+  it('class: leaves out a stereotype that is not for diagrams', async () => {
+    const services = makeServices({ stereotypeService: { getAllStereotypes: jest.fn(async () => [{ id: 'secured', showInDiagrams: false }]) } });
+    services.serviceService.getServiceEntities = jest.fn(async () => [
+      { uuid: PRODUCT, name: 'Product', stereotype: 'secured', additionalStereotypes: ['aggregate-root'], attributes: [] },
+      { uuid: CATEGORY, name: 'Category', kind: 'interface', stereotype: 'secured', attributes: [] },
+    ]) as any;
+    const r = await generateMermaidDiagram({ diagram: 'class', packageName: 'catalog' } as any, services);
+    if (!('mermaid' in r)) throw new Error('no diagram');
+    expect(r.mermaid).toMatch(/class Product \{\s+<<aggregate_root>>/);
+    expect(r.mermaid).toMatch(/class Category \{\s+<<interface>>/);
+    expect(r.mermaid).not.toContain('secured');
+  });
+
   it('state: initial, transitions (wildcard expanded), and terminal', async () => {
     const r = await generateMermaidDiagram({ diagram: 'state', entityName: 'Order' } as any, makeServices());
     if ('mermaid' in r) {

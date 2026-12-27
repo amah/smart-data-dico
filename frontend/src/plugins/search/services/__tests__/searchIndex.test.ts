@@ -1,64 +1,26 @@
 /**
- * searchIndex.test.ts — in-memory spotlight index.
- *
- * Covers: record flattening + routes, case-insensitive fuzzy matching, and the
- * per-kind re-ranking that floats entities/attributes/packages to the top.
+ * searchIndex.test.ts — the top bar's search without a server index:
+ * case-insensitive fuzzy matching, and entities before incidental matches.
  */
 import { describe, it, expect } from 'vitest';
-import type { Package, Stereotype } from '../../../../types';
-import { buildRecords, createSearchIndex, rankedSearch } from '../searchIndex';
+import type { SearchKind } from '../../kinds';
+import { createSearchIndex, rankedSearch, type IndexRecord } from '../searchIndex';
 
-const packages: Package[] = [
-  {
-    id: 'p1',
-    name: 'order-service',
-    description: 'Ordering domain',
-    entities: [
-      {
-        uuid: 'e1',
-        name: 'Order',
-        description: 'A customer order',
-        attributes: [
-          { uuid: 'a1', name: 'orderNumber', description: 'Human ref', type: 'string', required: true },
-          { uuid: 'a2', name: 'total', description: 'Order total', type: 'number', required: true },
-        ],
-        metadata: [{ name: 'pii', value: true }],
-      },
-    ],
-    relationships: [
-      { uuid: 'r1', description: 'Order places Payment', source: {} as never, target: {} as never },
-    ],
-    cases: [{ uuid: 'c1', name: 'Ordering', description: 'Order lifecycle' }],
-  } as Package,
+const record = (kind: SearchKind, name: string, description = '', entityName = ''): IndexRecord =>
+  ({ id: `${kind}:${name}`, kind, name, description, package: 'order-service', entityName, keywords: kind, route: '/packages/order-service' });
+
+const records = [
+  record('package', 'order-service', 'Ordering domain'),
+  record('relationship', 'Order places Payment'),
+  record('case', 'Ordering', 'Order lifecycle'),
+  record('entity', 'Order', 'A customer order', 'Order'),
+  record('attribute', 'orderNumber', 'Human ref', 'Order'),
+  record('attribute', 'total', 'Order total', 'Order'),
+  record('stereotype', 'Aggregate Root'),
 ];
-
-const stereotypes: Stereotype[] = [
-  { id: 's1', name: 'Aggregate Root', appliesTo: 'entity', metadataDefinitions: [] } as Stereotype,
-];
-
-describe('buildRecords', () => {
-  const records = buildRecords(packages, stereotypes);
-
-  it('flattens every kind with stable ids and routes', () => {
-    const byKind = (k: string) => records.filter((r) => r.kind === k);
-    expect(byKind('package')).toHaveLength(1);
-    expect(byKind('entity')).toHaveLength(1);
-    expect(byKind('attribute')).toHaveLength(2);
-    expect(byKind('metadata')).toHaveLength(1);
-    expect(byKind('relationship')).toHaveLength(1);
-    expect(byKind('case')).toHaveLength(1);
-    expect(byKind('stereotype')).toHaveLength(1);
-
-    expect(byKind('entity')[0].route).toBe('/packages/order-service/entities/Order');
-    expect(byKind('attribute')[0].route).toBe('/packages/order-service/entities/Order');
-    expect(byKind('attribute')[0].entityName).toBe('Order');
-    expect(byKind('package')[0].route).toBe('/packages/order-service');
-    expect(byKind('case')[0].route).toBe('/cases/c1');
-  });
-});
 
 describe('rankedSearch', () => {
-  const fuse = createSearchIndex(buildRecords(packages, stereotypes));
+  const fuse = createSearchIndex(records);
 
   it('is case-insensitive — uppercase, lowercase and mixed all find Order', () => {
     for (const q of ['ORDER', 'order', 'OrDeR']) {

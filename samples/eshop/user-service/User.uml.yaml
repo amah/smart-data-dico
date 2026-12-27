@@ -1,0 +1,133 @@
+package: user-service
+packagedElements:
+  - metaclass: Class
+    id: 702d22b1-7296-436a-b1a0-434b8b662577
+    name: User
+    description: User entity representing a system user
+    appliedStereotypes:
+      dico::Preserved:
+        id: user-1
+        microservice: user-service
+        version: 1.0.0
+        relationships:
+          - name: profile
+            description: User's profile information
+            type: hasOne
+            target: user-service.Profile
+            inverseName: user
+            required: false
+            uuid: d80a1f17-a03b-4bb9-9848-be18fb0010e7
+          - name: orders
+            description: Orders placed by the user
+            type: hasMany
+            target: order-service.Order
+            inverseName: user
+            required: false
+            uuid: 3273b6ae-3b14-4584-8d19-60af2f92265a
+          - name: reviews
+            description: Product reviews written by the user
+            type: hasMany
+            target: product-service.Review
+            inverseName: user
+            required: false
+            uuid: f5533a49-040c-4f9a-8537-419ce661e8b6
+          - name: reviewReplies
+            description: Review replies written by the user
+            type: hasMany
+            target: product-service.ReviewReply
+            inverseName: user
+            required: false
+            uuid: fd708582-7eb8-4121-86f3-91481b0af665
+          - name: wishlistItems
+            description: Products in the user's wishlist
+            type: hasMany
+            target: user-service.Wishlist
+            inverseName: user
+            required: false
+            uuid: d3d1e887-55ce-40c8-8668-8c9284a148bc
+    ownedAttributes:
+      - id: 3a80a002-2e03-4e32-a6dd-514afbf59f31
+        name: id
+        description: Unique identifier for the user
+        type: String
+        multiplicity: 1
+        isID: true
+        appliedStereotypes:
+          persistence::Column: { unique: true }
+      - id: 77cdefec-b47f-44b6-866c-6eb62ad95cd7
+        name: username
+        description: Username for login
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { minLength: 3, maxLength: 50, pattern: "^[a-zA-Z0-9_-]+$" }
+          persistence::Column: { unique: true }
+      - id: e77c0a63-724f-456b-93d1-5ab4db53cb97
+        name: email
+        description: User's email address
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { format: email }
+          persistence::Column: { unique: true }
+          governance::Documented: { examples: [ user@example.com ] }
+      - id: 7463e549-de08-4724-8455-2733070d1c01
+        name: firstName
+        description: User's first name
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { maxLength: 100 }
+      - id: 5404ce21-91a2-4fe0-bf1a-b410b6e014d4
+        name: lastName
+        description: User's last name
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { maxLength: 100 }
+      - id: bc2bd6bf-319c-48c9-a1d8-7dddff7f1cbe
+        name: password
+        description: Hashed password for authentication
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { minLength: 8 }
+          custom::PropertyData: { sensitive: true }
+      - id: c8adc594-331c-422c-848c-94b460bc759a
+        name: role
+        description: User's role in the system
+        type: Role
+        multiplicity: 1
+        defaultValue: USER
+      - id: 7ca8cc7e-5661-4f5c-ad18-78d0925e9666
+        name: active
+        description: Whether the user account is active
+        type: Boolean
+        multiplicity: 1
+        defaultValue: true
+      - id: f4dcf671-e993-4f14-bf5e-6a8f1df9e6cd
+        name: lastLogin
+        description: Timestamp of the user's last login
+        type: DateTime
+        multiplicity: 0..1
+      - id: d36b0687-c4be-4a90-b278-5eca8eb5a644
+        name: createdAt
+        description: Timestamp when the user was created
+        type: DateTime
+        multiplicity: 1
+      - id: df082d6b-bcb2-4fa9-bf8b-2460369229aa
+        name: updatedAt
+        description: Timestamp when the user was last updated
+        type: DateTime
+        multiplicity: 1
+    ownedRules:
+      - name: uq_users_username
+        appliedStereotypes:
+          persistence::UniqueKey: { columns: [ username ] }
+      - name: uq_users_email
+        appliedStereotypes:
+          persistence::UniqueKey: { columns: [ email ] }
+    nestedClassifiers:
+      - metaclass: Enumeration
+        name: Role
+        ownedLiterals: [ ADMIN, USER, GUEST ]

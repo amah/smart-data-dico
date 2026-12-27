@@ -1,0 +1,294 @@
+package: order-service
+packagedElements:
+  - metaclass: Class
+    id: 96a3ac78-d30b-4bf5-bb61-bf3174212f6c
+    name: Order
+    description: Order entity representing a customer purchase
+    appliedStereotypes:
+      persistence::MappedClass: { package: com.eshop.order, className: Order }
+      persistence::Table: { name: orders, schema: commerce }
+      governance::Lifecycle: { updatedAt: 2026-06-06T06:56:23.749Z }
+      dico::Preserved:
+        id: order-1
+        microservice: order-service
+        version: 1.0.0
+        relationships:
+          - name: user
+            description: User who placed the order
+            type: belongsTo
+            target: user-service.User
+            inverseName: orders
+            required: true
+            foreignKey: userId
+            uuid: 3011b55a-2165-4c62-85c8-d99dbd3825e2
+          - name: orderItems
+            description: Items included in this order
+            type: hasMany
+            target: order-service.OrderItem
+            inverseName: order
+            required: true
+            uuid: 62d1bfdb-c92c-4a7a-9749-75fd0959212b
+    ownedAttributes:
+      - id: d1a14e8a-745d-4997-8b7a-dc4fa49025d9
+        name: id
+        description: Unique identifier for the order
+        type: String
+        multiplicity: 1
+        isID: true
+        appliedStereotypes:
+          persistence::Column: { unique: true }
+          persistence::MappedProperty: { generatedValue: UUID }
+      - id: 291d2c7a-ef6e-4b84-ab82-78cb142123cc
+        name: orderNumber
+        description: Human-readable order number
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Text: { pattern: "^ORD-[0-9]{8}-[A-Z0-9]{4}$" }
+          persistence::Column: { unique: true }
+          governance::Documented: { examples: [ ORD-20250522-A1B2 ] }
+      - id: e7bce4ad-6895-4658-b887-99185e43f39f
+        name: userId
+        description: ID of the user who placed the order
+        type: String
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::Column: { isForeignKey: true }
+      - id: 72366c79-4bf5-434d-90d7-024b45664b55
+        name: status
+        description: Current status of the order
+        type: OrderStatus
+        multiplicity: 1
+        defaultValue: PENDING
+        appliedStereotypes:
+          persistence::MappedProperty: { enumerated: STRING, enumType: OrderStatus }
+      - id: 74dda811-a63f-4067-9c50-f441318bd2f4
+        name: totalAmount
+        description: Total order amount in cents
+        type: Real
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Number: { minimum: 0, precision: 10, scale: 2 }
+          persistence::MappedProperty: { javaType: java.math.BigDecimal }
+      - id: 86c8ea76-ca77-4c41-a207-279b295a4bbb
+        name: currency
+        description: Currency code for the order
+        type: currency-code
+        multiplicity: 1
+        defaultValue: USD
+        appliedStereotypes:
+          validation::Text: { minLength: 3, maxLength: 3 }
+          persistence::MappedProperty: { javaType: java.util.Currency }
+      - id: 30b23724-1831-40c6-8f2f-1b709685dcec
+        name: paymentMethod
+        description: Payment method used
+        type: PaymentMethod
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::MappedProperty: { enumerated: STRING, enumType: PaymentMethod }
+      - id: b5939da2-3559-4697-a0fe-842e6148739e
+        name: paymentStatus
+        description: Status of the payment
+        type: PaymentStatus
+        multiplicity: 1
+        defaultValue: PENDING
+        appliedStereotypes:
+          persistence::MappedProperty: { enumerated: STRING, enumType: PaymentStatus }
+      - id: 7e87e904-ef8e-488b-bbfd-7f065daaceef
+        name: shippingAddress
+        description: Shipping address for the order
+        type: Address
+        multiplicity: 1
+        aggregation: composite
+      - id: 6626801a-4864-44b8-94a4-ac1e3323abcb
+        name: billingAddress
+        description: Billing address for the order
+        type: Address
+        multiplicity: 1
+        aggregation: composite
+      - id: 9b32a287-e6a8-4c32-a30a-2b9bb9e10a0c
+        name: notes
+        description: Additional notes for the order
+        type: String
+        multiplicity: 0..1
+        appliedStereotypes:
+          validation::Text: { maxLength: 1000 }
+          persistence::MappedProperty: { lob: true }
+      - id: cd605ee0-da90-4919-aa42-d4751786ce5f
+        name: createdAt
+        description: Timestamp when the order was created
+        type: DateTime
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::MappedProperty: { temporal: TIMESTAMP }
+      - id: a640d223-d18e-417a-b7c2-b396ddc18903
+        name: updatedAt
+        description: Timestamp when the order was last updated
+        type: DateTime
+        multiplicity: 1
+        appliedStereotypes:
+          persistence::MappedProperty: { temporal: TIMESTAMP, version: true }
+    ownedRules:
+      - name: uq_orders_order_number
+        appliedStereotypes:
+          persistence::UniqueKey: { columns: [ order_number ] }
+      - name: chk_orders_total_positive
+        specification: { language: SQL, body: total_amount >= 0 }
+        appliedStereotypes:
+          persistence::Check: {}
+      - name: fk_orders_user
+        appliedStereotypes:
+          persistence::ForeignKey: { columns: [ user_id ], table: users, referencedColumns: [ id ] }
+    nestedClassifiers:
+      - metaclass: Enumeration
+        name: OrderStatus
+        ownedLiterals: [ PENDING, PROCESSING, SHIPPED, DELIVERED, CANCELLED, REFUNDED ]
+      - metaclass: Enumeration
+        name: PaymentMethod
+        ownedLiterals: [ CREDIT_CARD, DEBIT_CARD, PAYPAL, BANK_TRANSFER, CRYPTO ]
+      - metaclass: Enumeration
+        name: PaymentStatus
+        ownedLiterals: [ PENDING, AUTHORIZED, PAID, FAILED, REFUNDED ]
+      - metaclass: Signal
+        id: evt-order-cancelled
+        name: order.cancelled
+        description: Published when an order is cancelled
+        ownedAttributes:
+          - { id: evt-order-cancelled-orderId, name: orderId, type: String, multiplicity: 1 }
+          - { id: evt-order-cancelled-reason, name: reason, type: String, multiplicity: 0..1 }
+      - metaclass: Signal
+        id: evt-order-refunded
+        name: order.refunded
+        description: Published when a payment refund has been issued
+        ownedAttributes:
+          - { id: evt-order-refunded-orderId, name: orderId, type: String, multiplicity: 1 }
+      - metaclass: Signal
+        id: evt-order-stockReserved
+        name: order.stockReserved
+        description: Published when stock has been reserved for an order
+      - metaclass: Signal
+        id: evt-order-paid
+        name: order.paid
+        description: Published when an order has been paid
+        ownedAttributes:
+          - { id: evt-order-paid-orderId, name: orderId, type: String, multiplicity: 1 }
+          - { id: evt-order-paid-amount, name: amount, type: Real, multiplicity: 0..1 }
+    ownedOperations:
+      - id: act-order-cancel
+        name: cancel
+        description: Cancel the order and optionally trigger a refund
+        isQuery: false
+        ownedParameters:
+          - { name: reason, type: String, multiplicity: 1 }
+        method:
+          - { metaclass: AddStructuralFeatureValueAction, feature: status, value: CANCELLED }
+          - { metaclass: AddStructuralFeatureValueAction, feature: updatedAt, value: "@now" }
+          - { metaclass: SendSignalAction, signal: order.cancelled }
+          - metaclass: ConditionalNode
+            test: paymentStatus == 'AUTHORIZED' || paymentStatus == 'PAID'
+            then:
+              - { metaclass: CallOperationAction, operation: refund }
+      - id: act-order-refund
+        name: refund
+        description: Issue a payment refund via the payment gateway
+        isQuery: false
+        method:
+          - { metaclass: CallBehaviorAction, behavior: payments.refund, arguments: { orderId: "@self.id" } }
+          - { metaclass: AddStructuralFeatureValueAction, feature: paymentStatus, value: REFUNDED }
+          - { metaclass: SendSignalAction, signal: order.refunded }
+      - id: act-order-reserveStock
+        name: reserveStock
+        visibility: private
+        method:
+          - { metaclass: AcceptEventAction, signal: order.paid }
+          - { metaclass: CallBehaviorAction, behavior: inventory.reserve, arguments: { orderId: "@self.id" } }
+          - { metaclass: SendSignalAction, signal: order.stockReserved }
+      - id: act-order-notifyShipped
+        name: notifyShipped
+        visibility: private
+        method:
+          - metaclass: CallBehaviorAction
+            behavior: notify.email
+            arguments: { template: shipped, userId: "@self.userId" }
+      - id: act-order-notifyDelivered
+        name: notifyDelivered
+        visibility: private
+        method:
+          - metaclass: CallBehaviorAction
+            behavior: notify.email
+            arguments: { template: delivered, userId: "@self.userId" }
+      - id: act-order-notifyFailure
+        name: notifyPaymentFailed
+        visibility: private
+        method:
+          - metaclass: CallBehaviorAction
+            behavior: notify.email
+            arguments: { template: payment-failed, userId: "@self.userId" }
+      - id: act-order-emitPaid
+        name: emitPaid
+        visibility: private
+        method:
+          - { metaclass: SendSignalAction, signal: order.paid }
+    ownedBehaviors:
+      - metaclass: StateMachine
+        id: sm-order-fulfillment
+        name: fulfillment
+        description: Tracks the Order's delivery lifecycle
+        subvertices:
+          - { metaclass: Pseudostate, kind: initial, name: initial }
+          - metaclass: State
+            name: AnyState
+            appliedStereotypes:
+              dico::AnyState: {}
+            subvertices:
+              - { metaclass: State, name: PENDING }
+              - { metaclass: State, name: PROCESSING }
+              - { metaclass: State, name: SHIPPED }
+          - metaclass: State
+            name: DELIVERED
+            appliedStereotypes:
+              dico::Terminal: {}
+          - { metaclass: FinalState, name: CANCELLED }
+          - { metaclass: FinalState, name: REFUNDED }
+        appliedStereotypes:
+          dico::TracksAttribute: { attribute: status }
+        transitions:
+          - { source: initial, target: PENDING }
+          - { id: tr-f-1, source: PENDING, target: PROCESSING, trigger: payment.authorized, effect: [ reserveStock ] }
+          - id: tr-f-2
+            source: PROCESSING
+            target: SHIPPED
+            trigger: shipment.created
+            guard: stockAvailable
+            effect: [ notifyShipped ]
+          - { id: tr-f-3, source: SHIPPED, target: DELIVERED, trigger: delivery.confirmed, effect: [ notifyDelivered ] }
+          - id: tr-f-4
+            source: AnyState
+            target: CANCELLED
+            trigger: order.cancel
+            guard: not terminal
+            effect: [ cancel ]
+          - { id: tr-f-5, source: DELIVERED, target: REFUNDED, trigger: order.refund, effect: [ refund ] }
+      - metaclass: StateMachine
+        id: sm-order-payment
+        name: payment
+        description: Tracks the Order's payment lifecycle
+        subvertices:
+          - { metaclass: Pseudostate, kind: initial, name: initial }
+          - { metaclass: State, name: PENDING }
+          - { metaclass: State, name: AUTHORIZED }
+          - { metaclass: State, name: PAID }
+          - { metaclass: FinalState, name: FAILED }
+          - { metaclass: FinalState, name: REFUNDED }
+        appliedStereotypes:
+          dico::TracksAttribute: { attribute: paymentStatus }
+        transitions:
+          - { source: initial, target: PENDING }
+          - { id: tr-p-1, source: PENDING, target: AUTHORIZED, trigger: gateway.authorize.ok }
+          - id: tr-p-2
+            source: PENDING
+            target: FAILED
+            trigger: gateway.authorize.fail
+            effect: [ notifyPaymentFailed ]
+          - { id: tr-p-3, source: AUTHORIZED, target: PAID, trigger: gateway.capture.ok, effect: [ emitPaid ] }
+          - { id: tr-p-4, source: PAID, target: REFUNDED, trigger: payment.refund, effect: [ refund ] }

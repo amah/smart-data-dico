@@ -1,117 +1,70 @@
 /**
- * searchDocuments — pure flattening of a Package into SearchDoc[] (#search-index).
+ * searchDocuments — flattening of the UML model into SearchDoc[] (#search-index).
  */
-import { packageToSearchDocs, documentationToSearchDocs, KIND_TIER } from '../searchDocuments.js';
-import type { Package } from '../../../models/Dictionary.js';
+import { documentationToSearchDocs, KIND_TIER, modelToSearchDocs, type SearchKind } from '../searchDocuments.js';
+import { readerOf, SHOP } from './shopModel.js';
 
-const pkg = {
-  id: 'ordering',
-  name: 'ordering',
-  description: 'Order lifecycle',
-  type: 'domain',
-  subPackages: [],
-  entities: [
-    {
-      uuid: 'u-order',
-      name: 'Order',
-      description: 'Customer order',
-      stereotype: 'aggregate-root',
-      status: 'approved',
-      attributes: [
-        { uuid: 'a1', name: 'orderTotal', description: 'total amount', type: 'decimal', required: true },
-        { uuid: 'a2', name: 'status', description: '', type: 'string', required: true },
-      ],
-      metadata: [{ name: 'system.hidden', value: 'false' }],
-      rules: [{ uuid: 'r1', name: 'TotalMatchesLines', description: 'total = sum(lines)' }],
-    },
-  ],
-  relationships: [
-    { uuid: 'rel1', description: 'Order has items', type: 'composition', source: { entity: 'u-order', cardinality: 'one' }, target: { entity: 'u-item', cardinality: 'many' } },
-  ],
-  cases: [{ uuid: 'c1', name: 'Checkout', description: 'checkout flow' }],
-} as unknown as Package;
+describe('modelToSearchDocs', () => {
+  const docs = modelToSearchDocs(readerOf(SHOP));
+  const named = (kind: SearchKind, name: string) => docs.find((d) => d.kind === kind && d.name === name);
+  const ORDER = '/packages/ordering/entities/Order';
 
-describe('packageToSearchDocs', () => {
-  const docs = packageToSearchDocs(pkg);
-  const byKind = (k: string) => docs.filter((d) => d.kind === k);
-
-  it('emits a package doc with its own route', () => {
-    const p = byKind('package')[0];
-    expect(p.name).toBe('ordering');
-    expect(p.route).toBe('/packages/ordering');
-    expect(p.description).toBe('Order lifecycle');
+  it('has a document for every kind of element', () => {
+    const expected: Array<[SearchKind, string, string]> = [
+      ['package', 'ordering', '/packages/ordering'],
+      ['package', 'ordering/archive', '/packages/ordering/archive'],
+      ['entity', 'Order', ORDER],
+      ['entity', 'ArchivedOrder', '/packages/ordering/archive/entities/ArchivedOrder'],
+      ['attribute', 'orderTotal', ORDER],
+      ['type', 'OrderStatus', ORDER],
+      ['literal', 'SHIPPED', ORDER],
+      ['operation', 'cancelOrder', `${ORDER}?tab=actions`],
+      ['signal', 'order.shipped', `${ORDER}?tab=events`],
+      ['state-machine', 'fulfillment', `${ORDER}?tab=state-machines`],
+      ['state', 'PACKED', `${ORDER}?tab=state-machines`],
+      ['rule', 'TotalMatchesLines', `${ORDER}?tab=rules`],
+      ['rule', 'YearEndFreeze', '/packages/ordering'],
+      ['constraint', 'uq_order_number', ORDER],
+      ['metadata', 'Secured.level', `${ORDER}?tab=metadata`],
+      ['relationship', 'Order 1 — OrderItem 1..*', `${ORDER}?tab=relationships`],
+      ['case', 'Checkout', '/cases/c1'],
+      ['type', 'Currency', '/types'],
+      ['literal', 'EUR', '/types'],
+      ['stereotype', 'Aggregate Root', '/stereotypes'],
+      ['stereotype', 'Secured', '/stereotypes'],
+    ];
+    expect(expected.map(([kind, name]) => [kind, name, named(kind, name)?.route])).toEqual(expected);
   });
 
-  it('emits an entity doc routed to the entity page, folding stereotype/status into keywords', () => {
-    const e = byKind('entity')[0];
-    expect(e.name).toBe('Order');
-    expect(e.route).toBe('/packages/ordering/entities/Order');
-    expect(e.keywords).toContain('aggregate-root');
-    expect(e.keywords).toContain('approved');
+  it('folds what describes an element into its keywords', () => {
+    expect(named('entity', 'Order')!.keywords).toMatch(/aggregate-root secured approved/);
+    // Type, column and inner words of an attribute.
+    expect(named('attribute', 'orderTotal')!.keywords).toMatch(/Real.*tot_amt.*order total/);
+    expect(named('attribute', 'status')!.keywords).toContain('OrderStatus');
+    expect(named('relationship', 'Order 1 — OrderItem 1..*')!.keywords).toMatch(/lines OrderItem owner Order/);
+    // The name it has in the earlier format still finds a tagged value.
+    expect(named('metadata', 'Table.name')).toMatchObject({ description: 'orders_tbl', keywords: expect.stringContaining('physical.tableName') });
+    expect(named('literal', 'SHIPPED')).toMatchObject({ description: 'Left the warehouse', entityName: 'Order' });
   });
 
-  it('emits one attribute doc per attribute, carrying entityName + type', () => {
-    const attrs = byKind('attribute');
-    expect(attrs.map((a) => a.name).sort()).toEqual(['orderTotal', 'status']);
-    const total = attrs.find((a) => a.name === 'orderTotal')!;
-    expect(total.entityName).toBe('Order');
-    expect(total.keywords).toContain('decimal');
-    expect(total.route).toBe('/packages/ordering/entities/Order');
-  });
-
-  it('emits metadata, inline-rule, relationship and case docs', () => {
-    expect(byKind('metadata')[0].name).toBe('system.hidden');
-    const rule = byKind('rule')[0];
-    expect(rule.name).toBe('TotalMatchesLines');
-    expect(rule.entityName).toBe('Order');
-    expect(byKind('relationship')[0].name).toBe('Order has items');
-    const c = byKind('case')[0];
-    expect(c.name).toBe('Checkout');
-    expect(c.route).toBe('/cases/c1');
+  it('leaves out the initial pseudostate, which nobody named', () => {
+    expect(docs.filter((d) => d.kind === 'state').map((d) => d.name)).toEqual(['PACKED']);
   });
 
   it('gives every doc a unique, stable id', () => {
     const ids = docs.map((d) => d.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toContain('entity:ordering:Order');
-    expect(ids).toContain('attr:ordering:Order:orderTotal');
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    expect(ids).toEqual(expect.arrayContaining(['entity:ordering:Order', 'attr:ordering:Order:orderTotal']));
+  });
+
+  it('gives one top-level package with those inside it', () => {
+    const packages = new Set(modelToSearchDocs(readerOf(SHOP), 'ordering').map((d) => d.package));
+    expect([...packages].sort()).toEqual(['ordering', 'ordering/archive']);
   });
 
   it('ranks entities above attributes above packages via KIND_TIER', () => {
     expect(KIND_TIER.entity).toBeLessThan(KIND_TIER.attribute);
     expect(KIND_TIER.attribute).toBeLessThan(KIND_TIER.package);
-  });
-
-  it('tolerates a bare package (no entities/rels/cases) without throwing', () => {
-    const empty = { id: 'x', name: 'x', entities: [], subPackages: [], relationships: [] } as unknown as Package;
-    const out = packageToSearchDocs(empty);
-    expect(out).toHaveLength(1); // just the package doc
-    expect(out[0].kind).toBe('package');
-  });
-
-  it('recursively indexes nested package entities with routable package paths', () => {
-    const tree = {
-      id: 'root', name: 'root', entities: [], relationships: [],
-      subPackages: [{
-        id: 'reference', name: 'reference', relationships: [],
-        entities: [{ uuid: 'country', name: 'CountryCode', attributes: [], metadata: [] }],
-        subPackages: [{
-          id: 'iso', name: 'iso', relationships: [], subPackages: [],
-          entities: [{ uuid: 'currency', name: 'CurrencyCode', attributes: [], metadata: [] }],
-        }],
-      }],
-    } as unknown as Package;
-
-    const out = packageToSearchDocs(tree);
-    expect(out.find((d) => d.name === 'CountryCode')).toMatchObject({
-      package: 'root/reference', route: '/packages/root/reference/entities/CountryCode',
-    });
-    expect(out.find((d) => d.name === 'CurrencyCode')).toMatchObject({
-      package: 'root/reference/iso', route: '/packages/root/reference/iso/entities/CurrencyCode',
-    });
-    expect(out.filter((d) => d.kind === 'package').map((d) => d.package)).toEqual([
-      'root', 'root/reference', 'root/reference/iso',
-    ]);
   });
 });
 

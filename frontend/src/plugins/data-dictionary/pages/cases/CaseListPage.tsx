@@ -1,54 +1,71 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { useService } from '../../../../kernel/useService';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import TableHeader from '../../../../components/TableHeader';
+import { Button, DataTable, EmptyState, TOOL_BUTTON, type ColumnDef } from '../../../../components/ui';
 import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { CaseService } from '../../services/CaseService';
+import { useService } from '../../../../kernel/useService';
 import type { Case } from '../../../../types';
+import { loadEntities } from '../../components/cases/caseEntities';
+import type { CaseService } from '../../services/CaseService';
+
+interface Row extends Case {
+  roots: string;
+  added: string;
+  annotations: number;
+}
+
+const COLUMNS: ColumnDef<Row>[] = [
+  { key: 'name', header: 'Case', sortable: true, filterable: true, width: 'minmax(150px, 1fr)', accessor: (c) => c.name, render: (c) => <Link to={`/cases/${c.uuid}`} className="inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline" style={{ color: 'var(--accent)', fontWeight: 600 }}>{c.name}</Link> },
+  { key: 'roots', header: 'Starts from', sortable: true, filterable: true, width: 'minmax(130px, 1fr)', accessor: (c) => c.roots },
+  { key: 'added', header: 'Extended with', filterable: true, width: 'minmax(130px, 1fr)', accessor: (c) => c.added },
+  { key: 'description', header: 'Description', filterable: true, width: 'minmax(220px, 2fr)', accessor: (c) => c.description ?? '' },
+  { key: 'annotations', header: 'Annotations', sortable: true, width: 120, align: 'center', accessor: (c) => c.annotations },
+];
 
 export default function CaseListPage() {
   const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const [cases, setCases] = useState<Case[]>([]);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const [cases, setCases] = useState<Case[] | null>(null);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [problem, setProblem] = useState('');
+  const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    caseService.getAll().then(setCases).catch(() => {}).finally(() => setLoading(false));
+  const load = useCallback(() => {
+    setProblem('');
+    caseService.getAll().then(setCases).catch(() => setProblem('Check that the server is running.'));
+    loadEntities().then((all) => setNames(new Map(all.map((e) => [e.uuid, e.name])))).catch(() => {});
   }, [caseService]);
+  useEffect(load, [load]);
 
-  if (loading) {
-    return <div className="flex items-center justify-center h-64"><span className="loading loading-spinner loading-lg" /></div>;
-  }
+  const rows = useMemo(() => (cases ?? []).map((c): Row => ({
+    ...c,
+    roots: c.rootEntities.map((id) => names.get(id) ?? '…').join(', '),
+    added: (c.nodes ?? []).filter((n) => n.traverse).map((n) => n.path.split('/').pop()).join(', '),
+    annotations: (c.nodes ?? []).filter((n) => n.metadata?.length).length,
+  })), [cases, names]);
+  const needle = search.trim().toLowerCase();
+  const shown = rows.filter((c) => [c.name, c.description, c.roots, c.added].some((text) => text?.toLowerCase().includes(needle)));
+  const create = () => navigate('/cases/create');
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Cases</h1>
-          <p className="text-base-content/70">Business views over the data model</p>
-        </div>
-        <Link to="/cases/create" className="btn btn-primary btn-sm">Create Case</Link>
-      </div>
-
-      {cases.length === 0 ? (
-        <div className="text-center py-12 text-base-content/50">
-          <p className="text-lg">No cases defined yet.</p>
-          <p className="text-sm mt-1">Create one to define a business view over your data model.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cases.map((c) => (
-            <Link key={c.uuid} to={`/cases/${c.uuid}`} className="card bg-base-200 shadow-sm hover:shadow-md transition-shadow">
-              <div className="card-body p-5">
-                <h3 className="card-title text-lg">{c.name}</h3>
-                {c.description && <p className="text-sm text-base-content/70 line-clamp-2">{c.description}</p>}
-                <div className="flex gap-3 text-xs text-base-content/60 mt-2">
-                  <span>{c.rootEntities.length} root{c.rootEntities.length !== 1 ? 's' : ''}</span>
-                  <span>{c.nodes?.length || 0} annotations</span>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+    <div className="flex flex-col flex-1 min-h-0">
+      <TableHeader title="Cases" shown={cases ? shown.length : undefined} total={cases?.length} search={search} onSearch={setSearch}>
+        <Button variant="primary" icon="plus" className={TOOL_BUTTON} title="New case" onClick={create}><span className="max-sm:sr-only">New case</span></Button>
+      </TableHeader>
+      {problem ? <EmptyState kind="error" title="The cases could not be loaded" message={problem} action={{ label: 'Try again', onClick: load }} />
+        : !cases ? <EmptyState kind="loading" message="Loading the cases…" />
+          : cases.length === 0 ? <EmptyState icon="eye" title="No cases yet" message="A case shows the part of the model one business activity needs: an entity such as Order, what it is made of, and what you add to it." action={{ label: 'New case', onClick: create }} />
+            : (
+              <DataTable
+                columns={COLUMNS}
+                rows={shown}
+                getRowKey={(c) => c.uuid}
+                resizeKey="cases"
+                stickyHeader
+                maxHeight="none"
+                emptyMessage={<EmptyState inline title="No case matches the search" action={{ label: 'Clear the search', onClick: () => setSearch('') }} />}
+              />
+            )}
     </div>
   );
 }

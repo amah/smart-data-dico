@@ -14,7 +14,7 @@ export type IconName =
   | 'more' | 'moreV' | 'eye' | 'eyeOff' | 'edit' | 'copy'
   | 'key' | 'lock' | 'link' | 'home' | 'folder' | 'layers'
   | 'chart' | 'shield' | 'gear' | 'moon' | 'sun' | 'sparkle'
-  | 'warning' | 'info' | 'branch' | 'dot';
+  | 'warning' | 'info' | 'branch' | 'dot' | 'diagram' | 'table' | 'compare' | 'star';
 
 const PATHS: Record<IconName, ReactNode> = {
   search:   (<><circle cx="11" cy="11" r="7" /><path d="m20 20-3-3" /></>),
@@ -49,10 +49,14 @@ const PATHS: Record<IconName, ReactNode> = {
   gear:     (<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>),
   moon:     (<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />),
   sun:      (<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>),
+  star:     (<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" />),
   sparkle:  (<path d="M12 3v6M12 15v6M3 12h6M15 12h6" />),
   warning:  (<><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v5M12 18v.5" strokeLinecap="round" /></>),
   info:     (<><circle cx="12" cy="12" r="9" /><path d="M12 8v.5M12 11v5" strokeLinecap="round" /></>),
   branch:   (<><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="12" r="2" /><path d="M6 7v10M6 12h6a4 4 0 0 0 4-4" /></>),
+  diagram:  (<><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></>),
+  table:    (<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>),
+  compare:  (<path d="M8 4 4 8l4 4M4 8h12M16 12l4 4-4 4M20 16H8" />),
   dot:      (<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />),
 };
 

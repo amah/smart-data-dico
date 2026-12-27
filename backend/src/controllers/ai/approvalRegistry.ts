@@ -14,6 +14,8 @@
 export type ApprovalDecision = 'approve' | 'deny';
 
 interface PendingApproval {
+  /** Who the chat belongs to. Only they can approve, however someone else got to know the ids. */
+  user?: string;
   resolve: (decision: ApprovalDecision) => void;
 }
 
@@ -33,7 +35,7 @@ function key(streamId: string, toolCallId: string): string {
  * client posts a decision (or the stream is aborted, which forces 'deny').
  * The executor `await`s this before performing the real mutation.
  */
-export function awaitApproval(streamId: string, toolCallId: string): Promise<ApprovalDecision> {
+export function awaitApproval(streamId: string, toolCallId: string, user?: string): Promise<ApprovalDecision> {
   const k = key(streamId, toolCallId);
   return new Promise<ApprovalDecision>((resolve) => {
     // If the same key is somehow re-registered, deny the stale waiter so
@@ -41,6 +43,7 @@ export function awaitApproval(streamId: string, toolCallId: string): Promise<App
     const existing = pending.get(k);
     if (existing) existing.resolve('deny');
     pending.set(k, {
+      user,
       resolve: (decision) => {
         pending.delete(k);
         resolve(decision);
@@ -54,10 +57,10 @@ export function awaitApproval(streamId: string, toolCallId: string): Promise<App
  * found and settled, false when none was pending (e.g. the client posts
  * for a tool call that already resolved or never gated).
  */
-export function settleApproval(streamId: string, toolCallId: string, decision: ApprovalDecision): boolean {
+export function settleApproval(streamId: string, toolCallId: string, decision: ApprovalDecision, user?: string): boolean {
   const k = key(streamId, toolCallId);
   const entry = pending.get(k);
-  if (!entry) return false;
+  if (!entry || entry.user !== user) return false;
   entry.resolve(decision);
   return true;
 }

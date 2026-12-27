@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import EntityDetail from './EntityDetail';
 import AttributeEditor from './AttributeEditor';
 import RelationshipEditor from './RelationshipEditor';
+import { urlIn } from '../utils/areas';
 import PackageDetailPage from '../pages/PackageDetailPage';
 import AttributeDetailPage from '../pages/AttributeDetailPage';
 import RelationshipDetailPage from '../pages/RelationshipDetailPage';
@@ -11,6 +12,7 @@ import { Attribute, Relationship } from '../types';
 
 export default function PackageRouter() {
   const params = useParams();
+  const [searchParams] = useSearchParams();
   const wildcard = params['*'] || '';
   const segments = wildcard.split('/').filter(Boolean);
 
@@ -29,7 +31,7 @@ export default function PackageRouter() {
     // Entity mode: /packages/root/sub/.../entities/EntityName[/...]
     const packagePath = segments.slice(0, entitiesIndex);
     const entityName = segments[entitiesIndex + 1];
-    const service = packagePath[0]; // Root package = service for backend API
+    const service = packagePath.join('/');
     const rest = segments.slice(entitiesIndex + 2);
 
     // Relationship routes: /relationships/create or /relationships/:uuid/edit
@@ -99,6 +101,11 @@ export default function PackageRouter() {
         editMode={isEdit}
       />
     );
+  }
+
+  // Older addresses of a package's diagram.
+  if (segments[0] && searchParams.get('view') === 'graph') {
+    return <Navigate to={urlIn('diagrams', { package: segments.join('/') })} replace />;
   }
 
   // Package mode: /packages/root/sub1/sub2

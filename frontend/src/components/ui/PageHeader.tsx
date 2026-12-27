@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import AreaSwitch from '../AreaSwitch';
 import { useStoredState } from '../../hooks/useStoredState';
 
 // Module-level subscription so <Layout> can hide its global breadcrumb
@@ -43,6 +44,8 @@ export interface PageHeaderProps {
   breadcrumb: ReactNode;
   meta?: ReactNode;
   tabs?: ReactNode;
+  /** Controls for what the page shows: in the same row when there is room, else below it. */
+  tools?: ReactNode;
   actions?: ReactNode;
   description?: string;
   className?: string;
@@ -52,6 +55,7 @@ const PageHeader = ({
   breadcrumb,
   meta,
   tabs,
+  tools,
   actions,
   description,
   className = '',
@@ -69,9 +73,10 @@ const PageHeader = ({
 
   return (
     <div className={className} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>{breadcrumb}</div>
+      {/* Where it doesn't all fit in one line, the tools go below the title and the switch. */}
+      <div className={`flex items-center gap-2 min-h-7 max-sm:flex-wrap ${tools ? 'flex-wrap !gap-y-1' : ''}`}>
+        <div className={`${tools ? 'flex-auto max-xl:flex-1 max-xl:basis-1/2' : 'flex-1 max-sm:basis-full'} min-w-0 flex items-center gap-1.5`}>
+          <div className={`${tools ? '' : 'flex-1'} min-w-0`}>{breadcrumb}</div>
           {description && (
             <button
               type="button"
@@ -110,18 +115,20 @@ const PageHeader = ({
             </button>
           )}
           {meta && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
               {meta}
             </div>
           )}
         </div>
+        {tools && <div className="flex items-center gap-1.5 min-w-0 max-xl:order-last max-xl:basis-full">{tools}</div>}
+        <AreaSwitch />
         {tabs && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
             {tabs}
           </div>
         )}
         {actions && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
             {actions}
           </div>
         )}

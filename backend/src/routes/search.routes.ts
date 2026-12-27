@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getSearchStatus, searchEntities, suggestSearch } from '../controllers/serviceController.js';
+import { getSearchRecords, getSearchStatus, searchEntities, suggestSearch } from '../controllers/serviceController.js';
 import { getFlatEntitiesAndAttributes } from '../controllers/dictionaryController.js';
 import { registerSearchAgentTools } from '../services/search/agentTools.js';
 
@@ -14,5 +14,6 @@ const router: Router = Router();
 router.get('/api/entities/flat', getFlatEntitiesAndAttributes);
 router.get('/api/search/suggest', suggestSearch); // before /api/search so it isn't shadowed
 router.get('/api/search/status', getSearchStatus);
+router.get('/api/search/records', getSearchRecords);
 router.get('/api/search', searchEntities);
 export default router;

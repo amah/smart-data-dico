@@ -1,7 +1,7 @@
 /**
  * IntegrationSampleProject.test.ts — #168 slice-3 leak detector
  *
- * Bootstraps the in-memory backend from the real eshop sample (read-only,
+ * Bootstraps the in-memory backend from the earlier-format eshop project (read-only,
  * no fs.write/unlink/rm/mkdir/appendFile/copyFile) and exercises the four
  * slice-2/2b-migrated services through the contract.
  *
@@ -37,10 +37,10 @@ import { IN_MEMORY_CAPABILITIES } from '../../contract/BackendCapabilities.js';
 // Suppress logger noise during integration test
 jest.mock('../../../utils/logger');
 
-describe('Integration: memory backend over real eshop sample', () => {
+describe('Integration: memory backend over earlier-format eshop project', () => {
   let backend: InMemoryStorageBackend;
-  // __dirname is backend/src/storage/memory/__tests__ — 5 levels up reaches repo root
-  const ESHOP = path.resolve(__dirname, '../../../../../samples/eshop');
+  // The fixture of the converter tests: the sample as it was before it became a UML project.
+  const ESHOP = path.resolve(__dirname, '../../../uml/__tests__/fixtures/eshop');
 
   beforeAll(() => {
     // Read-only walk of the real sample → in-memory copies.

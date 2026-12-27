@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { GraphEdge, GraphNode } from '../../types';
+import type { DiagramEdge, DiagramNode } from './diagramModel';
 
 /**
  * Remembers what was created on the diagram since its data was fetched, so a
@@ -9,8 +9,8 @@ import type { GraphEdge, GraphNode } from '../../types';
  * already drawn on the live graph, and a rebuild would lay everything out again
  * under the user. The exception is an empty diagram, which has no live graph yet.
  */
-export function useCreatedElements(fetchedNodes: GraphNode[], fetchedEdges: GraphEdge[]) {
-  const created = useRef({ since: fetchedNodes, nodes: [] as GraphNode[], edges: [] as GraphEdge[] });
+export function useCreatedElements(fetchedNodes: DiagramNode[], fetchedEdges: DiagramEdge[]) {
+  const created = useRef({ since: fetchedNodes, nodes: [] as DiagramNode[], edges: [] as DiagramEdge[] });
   // Freshly fetched data already contains what was created before it.
   if (created.current.since !== fetchedNodes) {
     created.current = { since: fetchedNodes, nodes: [], edges: [] };
@@ -27,14 +27,14 @@ export function useCreatedElements(fetchedNodes: GraphNode[], fetchedEdges: Grap
     return { nodes, edges };
   }, [fetchedNodes, fetchedEdges, firstDraw]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addNode = useCallback((node: GraphNode) => {
+  const addNode = useCallback((node: DiagramNode) => {
     const { since, nodes } = created.current;
     const wasEmpty = since.length + nodes.length === 0;
     nodes.push(node);
     if (wasEmpty) setFirstDraw((n) => n + 1);
   }, []);
 
-  const addEdge = useCallback((edge: GraphEdge) => {
+  const addEdge = useCallback((edge: DiagramEdge) => {
     created.current.edges.push(edge);
   }, []);
 

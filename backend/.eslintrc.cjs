@@ -55,6 +55,10 @@ module.exports = {
         'src/server.ts',
         'src/routes/project.routes.ts',
         'src/scripts/**',
+        // Converts a whole project in one uninterrupted step.
+        'src/uml/projectFolder.ts',
+        // Makes a temporary copy of the repository, outside the project.
+        'src/services/versionChangeService.ts',
         // Reverse-engineer plugin reads EXTERNAL repos by absolute path, so it
         // legitimately uses raw fs (IStorageBackend is scoped to the dico project).
         'src/services/reverseEngineer/**',

@@ -392,3 +392,35 @@ describe('multi-package', () => {
     expect(diff.packages.find(p => p.packageName === 'svc-c')!.status).toBe('added');
   });
 });
+
+describe('associations and values', () => {
+  const cls = (uuid: string, name: string, attributes: any[] = []): any => ({ uuid, name, attributes });
+  const rel = (source: any, target: any): any => ({ uuid: 'r', source: { entity: 'o', cardinality: 'many', ...source }, target: { entity: 'u', cardinality: 'one', ...target } });
+  const model = (entities: any[], relationships: any[], entityNames?: Record<string, string>): any =>
+    ({ packages: [{ packageName: 'p', entities, relationships, rules: [] }], entityNames });
+
+  it('names both classes and compares end names and multiplicities', () => {
+    const [change] = diffModels(
+      model([cls('o', 'Order')], [rel({ name: 'user' }, { multiplicity: '1' })], { u: 'User' }),
+      model([cls('o', 'Order')], [rel({ name: 'customer' }, { multiplicity: '0..1' })], { u: 'User' }),
+    ).packages[0].relationships;
+    expect(change).toMatchObject({ status: 'changed', leftNames: { source: 'Order', target: 'User' }, changedFields: ['source.name', 'target.multiplicity'] });
+  });
+
+  it('does not report an association as changed because its class was deleted', () => {
+    const [change] = diffModels(
+      model([cls('o', 'Order'), cls('u', 'User')], [rel({}, {})]),
+      model([cls('o', 'Order')], [rel({}, { entity: 'User' })]),
+    ).packages[0].relationships;
+    expect(change.status).toBe('unchanged');
+  });
+
+  it('compares default values, and not the order of validation keys', () => {
+    const attribute = (validation: any, defaultValue?: any) => ({ uuid: 'a', name: 'n', type: 'string', required: false, validation, defaultValue });
+    const [entity] = diffModels(
+      model([cls('o', 'Order', [attribute({ minLength: 1, maxLength: 2 })])], []),
+      model([cls('o', 'Order', [attribute({ maxLength: 2, minLength: 1 }, 'x')])], []),
+    ).packages[0].entities;
+    expect(entity.attributes[0].changedFields).toEqual(['defaultValue']);
+  });
+});

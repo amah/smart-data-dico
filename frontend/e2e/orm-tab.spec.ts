@@ -22,14 +22,14 @@ async function openTab(page: Page, name: string) {
 }
 
 test.describe('entity ORM tab', () => {
-  test('Order has a dedicated ORM tab between Metadata and Lineage', async ({ page }) => {
+  test('Order has a dedicated ORM tab between Definition and Lineage', async ({ page }) => {
     await page.goto(ORDER);
     const tabs = page.getByRole('tab');
     await expect(page.getByRole('tab', { name: 'ORM', exact: true })).toBeVisible();
-    // ordering: Metadata then ORM then Lineage
+    // ordering: Definition then ORM then Lineage
     const names = await tabs.allInnerTexts();
     const idx = (t: string) => names.findIndex(n => n.trim() === t);
-    expect(idx('Metadata')).toBeLessThan(idx('ORM'));
+    expect(idx('Definition')).toBeLessThan(idx('ORM'));
     expect(idx('ORM')).toBeLessThan(idx('Lineage'));
   });
 

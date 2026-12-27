@@ -367,7 +367,7 @@ const Settings = () => {
 
                 <MetadataEditor
                   entries={modelMetadata}
-                  stereotype={selectedModelStereotype}
+                  stereotypes={selectedModelStereotype ? [selectedModelStereotype] : []}
                   onChange={setModelMetadata}
                 />
 

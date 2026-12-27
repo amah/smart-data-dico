@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter } from 'react-router-dom';
 import { server } from '../../test/setup';
 import PackageFlatTable from '../PackageFlatTable';
 
@@ -47,7 +48,7 @@ describe('PackageFlatTable', () => {
 
   it('renders all packages', async () => {
     setupHandlers();
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
@@ -58,7 +59,7 @@ describe('PackageFlatTable', () => {
     expect(screen.getByText('Order microservice')).toBeInTheDocument();
     expect(screen.getByText('microservice')).toBeInTheDocument();
     // user-service has 2 entities, order-service has 0 (rendered as em-dash).
-    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
   });
 
   it('renders the error state on API failure', async () => {
@@ -70,7 +71,7 @@ describe('PackageFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('Failed to load packages')).toBeInTheDocument();
@@ -86,7 +87,7 @@ describe('PackageFlatTable', () => {
         return HttpResponse.json({ data: [] });
       }),
     );
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('No packages found')).toBeInTheDocument();
@@ -103,13 +104,14 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    expect(screen.getByRole('link', { name: 'user-service' })).toHaveAttribute('href', '/flat/entities?package=user-service');
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const nameInput = within(panel).getByLabelText('Name') as HTMLInputElement;
     expect(nameInput.value).toBe('user-service');
@@ -134,13 +136,13 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('User microservice')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const descInput = within(panel).getByLabelText('Description') as HTMLTextAreaElement;
     await userEvent.clear(descInput);
@@ -161,13 +163,13 @@ describe('PackageFlatTable', () => {
       }),
     );
 
-    render(<PackageFlatTable />);
+    render(<MemoryRouter><PackageFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('user-service')).toBeInTheDocument();
     });
 
-    await userEvent.click(screen.getByText('user-service'));
+    await userEvent.click(screen.getByText('User microservice'));
     const panel = screen.getByRole('dialog', { name: /edit package/i });
     const nameInput = within(panel).getByLabelText('Name') as HTMLInputElement;
     await userEvent.clear(nameInput);

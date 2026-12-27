@@ -1,7 +1,7 @@
 /**
  * SearchIndexService — process-wide owner of the SearchIndex (#search-index).
  *
- * Wires the FTS5 index to the two things it needs: the package loader (to build
+ * Wires the FTS5 index to the two things it needs: the UML model (to build
  * documents) and the projection event bus (to stay fresh). Lifecycle mirrors
  * UuidIndex — `init()` opens + full-rebuilds once at boot, `subscribe()` keeps
  * it incrementally up to date on every write. All failures are swallowed to a
@@ -12,10 +12,11 @@
  * retained in every document so agents can search large hierarchical models.
  */
 import { SearchIndex, searchIndexPathFor, type SearchHit, type SearchOptions } from './searchIndex.js';
+import { storageRegistry } from '../../storage/contract/StorageBackendToken.js';
 import { config } from '../../kernel/config.js';
 import { logger } from '../../utils/logger.js';
-import type { Package } from '../../models/Dictionary.js';
-import { documentationToSearchDocs } from './searchDocuments.js';
+import { documentationToSearchDocs, modelToSearchDocs } from './searchDocuments.js';
+import { readUmlModel } from '../umlModelService.js';
 import type {
   LogicalProjection,
   ProjectionInvalidationEvent,
@@ -63,18 +64,8 @@ export function searchModel(query: string, opts?: SearchOptions): SearchHit[] {
   return getSearchIndex()?.search(query, opts) ?? [];
 }
 
-// Lazy import to avoid a static cycle (dictionaryService → … → this module).
-async function loadAllPackages(): Promise<Package[]> {
-  const { dictionaryService } = await import('../dictionaryService.js');
-  return dictionaryService.listAllPackagesAndEntities();
-}
-
-async function loadOnePackage(name: string): Promise<Package | null> {
-  const { dictionaryService } = await import('../dictionaryService.js');
-  return dictionaryService.getPackageByPath(name, []);
-}
-
 async function loadDocumentationSearchDocs() {
+  // Lazy import to avoid a static cycle (documentationService → … → this module).
   const { documentationService } = await import('../documentationService.js');
   const documents = await documentationService.listDocuments();
   const chunks = (await Promise.all(documents.map((d) => documentationService.getChunks(d.uuid))))
@@ -94,13 +85,13 @@ export async function initSearchIndex(): Promise<boolean> {
     return false;
   }
   try {
-    const packages = await loadAllPackages();
-    index.rebuildFrom(packages);
+    const reader = await readUmlModel();
+    index.rebuildFrom(modelToSearchDocs(reader));
     index.reindexDocumentation(await loadDocumentationSearchDocs());
-    indexedRootPackages = packages.length;
+    indexedRootPackages = new Set(reader.model.packages.map((p) => p.path.split('/')[0])).size;
     lastBuildAt = new Date().toISOString();
     lastBuildError = null;
-    logger.info(`SearchIndex: built (${index.count()} docs from ${packages.length} packages)`);
+    logger.info(`SearchIndex: built (${index.count()} docs from ${indexedRootPackages} packages)`);
   } catch (e) {
     lastBuildError = e instanceof Error ? e.message : String(e);
     logger.warn(`SearchIndex: initial build failed — ${lastBuildError}`);
@@ -113,9 +104,8 @@ export async function reindexPackageByName(name: string): Promise<void> {
   const idx = getSearchIndex();
   if (!idx || !name) return;
   try {
-    const pkg = await loadOnePackage(name);
-    if (pkg) idx.reindexPackage(pkg);
-    else idx.removePackage(name);
+    // Without documents, for a deleted package, this only removes the old ones.
+    idx.reindexPackage(name, modelToSearchDocs(await readUmlModel(), name));
   } catch (e) {
     logger.warn(`SearchIndex: reindex of "${name}" failed — ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -180,7 +170,9 @@ export function subscribeSearchIndex(projection: LogicalProjection): Unsubscribe
     }, 250);
   };
 
-  return projection.onInvalidate((event) => {
+  // Shared types and stereotypes are in no package, so no event names one.
+  const stopShared = storageRegistry.onSharedChange(() => { if (getSearchIndex()) scheduleFullRebuild(); });
+  const stop = projection.onInvalidate((event) => {
     if (!getSearchIndex()) return;
     if (event.kind === 'raw-changed' && /(^|\/)documentation\//.test(event.physicalPath.replace(/\\/g, '/'))) {
       void reindexDocumentation();
@@ -190,6 +182,7 @@ export function subscribeSearchIndex(projection: LogicalProjection): Unsubscribe
     if (pkg) void reindexPackageByName(pkg);
     else scheduleFullRebuild();
   });
+  return () => { stop(); stopShared(); };
 }
 
 /** Test helper — reset the singleton. */

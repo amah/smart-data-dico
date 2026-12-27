@@ -1,4 +1,7 @@
-import type { StylesheetStyle } from 'cytoscape';
+import type { EdgeSingular, NodeSingular, StylesheetStyle } from 'cytoscape';
+import { PLAIN_SHAPES, shapesByName, type DiagramShape, type ShapesByName } from '../../utils/diagramShapes';
+import { TAB_FONT_SIZE, TAB_PADDING } from './packageTabs';
+import { umlBox, type Box, type BoxColors } from './umlBox';
 import { emphasisLevel, type ElementStyle } from '../../utils/elementStyle';
 
 // Theme-token → DaisyUI CSS var, so Element Styles reference semantic colors
@@ -54,7 +57,7 @@ function cssColorToHex(color: string): string | null {
   }
 }
 
-function resolveColor(cssVar: string, fallback: string): string {
+export function resolveColor(cssVar: string, fallback: string): string {
   const val = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
   if (!val) return fallback;
 
@@ -92,7 +95,7 @@ function styleColor(name: string | undefined): string | undefined {
  *  theme's base-content so it stays greyscale and adapts to dark/light. */
 const FONT_OPACITY_BY_LEVEL = [0.675, 0.83, 0.92, 1] as const;
 
-export function buildElementStyleSelectors(elementStyles: ElementStyle[]): StylesheetStyle[] {
+export function buildElementStyleSelectors(elementStyles: ElementStyle[], shapes: ShapesByName = shapesByName()): StylesheetStyle[] {
   return elementStyles.filter((s) => s?.name).map((s) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const style: any = {};
@@ -107,7 +110,13 @@ export function buildElementStyleSelectors(elementStyles: ElementStyle[]): Style
     if (s.borderWidth != null) style['border-width'] = s.borderWidth;
     else if (lvl > 0) style['border-width'] = lvl === 1 ? 2 : 4;
     if (s.borderStyle) style['border-style'] = s.borderStyle;
-    if (s.shape) style['shape'] = s.shape;
+    if (s.shape && shapes.has(s.shape)) {
+      // The symbol is an image with these colours, and has no box around it.
+      style['background-opacity'] = 0;
+      style['border-width'] = 0;
+      // Its name is under it, where lines can pass.
+      Object.assign(style, { 'text-background-color': styleColor('base'), 'text-background-opacity': 0.9, 'text-background-padding': '2px' });
+    } else if (s.shape && PLAIN_SHAPES.includes(s.shape)) style['shape'] = s.shape;
     if (s.opacity != null) style['opacity'] = s.opacity;
     const text = styleColor(s.textColor);
     if (text) {
@@ -124,36 +133,70 @@ export function buildElementStyleSelectors(elementStyles: ElementStyle[]): Style
   });
 }
 
-export function createStylesheet(serviceColorMap: Record<string, string>, elementStyles: ElementStyle[] = []): StylesheetStyle[] {
+/** Works out each node's box once, however many properties ask for it. */
+function boxes(elementStyles: ElementStyle[], shapes: ShapesByName, colors: BoxColors): (node: NodeSingular) => Box {
+  const styles = new Map(elementStyles.map((s) => [s.name, {
+    shape: s.shape, icon: s.icon, borderStyle: s.borderStyle, borderWidth: s.borderWidth,
+    fill: s.fill?.endsWith('-subtle') ? undefined : styleColor(s.fill), border: styleColor(s.border),
+  }]));
+  const known = new WeakMap<object, { label: string; rows: unknown; styleName: unknown; box: Box }>();
+  return (node) => {
+    const data = node.data();
+    const label: string = data.displayLabel ?? data.label ?? '';
+    const before = known.get(data);
+    if (before && before.label === label && before.rows === data.compartments && before.styleName === data.styleName) return before.box;
+    const box = umlBox(label, data.compartments, styles.get(data.styleName) ?? {}, shapes, colors);
+    known.set(data, { label, rows: data.compartments, styleName: data.styleName, box });
+    return box;
+  };
+}
+
+/**
+ * How far an end label's centre is from its entity: enough for half the text, and
+ * for the arrowhead or diamond, so that it covers neither.
+ */
+export function endLabelOffset(label = '', arrow = 'none'): number {
+  const halfText = label.length * 3; // at font size 11
+  return Math.max(22, Math.min(halfText, 60) + (arrow === 'none' ? 8 : 24));
+}
+
+export function createStylesheet(serviceColorMap: Record<string, string>, elementStyles: ElementStyle[] = [], ownShapes?: DiagramShape[]): StylesheetStyle[] {
   const bg = resolveColor('--b1', '#ffffff');
   const fg = resolveColor('--bc', '#1f2937');
   const primary = resolveColor('--p', '#570df8');
-  const primaryContent = resolveColor('--pc', '#ffffff');
   const neutral = resolveColor('--n', '#2a323c');
   const accent = resolveColor('--accent', primary);
   const bgRaised = resolveColor('--bg-raised', bg);
 
-  const sheets: StylesheetStyle[] = [
-    // Node base — two-line UML-style compartment
+  const shapes = shapesByName(ownShapes);
+  const boxOf = boxes(elementStyles, shapes, { text: fg, line: neutral, background: bg });
+
+  const base: StylesheetStyle[] = [
+    // A UML classifier: a rectangle, with its compartments when they are shown.
     {
       selector: 'node[type = "entity"]',
       style: {
         label: 'data(displayLabel)',
-        'text-valign': 'center',
+        'text-valign': (n: NodeSingular) => boxOf(n).valign,
+        'text-margin-y': (n: NodeSingular) => boxOf(n).marginY,
         'text-halign': 'center',
         'text-wrap': 'wrap',
-        'text-max-width': '160px',
+        'text-max-width': '400px',
         'line-height': 1.3,
         'background-color': bg,
-        'border-width': 2,
+        'border-width': 1.5,
         'border-color': neutral,
         color: fg,
         'font-size': 13,
         'font-weight': 'bold',
         'font-family': 'ui-sans-serif, system-ui, sans-serif',
-        width: 180,
-        height: 60,
-        shape: 'roundrectangle',
+        width: (n: NodeSingular) => boxOf(n).width,
+        height: (n: NodeSingular) => boxOf(n).height,
+        shape: 'rectangle',
+        'background-image': (n: NodeSingular) => boxOf(n).image ?? 'none',
+        'background-width': '100%',
+        'background-height': '100%',
+        'background-clip': 'none',
         'transition-property': 'border-width, border-color, overlay-opacity',
         'transition-duration': 150,
       } as any,
@@ -168,29 +211,29 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'overlay-color': accent,
       } as any,
     },
-    // PK indicator
-    {
-      selector: 'node[pkCount > 0]',
-      style: {
-        'border-color': primary,
-        'border-width': 3,
-      } as any,
-    },
-    // Compound (package) nodes
+    // An abstract classifier has its name in italics (UML).
+    { selector: 'node[?isAbstract]', style: { 'font-style': 'italic' } as any },
+    // Compound (package) nodes: UML's folder, with the name in its tab
     {
       selector: ':parent',
       style: {
         'background-color': neutral,
         'background-opacity': 0.06,
-        'border-style': 'dashed',
-        'border-width': 2,
+        shape: 'rectangle',
+        'border-width': 1.5,
         'border-color': neutral,
-        'border-opacity': 0.4,
         'text-valign': 'top',
         'text-halign': 'center',
         'font-weight': 'bold',
-        'font-size': 15,
-        'text-margin-y': -6,
+        'font-size': TAB_FONT_SIZE,
+        'text-margin-x': (n: NodeSingular) => n.data('tabX') ?? 0,
+        'text-margin-y': -TAB_PADDING,
+        'text-background-color': bg,
+        'text-background-opacity': 1,
+        'text-background-padding': `${TAB_PADDING}px`,
+        'text-border-width': 1.5,
+        'text-border-opacity': 1,
+        'text-border-color': neutral,
         padding: '28px',
         label: 'data(label)',
         color: fg,
@@ -215,8 +258,8 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         // mapGraphDataToCytoscape.formatEndLabel().
         'source-label': 'data(sourceEndLabel)',
         'target-label': 'data(targetEndLabel)',
-        'source-text-offset': 22,
-        'target-text-offset': 22,
+        'source-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('sourceEndLabel'), e.data('sourceArrow')),
+        'target-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('targetEndLabel'), e.data('targetArrow')),
         'font-size': 11,
         'font-family': 'ui-sans-serif, system-ui, sans-serif',
         color: fg,
@@ -278,6 +321,15 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'arrow-scale': 1.3,
       } as any,
     },
+    // Shared aggregation: the same diamond, hollow.
+    {
+      selector: 'edge[sourceArrow = "diamond-hollow"]',
+      style: { 'source-arrow-shape': 'diamond', 'source-arrow-fill': 'hollow', 'source-arrow-color': neutral, 'arrow-scale': 1.3 } as any,
+    },
+    {
+      selector: 'edge[targetArrow = "diamond-hollow"]',
+      style: { 'target-arrow-shape': 'diamond', 'target-arrow-fill': 'hollow', 'target-arrow-color': neutral, 'arrow-scale': 1.3 } as any,
+    },
     // Inheritance ("is-a") edge (#185) — UML generalization: a solid line with a
     // hollow triangle pointing at the superclass. Distinct from associations,
     // with no cardinality glyphs; labelled with the root's inheritance strategy.
@@ -303,6 +355,11 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'text-background-opacity': 0.9,
       } as any,
     },
+    // Realization: an inheritance edge to an interface, dashed.
+    {
+      selector: 'edge[edgeKind = "inheritance"][?realization]',
+      style: { 'line-style': 'dashed' } as any,
+    },
     // ── Physical (table) view ─────────────────────────────────────────────
     // FK edge: a solid arrow to the referenced table, labelled with the join
     // column(s). No cardinality glyphs.
@@ -312,7 +369,7 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         label: 'data(label)',
         'line-color': neutral,
         'line-opacity': 0.7,
-        'target-arrow-shape': 'triangle',
+        'target-arrow-shape': 'vee',
         'target-arrow-color': neutral,
         'source-label': '',
         'target-label': '',
@@ -376,17 +433,13 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         color: '#b45309',
       } as any,
     },
-    // Selected
-    {
-      selector: ':selected',
-      style: {
-        'background-color': primary,
-        color: primaryContent,
-        'border-color': primary,
-        'line-color': primary,
-        'target-arrow-color': primary,
-      } as any,
-    },
+  ];
+
+  // What the user is doing shows whatever the style of the element.
+  const states: StylesheetStyle[] = [
+    { selector: 'node:selected', style: { 'border-color': primary, 'border-width': 4, 'border-style': 'solid' } as any },
+    { selector: 'edge[labelShift]', style: { 'text-margin-y': 'data(labelShift)' } as any },
+    { selector: 'edge:selected', style: { 'line-color': primary, 'line-opacity': 1, 'source-arrow-color': primary, 'target-arrow-color': primary, width: 3 } as any },
     // Dimmed (search filter)
     {
       selector: '.dimmed',
@@ -401,26 +454,6 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'border-color': primary,
         'border-width': 4,
         'z-index': 10,
-      } as any,
-    },
-    // Expanded node — UML class compartment (header + separator + attribute list)
-    {
-      selector: 'node[?expanded]',
-      style: {
-        'text-valign': 'top',
-        'text-halign': 'center',
-        'text-margin-y': 6,
-        'font-size': 11,
-        'font-weight': 'normal',
-        'background-color': bgRaised,
-        'border-color': accent,
-        'border-width': 2,
-        'text-max-width': '220px',
-        'padding-top': '6px',
-        'padding-bottom': '6px',
-        'padding-left': '8px',
-        'padding-right': '8px',
-        color: fg,
       } as any,
     },
     // ── Focus mode (double-click / Focus button) ──────────────────────────
@@ -502,13 +535,13 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
   // Per-package colour applies to the bounding BOX (compound node), not to each
   // entity node — packages are delimited by a labelled box, so individual nodes
   // keep a uniform border.
+  const packages: StylesheetStyle[] = [];
   for (const [service, color] of Object.entries(serviceColorMap)) {
-    sheets.push({
+    packages.push({
       selector: `:parent[service = "${service}"]`,
       style: {
         'border-color': color,
-        'border-opacity': 0.9,
-        'border-width': 2,
+        'text-border-color': color,
       } as any,
     });
   }
@@ -516,19 +549,17 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
   // A faded package recedes through its own paint, never through `opacity`:
   // Cytoscape multiplies a parent's opacity into its children, which would fade
   // them twice. Placed after the per-package colours so it wins over them.
-  sheets.push({
+  states.push({
     selector: ':parent.dimmed, :parent.focus-dim',
     style: {
       opacity: 1,
       'background-opacity': 0.02,
       'border-opacity': 0.2,
       'text-opacity': 0.4,
+      'text-background-opacity': 0,
+      'text-border-opacity': 0.2,
     } as any,
   });
 
-  // Element Styles (#element-style): one selector per named style, after the base
-  // + pk selectors so `styleName` overrides the default node styling.
-  sheets.push(...buildElementStyleSelectors(elementStyles));
-
-  return sheets;
+  return [...base, ...packages, ...buildElementStyleSelectors(elementStyles, shapes), ...states];
 }

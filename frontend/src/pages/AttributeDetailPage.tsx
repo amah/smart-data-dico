@@ -168,7 +168,7 @@ const AttributeDetailPage = () => {
           <Breadcrumbs
             items={[
               { label: 'Home', path: '/' },
-              { label: 'packages', path: '/packages' },
+              { label: 'Tables', path: '/flat/packages' },
               { label: service ?? '', path: `/packages/${service}` },
               { label: entity.name, path: `/packages/${service}/entities/${entity.name}` },
               { label: attribute.name, path: `/packages/${service}/entities/${entity.name}/attributes/${attribute.name}` },

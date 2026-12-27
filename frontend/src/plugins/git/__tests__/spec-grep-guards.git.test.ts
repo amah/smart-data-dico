@@ -10,7 +10,7 @@
  *   - No file under frontend/src/ contains 'versionApi.' or 'gitApi.'.
  *   - bootstrap.ts contains name: 'git' exactly once.
  *   - dataDictionaryPlugin.ts registers exactly 7 data-dictionary.git.* commands
- *     and exactly 4 data-dictionary.publish.* commands.
+ *     and exactly 8 data-dictionary.publish.* commands.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -165,9 +165,9 @@ describe('#160 spec-grep — dataDictionaryPlugin command registrations', () => 
     expect(matches.length).toBe(7);
   });
 
-  it('dataDictionaryPlugin.ts registers exactly 4 data-dictionary.publish.* commands', () => {
+  it('dataDictionaryPlugin.ts registers exactly 8 data-dictionary.publish.* commands', () => {
     const content = read(DATA_DICTIONARY_PLUGIN);
     const matches = content.match(/ctx\.commands\.register\s*\(\s*'data-dictionary\.publish\./g) ?? [];
-    expect(matches.length).toBe(4);
+    expect(matches.length).toBe(8);
   });
 });

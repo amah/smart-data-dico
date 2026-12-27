@@ -5,10 +5,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode } from '../../../types';
+import type { UmlClassifier } from '../../../types/uml';
 import { applyElementStyles } from '../applyElementStyles';
 import { buildElementStyleSelectors } from '../cytoscapeStylesheet';
 import { compileStyleRules, type ElementStyle, type StyleRule } from '../../../utils/elementStyle';
+import { cls } from './fixtures';
 
 const STYLES: ElementStyle[] = [
   { name: 'aggregate-root', border: '#6366F1', emphasis: true, badge: 'AR' },
@@ -16,14 +17,13 @@ const STYLES: ElementStyle[] = [
   { name: 'reference' },
 ];
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const gnode = (id: string, entity: any): GraphNode => ({ id, label: entity.name, service: 'svc', data: entity } as any);
+const gnode = (id: string, { name, ...extra }: Partial<UmlClassifier> & { name: string }) => ({ ...cls(name, extra), id });
 const node = (id: string, type = 'entity'): ElementDefinition => ({ group: 'nodes', data: { id, type, label: id } });
 const fk = (source: string, target: string): ElementDefinition => ({ group: 'edges', data: { id: `${source}->${target}`, source, target, edgeKind: 'fk' } });
 
 describe('applyElementStyles', () => {
   it('stamps a style from the stereotype (same-named style)', () => {
-    const nodes = [gnode('a', { name: 'Order', stereotype: 'aggregate-root' })];
+    const nodes = [gnode('a', { name: 'Order', stereotypes: ['aggregate-root'] })];
     const els = applyElementStyles([node('a')], nodes, STYLES, []);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((els[0].data as any).styleName).toBe('aggregate-root');
@@ -46,8 +46,8 @@ describe('applyElementStyles', () => {
     expect(byId.addr).toBeUndefined(); // has an outgoing FK → not a reference
   });
 
-  it('honours an explicit system.style override', () => {
-    const nodes = [gnode('a', { name: 'X', metadata: [{ name: 'system.style', value: 'aggregate-root' }] })];
+  it('honours an explicit dico::View style', () => {
+    const nodes = [gnode('a', { name: 'X', appliedStereotypes: { 'dico::View': { style: 'aggregate-root' } } })];
     const els = applyElementStyles([node('a', 'jointable')], nodes, STYLES, []); // jointable, but override wins
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((els[0].data as any).styleName).toBe('aggregate-root');
@@ -62,16 +62,16 @@ describe('applyElementStyles', () => {
   });
 
   it('renders a style badge as a «tag» line on the node label', () => {
-    const nodes = [gnode('a', { name: 'Order', stereotype: 'aggregate-root' })];
+    const nodes = [gnode('a', { name: 'Order', stereotypes: ['aggregate-root'] })];
     const els = applyElementStyles([{ group: 'nodes', data: { id: 'a', type: 'entity', label: 'Order', displayLabel: 'Order' } }], nodes, STYLES, []);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = els[0].data as any;
     expect(d.styleBadge).toBe('AR');
-    expect(d.displayLabel).toBe('Order\n«AR»');
+    expect(d.displayLabel).toBe('«AR»\nOrder');
   });
 
   it('is a no-op when no styles are defined', () => {
-    const nodes = [gnode('a', { name: 'Order', stereotype: 'aggregate-root' })];
+    const nodes = [gnode('a', { name: 'Order', stereotypes: ['aggregate-root'] })];
     const els = applyElementStyles([node('a')], nodes, [], []);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((els[0].data as any).styleName).toBeUndefined();

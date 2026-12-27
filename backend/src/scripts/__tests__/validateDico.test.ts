@@ -13,21 +13,46 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { storageRegistry } from '../../storage/contract/StorageBackendToken.js';
+import { handWritten } from '../../uml/__tests__/handWritten.js';
 import { validateProject, Report, printReport } from '../validateDico.js';
 
 const SAMPLE_DIR = path.resolve(__dirname, '../../../../samples/eshop');
+const EARLIER_DIR = path.resolve(__dirname, '../../uml/__tests__/fixtures/eshop');
 
 afterEach(() => {
   storageRegistry.reset();
 });
 
 describe('validateDico', () => {
-  it('passes (0 errors) on the shipped eshop sample', async () => {
+  it.each([['the shipped eshop sample', SAMPLE_DIR], ['its earlier-format version', EARLIER_DIR]])('passes (0 errors) on %s', async (_, dir) => {
     const report = new Report();
-    await validateProject(SAMPLE_DIR, report);
+    await validateProject(dir, report);
     const errors = report.findings.filter(f => f.severity === 'error');
     expect(errors).toEqual([]);
     expect(report.errorCount).toBe(0);
+  });
+
+  it('checks a project in the UML format, and names its real files', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-uml-'));
+    const files = handWritten();
+    files.set('people/Customer.uml.yaml', files.get('people/Customer.uml.yaml')!.replace('sales::Address', 'sales::Nowhere'));
+    files.set('people/Broken.uml.yaml', 'package: people\npackagedElements: [');
+    for (const [file, text] of files) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    try {
+      const report = new Report();
+      await validateProject(dir, report);
+      expect(report.findings).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'uml.file', message: expect.stringContaining('people/Broken.uml.yaml') }),
+        expect.objectContaining({ code: 'uml.model', message: expect.stringContaining('sales::Nowhere') }),
+      ]));
+      const shown = report.findings.flatMap(f => (f.file ? [path.relative(dir, f.file)] : []));
+      expect(shown.filter(f => !fs.existsSync(path.join(dir, f)))).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   describe('on a deliberately-broken fixture', () => {

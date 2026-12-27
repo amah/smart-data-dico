@@ -1,8 +1,11 @@
+import { PANEL_WIDTH } from './diagramViewport';
 import { useEffect, useRef, useState } from 'react';
-import type { Attribute } from '../../types';
+import type { UmlProperty } from '../../types/uml';
+import { operationText } from '../../utils/umlElement';
 import type { InfoPanelData } from './CytoscapeGraph.types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE } from './useFormatPainter';
+import type { DiagramEnd } from './diagramModel';
 import { buildNodeInfo } from './nodeInfo';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 
@@ -10,8 +13,8 @@ interface CytoscapeInfoPanelProps {
   data: InfoPanelData;
   onClose: () => void;
   onNavigate?: (service: string, entity: string) => void;
-  /** Embeddable entities (name → attributes) for flattening @Embedded columns. */
-  embeddables?: Map<string, Attribute[]>;
+  /** Attributes of the embeddable classes, by id, to list the columns they add to a table. */
+  embeddables?: Map<string, UmlProperty[]>;
   /** Element styles for the Appearance picker (format painter). */
   styles?: ElementStyle[];
   /** Apply a style name (or null to clear) to this entity. */
@@ -34,7 +37,6 @@ interface CytoscapeInfoPanelProps {
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 760;
-const DEFAULT_WIDTH = 320;
 /** Share of the canvas height the phone sheet covers. */
 export const SHEET_FRACTION = 0.5;
 
@@ -46,7 +48,7 @@ export default function CytoscapeInfoPanel({
   const canMove = !!onMoveEntity && moveTargets.length > 0;
   const showActionsMenu = data.type === 'node' && (hasAppearance || !!onToggleHidden || canMove);
   const compact = useCompactScreen();
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [width, setWidth] = useState(PANEL_WIDTH);
   const draggingRef = useRef(false);
 
   useEffect(() => {
@@ -105,8 +107,8 @@ export default function CytoscapeInfoPanel({
               <button
                 onClick={() => onNavigate(data.service!, data.label)}
                 className="btn btn-ghost btn-xs btn-circle shrink-0"
-                title="View entity details"
-                aria-label="View entity details"
+                title="Open the entity page"
+                aria-label="Open the entity page"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M7 17 17 7M8 7h9v9" />
@@ -222,6 +224,11 @@ export default function CytoscapeInfoPanel({
         </div>
 
         {/* Entity description, right below the header. */}
+        {data.type === 'node' && (data.keywords?.length || data.isAbstract) && (
+          <p className="text-xs opacity-70 mb-2">
+            {[...(data.keywords?.length ? [`«${data.keywords.join(', ')}»`] : []), ...(data.isAbstract ? ['{abstract}'] : [])].join(' ')}
+          </p>
+        )}
         {data.type === 'node' && data.description && (
           <p className="text-xs opacity-70 whitespace-pre-wrap mb-3">{data.description}</p>
         )}
@@ -240,27 +247,60 @@ export default function CytoscapeInfoPanel({
           <div className="border-b border-base-300 mb-3" />
         )}
 
+        {data.type === 'node' && !!data.literals?.length && (
+          <div className="mb-3">
+            <h4 className="font-semibold text-sm mb-2">Literals ({data.literals.length})</h4>
+            <ul className="space-y-1">
+              {data.literals.map((l) => (
+                <li key={l.name} className="text-xs px-2 py-1 rounded bg-base-200">
+                  <span className="font-mono">{l.name}</span>
+                  {l.description && <span className="opacity-70"> {l.description}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Per-mode node detail (#188) — compact nodes, detail here. */}
         {data.type === 'node' && <NodeDetail data={data} embeddables={embeddables} />}
 
-        {data.type === 'edge' && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-sm">
-              <span className="font-mono">{data.sourceLabel}</span>
-              <span className="badge badge-sm">{data.sourceCardinality}</span>
-              <span>&rarr;</span>
-              <span className="badge badge-sm">{data.targetCardinality}</span>
-              <span className="font-mono">{data.targetLabel}</span>
-            </div>
-            <div className="text-xs opacity-60">
-              Cardinality: {data.sourceCardinality === 'many' ? 'N' : '1'}
-              :
-              {data.targetCardinality === 'many' ? 'N' : '1'}
-            </div>
+        {data.type === 'node' && data.viewMode !== 'physical' && !!data.operations?.length && (
+          <div className="mt-3">
+            <h4 className="font-semibold text-sm mb-2">Operations ({data.operations.length})</h4>
+            <ul className="space-y-1">
+              {data.operations.map((o) => (
+                <li key={o.id ?? o.name} title={o.description} className="text-xs px-2 py-1 rounded bg-base-200 font-mono break-words">
+                  {o.visibility === 'private' ? '- ' : '+ '}{operationText(o)}
+                </li>
+              ))}
+            </ul>
           </div>
+        )}
+
+        {/* Each end as UML writes it: what one entity calls the other. */}
+        {data.type === 'edge' && data.sourceEnd && data.targetEnd ? (
+          <dl className="space-y-3 text-sm">
+            <EndDetail from={data.sourceLabel} to={data.targetLabel} end={data.targetEnd} />
+            <EndDetail from={data.targetLabel} to={data.sourceLabel} end={data.sourceEnd} />
+          </dl>
+        ) : data.type === 'edge' && (
+          <p className="text-sm font-mono">{data.sourceLabel} &rarr; {data.targetLabel}</p>
         )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function EndDetail({ from, to, end }: { from?: string; to?: string; end: DiagramEnd }) {
+  const part = end.aggregation === 'composite' ? 'owned part' : end.aggregation === 'shared' ? 'shared part' : undefined;
+  return (
+    <div className="px-2 py-1.5 rounded bg-base-200">
+      <dt className="text-xs opacity-70">{from} has</dt>
+      <dd className="font-mono break-words">
+        {end.name ? `${end.name} : ` : ''}{to} [{end.multiplicity ?? '1'}]
+        {part && <span className="font-sans text-xs opacity-70"> {part}</span>}
+      </dd>
     </div>
   );
 }
@@ -274,7 +314,7 @@ function NodeDetail({
   embeddables,
 }: {
   data: InfoPanelData;
-  embeddables?: Map<string, Attribute[]>;
+  embeddables?: Map<string, UmlProperty[]>;
 }) {
   const info = buildNodeInfo(data.viewMode, data.attributes ?? [], data.constraints ?? [], embeddables);
 
@@ -340,7 +380,7 @@ function NodeDetail({
     );
   }
 
-  // Structural (default) — unchanged.
+  // Structural (default).
   if (info.attributes.length === 0) return null;
   return (
     <div>
@@ -351,9 +391,6 @@ function NodeDetail({
             {attr.primaryKey && <span className="badge badge-primary badge-xs">PK</span>}
             <span className="font-mono">{attr.name}</span>
             <span className="opacity-50 ml-auto">{attr.type}</span>
-            {/* Always reserve the required-marker slot so the type column aligns
-                whether or not the field is required. */}
-            <span className="text-error w-2 shrink-0 text-center">{attr.required ? '*' : ''}</span>
           </div>
         ))}
       </div>

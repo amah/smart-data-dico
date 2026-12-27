@@ -36,6 +36,7 @@ export default function StereotypeForm({ initialValues, knownDomains = [], onSub
   const [description, setDescription] = useState(initialValues?.description || '');
   const [domain, setDomain] = useState(initialValues?.domain || '');
   const [appliesTo, setAppliesTo] = useState<StereotypeTarget>(initialValues?.appliesTo || 'entity');
+  const [showInDiagrams, setShowInDiagrams] = useState(initialValues?.showInDiagrams !== false);
   const [definitions, setDefinitions] = useState<MetadataDefinition[]>(initialValues?.metadataDefinitions || []);
 
   const addDefinition = () => {
@@ -61,6 +62,7 @@ export default function StereotypeForm({ initialValues, knownDomains = [], onSub
       description,
       domain: domain.trim() || undefined,
       appliesTo,
+      showInDiagrams,
       metadataDefinitions: definitions.filter((d) => d.name),
     });
   };
@@ -135,6 +137,25 @@ export default function StereotypeForm({ initialValues, knownDomains = [], onSub
           </select>
         </div>
       </div>
+
+      {/* Diagrams draw entities only, so it would mean nothing for the others. */}
+      {appliesTo === 'entity' && (
+        <label className="flex items-start gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            className="checkbox checkbox-sm mt-0.5"
+            checked={showInDiagrams}
+            onChange={(e) => setShowInDiagrams(e.target.checked)}
+            aria-describedby="show-in-diagrams-hint"
+          />
+          <span>
+            <span className="label-text">Show in diagrams</span>
+            <span id="show-in-diagrams-hint" className="block text-xs text-base-content/70">
+              Turn this off when it only records data, such as a security level.
+            </span>
+          </span>
+        </label>
+      )}
 
       {/* Metadata Definitions */}
       <div>

@@ -1,196 +1,61 @@
-/**
- * nodeInfo.test.ts (#188)
- *
- * The info-panel payload differs by view mode:
- *   - logical: attribute ORM facts (@Id / @GeneratedValue / @Enumerated / @Embedded);
- *   - physical: columns (name + dbType) with PK/FK/UQ flags + constraints[];
- *   - structural: name · type · PK · required (unchanged).
- */
-import { describe, it, expect } from 'vitest';
-import type { Attribute, PhysicalConstraint } from '../../../types';
-import { AttributeType } from '../../../types';
-import { buildNodeInfo, logicalAttrFacts, physicalColumn, columnName, structuralTypeLabel } from '../nodeInfo';
+/** The details of a node differ by view (#188). */
+import { describe, expect, it } from 'vitest';
+import type { TableConstraint } from '../../../utils/umlElement';
+import { buildNodeInfo, columnName, logicalAttrFacts } from '../nodeInfo';
+import { attr, part } from './fixtures';
 
-const ID: Attribute = {
-  uuid: 'a1',
-  name: 'id',
-  description: '',
-  type: AttributeType.STRING,
-  required: true,
-  unique: true,
-  metadata: [
-    { name: 'isPrimaryKey', value: true },
-    { name: 'orm.generatedValue', value: 'UUID' },
-    { name: 'physical.dbType', value: 'uuid' },
-  ],
-};
-
-const STATUS: Attribute = {
-  uuid: 'a2',
-  name: 'status',
-  description: '',
-  type: AttributeType.ENUM,
-  required: true,
-  metadata: [
-    { name: 'orm.enumerated', value: 'STRING' },
-    { name: 'orm.javaType', value: 'OrderStatus' },
-    { name: 'physical.dbType', value: 'VARCHAR(32)' },
-  ],
-};
-
-const USER_ID: Attribute = {
-  uuid: 'a3',
-  name: 'userId',
-  description: '',
-  type: AttributeType.STRING,
-  required: true,
-  metadata: [
-    { name: 'isForeignKey', value: true },
-    { name: 'physical.columnName', value: 'user_id' },
-    { name: 'physical.dbType', value: 'uuid' },
-  ],
-};
-
-const CONSTRAINTS: PhysicalConstraint[] = [
-  { kind: 'unique', name: 'uq_order_no', columns: ['order_number'] },
-  { kind: 'foreignKey', name: 'fk_user', columns: ['user_id'], references: { table: 'users', columns: ['id'] } },
-  { kind: 'check', name: 'chk_total', expression: 'total >= 0' },
+const both = (column: object, property: object = {}) => ({ appliedStereotypes: { 'persistence::Column': { ...column }, 'persistence::MappedProperty': { ...property } } });
+const ID = attr('id', { isID: true, ...both({ type: 'uuid', unique: true }, { generatedValue: 'UUID' }) });
+const STATUS = attr('status', { type: { name: 'OrderStatus', id: 's', metaclass: 'Enumeration' }, multiplicity: '0..1', ...both({ type: 'VARCHAR(32)' }, { enumerated: 'STRING' }) });
+const USER_ID = attr('userId', both({ name: 'user_id', type: 'uuid' }));
+const ATTRS = [ID, STATUS, USER_ID];
+const CONSTRAINTS: TableConstraint[] = [
+  { kind: 'unique', name: 'uq_status', columns: ['status'], referencedColumns: [] },
+  { kind: 'foreignKey', name: 'fk_user', columns: ['user_id'], table: 'users', referencedColumns: ['id'] },
+  { kind: 'check', name: 'chk_total', columns: [], referencedColumns: [], expression: 'total >= 0' },
 ];
 
-describe('structuralTypeLabel', () => {
-  const objAttr = (javaType?: string): Attribute => ({
-    uuid: 'o1',
-    name: 'shippingAddress',
-    description: '',
-    type: AttributeType.OBJECT,
-    required: true,
-    metadata: javaType ? [{ name: 'orm.javaType', value: javaType }] : [],
-  });
-
-  it('replaces object with the embeddable type from orm.javaType', () => {
-    expect(structuralTypeLabel(objAttr('Address'))).toBe('Address');
-  });
-
-  it('keeps "object" when no orm.javaType is set', () => {
-    expect(structuralTypeLabel(objAttr())).toBe('object');
-  });
-
-  it('suffixes [] for array (collection) attributes', () => {
-    const arr: Attribute = {
-      uuid: 'a',
-      name: 'lines',
-      description: '',
-      type: AttributeType.ARRAY,
-      required: true,
-      items: { uuid: 'i', name: 'item', description: '', type: AttributeType.OBJECT, required: true, metadata: [{ name: 'orm.javaType', value: 'Address' }] },
-    };
-    expect(structuralTypeLabel(arr)).toBe('Address[]');
-  });
-
-  it('leaves scalar types untouched', () => {
-    expect(structuralTypeLabel(ID)).toBe('string');
-  });
+it('writes attributes as UML does, by default', () => {
+  const info = buildNodeInfo(undefined, ATTRS, CONSTRAINTS);
+  expect(info).toEqual({ mode: 'structural', attributes: [
+    { name: 'id', type: 'String', primaryKey: true },
+    { name: 'status', type: 'OrderStatus [0..1]', primaryKey: false },
+    { name: 'userId', type: 'String', primaryKey: false },
+  ] });
+  expect(buildNodeInfo('structural', ATTRS)).toEqual(info);
 });
 
-describe('logical facts', () => {
-  it('derives ORM annotations per attribute', () => {
-    expect(logicalAttrFacts(ID)).toEqual({ name: 'id', javaType: '', facts: ['@Id', '@GeneratedValue: UUID'] });
-    expect(logicalAttrFacts(STATUS)).toEqual({
-      name: 'status',
-      javaType: 'OrderStatus',
-      facts: ['@Enumerated: STRING'],
-    });
-  });
+it('tells how each attribute is mapped in the ORM view', () => {
+  expect(buildNodeInfo('logical', ATTRS)).toEqual({ mode: 'logical', attributes: [
+    { name: 'id', javaType: '', facts: ['@Id', '@GeneratedValue: UUID'] },
+    { name: 'status', javaType: 'OrderStatus', facts: ['@Enumerated: STRING'] },
+    { name: 'userId', javaType: '', facts: [] },
+  ] });
+  expect(logicalAttrFacts(part('address', 'Address'))).toEqual({ name: 'address', javaType: 'Address', facts: ['@Embedded'] });
 });
 
-describe('physical columns', () => {
-  it('uses physical.columnName, dbType and PK/FK/UQ flags', () => {
-    expect(columnName(USER_ID)).toBe('user_id');
-    const fkCols = new Set(['user_id']);
-    const uqCols = new Set(['order_number']);
-    expect(physicalColumn(ID, fkCols, uqCols)).toEqual({ name: 'id', dbType: 'uuid', flags: ['PK', 'UQ'] });
-    expect(physicalColumn(USER_ID, fkCols, uqCols)).toEqual({ name: 'user_id', dbType: 'uuid', flags: ['FK'] });
-  });
-});
+describe('the table view', () => {
+  const physical = (...args: Parameters<typeof buildNodeInfo>) => {
+    const info = buildNodeInfo(...args);
+    if (info.mode !== 'physical') throw new Error(info.mode);
+    return info;
+  };
 
-describe('buildNodeInfo dispatch', () => {
-  const attrs = [ID, STATUS, USER_ID];
-
-  it('logical → ORM facts', () => {
-    const info = buildNodeInfo('logical', attrs, CONSTRAINTS);
-    expect(info.mode).toBe('logical');
-    if (info.mode !== 'logical') throw new Error('mode');
-    expect(info.attributes.find((a) => a.name === 'id')!.facts).toContain('@Id');
-    expect((info as any).columns).toBeUndefined();
+  it('lists columns, flagged from their own data and from the constraints', () => {
+    const { columns, constraints } = physical('physical', ATTRS, CONSTRAINTS);
+    expect(columns).toEqual([
+      { name: 'id', dbType: 'uuid', flags: ['PK', 'UQ'] },
+      { name: 'status', dbType: 'VARCHAR(32)', flags: ['UQ'] },
+      { name: 'user_id', dbType: 'uuid', flags: ['FK'] },
+    ]);
+    expect(constraints.map((c) => c.label)).toEqual(['status', 'user_id → users(id)', 'total >= 0']);
+    expect(columnName(attr('plain'))).toBe('plain');
   });
 
-  it('physical → columns + constraints with flags from constraints[]', () => {
-    const info = buildNodeInfo('physical', attrs, CONSTRAINTS);
-    if (info.mode !== 'physical') throw new Error('mode');
-    // FK/UQ flags derived from constraint columns
-    expect(info.columns.find((c) => c.name === 'user_id')!.flags).toContain('FK');
-    expect(info.constraints.map((c) => c.kind).sort()).toEqual(['check', 'foreignKey', 'unique']);
-    const fk = info.constraints.find((c) => c.kind === 'foreignKey')!;
-    expect(fk.label).toContain('users');
-  });
-
-  it('physical → flattens an @Embedded field into the owner table columns', () => {
-    const shipping: Attribute = {
-      uuid: 's',
-      name: 'shippingAddress',
-      description: '',
-      type: AttributeType.OBJECT,
-      required: true,
-      metadata: [
-        { name: 'orm.embedded', value: true },
-        { name: 'orm.javaType', value: 'Address' },
-      ],
-    };
-    const addressFields: Attribute[] = [
-      { uuid: 'f1', name: 'fullName', description: '', type: AttributeType.STRING, required: true },
-      { uuid: 'f2', name: 'street', description: '', type: AttributeType.STRING, required: true },
-    ];
-    const embeddables = new Map([['Address', addressFields]]);
-    const info = buildNodeInfo('physical', [ID, shipping], [], embeddables);
-    if (info.mode !== 'physical') throw new Error('mode');
-    const names = info.columns.map((c) => c.name);
-    expect(names).toContain('id'); // plain column kept
-    expect(names).toContain('shippingAddress.fullName'); // embeddable flattened + prefixed
-    expect(names).toContain('shippingAddress.street');
-    expect(names).not.toContain('shippingAddress'); // not shown as a single object column
-  });
-
-  it('physical → leaves @Embedded as a single column when the embeddable is unknown', () => {
-    const shipping: Attribute = {
-      uuid: 's',
-      name: 'shippingAddress',
-      description: '',
-      type: AttributeType.OBJECT,
-      required: true,
-      metadata: [{ name: 'orm.embedded', value: true }, { name: 'orm.javaType', value: 'Address' }],
-    };
-    const info = buildNodeInfo('physical', [shipping], [], new Map()); // no embeddable index
-    if (info.mode !== 'physical') throw new Error('mode');
-    expect(info.columns.map((c) => c.name)).toEqual(['shippingAddress']);
-  });
-
-  it('structural → name · type · PK · required (unchanged shape)', () => {
-    const info = buildNodeInfo('structural', attrs, CONSTRAINTS);
-    if (info.mode !== 'structural') throw new Error('mode');
-    expect(info.attributes[0]).toEqual({ name: 'id', type: 'string', primaryKey: true, required: true });
-    expect((info as any).constraints).toBeUndefined();
-  });
-
-  it('undefined view mode defaults to structural', () => {
-    expect(buildNodeInfo(undefined, attrs).mode).toBe('structural');
-  });
-
-  it('payloads genuinely differ across modes', () => {
-    const l = buildNodeInfo('logical', attrs, CONSTRAINTS);
-    const p = buildNodeInfo('physical', attrs, CONSTRAINTS);
-    const s = buildNodeInfo('structural', attrs, CONSTRAINTS);
-    expect(l).not.toEqual(p);
-    expect(p).not.toEqual(s);
-    expect(l).not.toEqual(s);
+  it('shows the columns of a part, or the attribute when the part is unknown', () => {
+    const shipping = part('shippingAddress', 'Address');
+    const parts = new Map([['Address', [attr('fullName'), attr('street')]]]);
+    expect(physical('physical', [ID, shipping], [], parts).columns.map((c) => c.name)).toEqual(['id', 'shippingAddress.fullName', 'shippingAddress.street']);
+    expect(physical('physical', [shipping]).columns.map((c) => c.name)).toEqual(['shippingAddress']);
   });
 });

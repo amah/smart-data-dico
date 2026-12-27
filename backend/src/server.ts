@@ -10,7 +10,9 @@ import { config } from './kernel/config.js';
 import { initializeFileSystem, getFileRouter } from './adapters/EntityFileAdapter.js';
 import { createYamlFileInfoEnricher } from './adapters/YamlFileInfoEnricher.js';
 import { registerStorageBackend } from './storage/contract/registerStorageBackend.js';
+import { UmlStorageBackend } from './storage/uml/UmlStorageBackend.js';
 import { mcpClientRegistry } from './services/mcpClientRegistry.js';
+import { accessRules } from './middleware/accessRules.js';
 import { createAiChatBodyParser } from './middleware/aiChatBodyParser.js';
 export { registerStorageBackend };
 
@@ -54,6 +56,9 @@ app.use((req: Request, res: Response, next) => {
   });
   next();
 });
+
+// Before anything is read from the request, and before the routes of the framework, which have no login.
+app.use(accessRules);
 
 // AI chat includes accumulated messages and page context, so it needs more
 // room than Express's default 100 KB JSON parser. Parse it first with a scoped,
@@ -134,6 +139,7 @@ async function mountFrameworkRoutes() {
             ws: dictWs,
             projection,
             index: uuidIndex,
+            translate: (file) => (backend instanceof UmlStorageBackend ? backend.externalChange(file) : file),
           });
           await watcher.start();
           logger.info('RawFsWatcher started (slice 6e.2)');

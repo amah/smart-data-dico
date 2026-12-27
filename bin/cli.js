@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import { fileURLToPath } from 'url';
-import { dirname, join, resolve } from 'node:path';
-import { existsSync, mkdirSync, cpSync, writeFileSync, readFileSync } from 'fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'fs';
 import { homedir } from 'node:os';
 import { spawn, spawnSync } from 'child_process';
 import { createRequire } from 'node:module';
@@ -114,30 +114,16 @@ if (flags.validate !== undefined) {
 const port = flags.port || process.env.PORT || '3001';
 const dataDir = resolve(flags.dataDir || process.env.DATA_DIR || './data-dictionaries');
 
-// Bootstrap the project on first run. The layout matches the current
-// conventions:
-//   - `dico.config.json`       — project marker (#104)
-//   - `.dico/stereotypes.yaml` — project-level stereotypes (#104)
-// Packages and perspectives are created on demand — no empty subfolders.
+// Bootstrap an empty project in the UML format on first run. Same files as
+// `newProject` in backend/src/uml/projectFolder.ts. Packages are created on demand.
 if (!existsSync(dataDir)) {
   mkdirSync(dataDir, { recursive: true });
   console.log(`Created data directory: ${dataDir}`);
 
-  const dicoDir = join(dataDir, '.dico');
-  mkdirSync(dicoDir, { recursive: true });
-
-  const configPath = join(dataDir, 'dico.config.json');
-  if (!existsSync(configPath)) {
-    writeFileSync(configPath, JSON.stringify({ version: 1 }, null, 2) + '\n', 'utf-8');
-  }
-
-  // Default stereotypes are shipped under the bundled sample.
-  const defaultStereotypes = join(PKG_ROOT, 'samples', 'eshop', '.dico', 'stereotypes.yaml');
-  const targetStereotypes = join(dicoDir, 'stereotypes.yaml');
-  if (existsSync(defaultStereotypes) && !existsSync(targetStereotypes)) {
-    cpSync(defaultStereotypes, targetStereotypes);
-    console.log('Copied default stereotypes to .dico/stereotypes.yaml');
-  }
+  const folder = basename(dataDir);
+  const name = (folder === 'data-dictionaries' ? basename(dirname(dataDir)) : folder) || 'model';
+  writeFileSync(join(dataDir, 'dico.config.json'), JSON.stringify({ version: 1, format: 'uml' }, null, 2) + '\n', 'utf-8');
+  writeFileSync(join(dataDir, 'model.uml.yaml'), `model: ${JSON.stringify(name)}\numl: 2.5.1\n`, 'utf-8');
 }
 
 // Determine how to run the server:

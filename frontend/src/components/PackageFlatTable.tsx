@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flatPackages } from '../utils/packages';
+import { Link } from 'react-router-dom';
 import { entityApi, packageApi } from '../services/api';
 import { Package } from '../types';
+import { urlIn } from '../utils/areas';
+import ElementLinks from './ElementLinks';
 import {
   useStereotypeMetadata,
   getMetadataValue,
   setMetadataValue,
 } from '../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
+import TableHeader from './TableHeader';
 import {
   Button,
   Chip,
@@ -16,9 +21,7 @@ import {
   Field,
   fieldStyle,
   fieldStyleMono,
-  Input,
   MetadataField,
-  Toolbar,
 } from './ui';
 import type { ColumnDef } from './ui';
 
@@ -61,7 +64,7 @@ const PackageFlatTable = () => {
     setLoading(true);
     setError(null);
     try {
-      const pkgs: Package[] = await entityApi.getAllPackages();
+      const pkgs: Package[] = flatPackages(await entityApi.getAllPackages());
       setPackages(pkgs);
     } catch {
       setError('Failed to load packages. Please try again.');
@@ -103,7 +106,10 @@ const PackageFlatTable = () => {
     pkg: Package,
     patch: Partial<Package>,
   ) => {
-    await packageApi.updatePackage(pkg.name, [], patch);
+    const { name, ...others } = patch;
+    const [root, ...path] = pkg.name.split('/');
+    // The list shows a package inside another one by its path; only the last part is its name.
+    await packageApi.updatePackage(root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) });
     setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, ...patch } : p)));
   }, []);
 
@@ -113,7 +119,8 @@ const PackageFlatTable = () => {
     value: string | number | boolean,
   ) => {
     const nextMetadata = setMetadataValue(pkg.metadata, metaName, value);
-    await packageApi.updatePackage(pkg.name, [], { metadata: nextMetadata });
+    const [root, ...path] = pkg.name.split('/');
+    await packageApi.updatePackage(root, path, { metadata: nextMetadata });
     setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, metadata: nextMetadata } : p)));
   }, []);
 
@@ -130,6 +137,17 @@ const PackageFlatTable = () => {
         filterable: true,
         width: 'minmax(180px, 1.4fr)',
         accessor: (p) => p.name,
+        render: (p) => (
+          <Link
+            to={urlIn('tables', { package: p.name })}
+            onClick={(e) => e.stopPropagation()}
+            title={`List the entities of ${p.name}`}
+            className="inline-flex items-center min-h-6 hover:underline"
+            style={{ color: 'var(--accent)' }}
+          >
+            {p.name}
+          </Link>
+        ),
       },
       {
         key: 'description',
@@ -234,32 +252,7 @@ const PackageFlatTable = () => {
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
-      <Toolbar attached>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--fs-lg)',
-            fontWeight: 600,
-            color: 'var(--text)',
-          }}
-        >
-          Packages
-        </h1>
-        <span
-          className="mono"
-          style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}
-        >
-          {filtered.length} of {packages.length} · flat view
-        </span>
-        <Toolbar.Spacer />
-        <Input
-          icon="search"
-          size="sm"
-          placeholder="Search packages…"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.currentTarget.value)}
-          width={240}
-        />
+      <TableHeader title="Packages" shown={filtered.length} total={packages.length} search={searchTerm} onSearch={setSearchTerm}>
         {allColumns.length > 0 && (
           <ColumnChooser
             columns={chooserCols}
@@ -268,14 +261,13 @@ const PackageFlatTable = () => {
             label={`Metadata (${activeMetaCols.length})`}
           />
         )}
-      </Toolbar>
+      </TableHeader>
 
       {loading ? (
-        <EmptyState kind="loading" attached message="Loading packages…" />
+        <EmptyState kind="loading" message="Loading packages…" />
       ) : error ? (
         <EmptyState
           kind="error"
-          attached
           title="Failed to load packages"
           message={error}
           action={{ label: 'Retry', icon: 'sparkle', onClick: fetchPackages }}
@@ -290,7 +282,7 @@ const PackageFlatTable = () => {
           onRowClick={(p) => setEditing(p)}
           resizeKey="package-flat"
           stickyHeader
-          attached
+          maxHeight="none"
           emptyMessage={
             <EmptyState
               inline
@@ -398,7 +390,7 @@ const PackageSidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 480,
+          width: 'min(480px, 100vw)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -450,6 +442,7 @@ const PackageSidePanel = ({
             gap: 12,
           }}
         >
+          <ElementLinks package={pkg.name} />
           <Field label="Name">
             <input
               type="text"

@@ -9,6 +9,7 @@ import { AttributeType } from '../../types';
 import EntityHierarchyView from '../EntityHierarchyView';
 
 describe('EntityHierarchyView Component', () => {
+  // The title shows while loading too, so the tests wait for the entity's description.
   // Mock console.log to prevent test output pollution from button clicks
   const originalConsoleLog = console.log;
   beforeEach(() => {
@@ -92,7 +93,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Check if parent entity is rendered
@@ -155,7 +156,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Check if metadata is rendered
@@ -172,7 +173,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the edit button
@@ -191,7 +192,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the delete button
@@ -210,7 +211,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the add child button
@@ -229,7 +230,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the move up button
@@ -248,7 +249,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the move down button
@@ -267,7 +268,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the move left button
@@ -286,7 +287,7 @@ describe('EntityHierarchyView Component', () => {
 
     // Wait for hierarchy data to load
     await waitFor(() => {
-      expect(screen.getByText('Entity Hierarchy: Order')).toBeInTheDocument();
+      expect(screen.getByText('Order entity')).toBeInTheDocument();
     });
 
     // Find and click the move right button

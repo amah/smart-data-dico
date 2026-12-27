@@ -1,20 +1,26 @@
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { flatPackages } from '../utils/packages';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi } from '../services/api';
-import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine, type Package } from '../types';
+import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine } from '../types';
 import OrmMappingSection from './OrmMappingSection';
 import OrmInheritancePanel, { type EntityRef } from './OrmInheritancePanel';
 import EntityPhysicalSection from './EntityPhysicalSection';
 import RelationshipOrmOverview from './RelationshipOrmOverview';
 import ReviewComments from './ReviewComments';
 import LineageView from './LineageView';
-import MetadataEditor from './MetadataEditor';
+import EntityDefinitionEditor from './EntityDefinitionEditor';
+import UmlSummary from './UmlSummary';
 import AttributeList from './AttributeList';
 import RelationshipList from './RelationshipList';
 import EntityRulesList from '../plugins/data-dictionary/components/rules/EntityRulesList';
 import { EntityActionsTab } from '../plugins/data-dictionary/components/actions/EntityActionsTab';
 import { EntityEventsTab } from '../plugins/data-dictionary/components/events/EntityEventsTab';
 import { EntityStateMachinesTab } from '../plugins/data-dictionary/components/state-machines/EntityStateMachinesTab';
+import { withChanges } from '../utils/entityDefinition';
+import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
+import { typeText } from '../utils/umlElement';
+import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -28,7 +34,7 @@ import Breadcrumbs from './Breadcrumbs';
  * Grammar (Shell + Entity, see /design-system):
  *   - breadcrumb strip (home > packages > service > entity)
  *   - entity header: name in mono fs-2xl, bounded-context chip, counts
- *   - action cluster on the right (Clone / Visualize / Edit / status actions)
+ *   - action cluster on the right (Clone / Edit / status actions)
  *   - tabs: 8px 12px padding, 2px accent bottom border when active
  *
  * This is chrome only — every backend call, rule-fetch, and child-tab
@@ -61,17 +67,28 @@ const EntityDetail = (props: EntityDetailProps) => {
   // The ORM mapping form is shown only when ORM is "enabled" on the entity
   // (it already has orm.* metadata) or the user clicked Enable for this entity.
   const [showOrm, setShowOrm] = useState(false);
+  // The same entity in the UML model, read again after each load of the entity and each save of its behaviour.
+  const [behaviorSaves, setBehaviorSaves] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const umlVersion = useMemo(() => ({}), [entityData, behaviorSaves]);
+  const uml = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, umlVersion);
+  const umlTypes = useMemo(() => new Map((uml?.classifier.ownedAttributes ?? []).map((a) => [a.id ?? '', typeText(a)])), [uml]);
+  // Those of its package first, then those stored in other packages.
   const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const packageOfRelationship = useMemo(() => new Map((uml?.associations ?? []).map((a) => [a.id ?? '', a.package])), [uml]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('attributes');
+  // `?tab=` opens the page where a search result is.
+  const [searchParams] = useSearchParams();
+  const wantedTab = searchParams.get('tab') as TabId | null;
+  const [activeTab, setActiveTab] = useState<TabId>(wantedTab ?? 'attributes');
+  useEffect(() => { setActiveTab(wantedTab ?? 'attributes'); }, [wantedTab, service, entity]);
   const [impact, setImpact] = useState<ImpactAnalysis | null>(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [newEntityName, setNewEntityName] = useState('');
   const [newEntityDescription, setNewEntityDescription] = useState('');
   const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-  const [currentStereotype, setCurrentStereotype] = useState<Stereotype | null>(null);
   const [entityRules, setEntityRules] = useState<Rule[]>([]);
   const [entityActions, setEntityActions] = useState<Action[]>([]);
   const [entityEvents, setEntityEvents] = useState<Event[]>([]);
@@ -96,25 +113,6 @@ const EntityDetail = (props: EntityDetailProps) => {
       const response = await servicesApi.getEntitySchema(service, entity);
       setEntityData(response.data);
 
-      if (response.data?.stereotype) {
-        try {
-          const st = await stereotypeApi.getById(response.data.stereotype);
-          setCurrentStereotype(st);
-        } catch { /* ok */ }
-      }
-
-      try {
-        const rels = await relationshipApi.getPackageRelationships(service);
-        const entityUuid = response.data?.uuid;
-        if (entityUuid) {
-          setRelationships(rels.filter(
-            (r: Relationship) => r.source.entity === entityUuid || r.target.entity === entityUuid
-          ));
-        }
-      } catch {
-        setRelationships([]);
-      }
-
       setError(null);
     } catch (err) {
       // A 404 means the entity genuinely doesn't exist (a stale/bad deep link,
@@ -134,6 +132,20 @@ const EntityDetail = (props: EntityDetailProps) => {
       setLoading(false);
     }
   }, [service, entity]);
+
+  // An association can be stored in the package of either end, or in another.
+  useEffect(() => {
+    const uuid = entityData?.uuid;
+    if (!service || !uuid) return;
+    let cancelled = false;
+    const packages = [...new Set([service, ...packageOfRelationship.values()])];
+    Promise.all(packages.map((p) => relationshipApi.getPackageRelationships(p).catch(() => [] as Relationship[]))).then((lists) => {
+      if (cancelled) return;
+      const own = lists.flat().filter((r) => r.source.entity === uuid || r.target.entity === uuid);
+      setRelationships([...new Map(own.map((r) => [r.uuid, r])).values()]);
+    });
+    return () => { cancelled = true; };
+  }, [service, entityData, packageOfRelationship]);
 
   useEffect(() => {
     const isCreatePath = window.location.pathname.endsWith('/create');
@@ -269,19 +281,21 @@ const EntityDetail = (props: EntityDetailProps) => {
     } catch { /* ignore */ }
   };
 
+  /** Saves what differs from what was loaded, on the entity as it is now: others may have commented or added rules since. */
+  const saveChanges = async (next: Entity) => {
+    if (!service || !entityData) return;
+    const latest: Entity = (await servicesApi.getEntitySchema(service, entityData.name)).data;
+    await servicesApi.updateEntity(service, next.name, withChanges(latest, entityData, next));
+    await refreshEntity();
+  };
+
   // All entities (for the orm.extends picker + inheritance panel).
   useEffect(() => {
     let cancelled = false;
     entityApi.getAllPackages().then((pkgs) => {
       if (cancelled) return;
       const refs: EntityRef[] = [];
-      const walk = (list: Package[]) => {
-        for (const p of list || []) {
-          for (const e of p.entities || []) refs.push({ entity: e, service: p.name });
-          if (p.subPackages?.length) walk(p.subPackages);
-        }
-      };
-      walk(pkgs);
+      for (const p of flatPackages(pkgs)) for (const e of p.entities || []) refs.push({ entity: e, service: p.name });
       setOrmEntities(refs);
     }).catch(() => { /* best effort */ });
     return () => { cancelled = true; };
@@ -386,7 +400,7 @@ const EntityDetail = (props: EntityDetailProps) => {
   const tabs: TabDef[] = [
     { id: 'attributes',     label: 'Attributes',      count: attrCount },
     { id: 'relationships',  label: 'Relationships',   count: relCount },
-    { id: 'metadata',       label: 'Metadata' },
+    { id: 'metadata',       label: 'Definition' },
     { id: 'orm',            label: 'ORM' },
     { id: 'lineage',        label: 'Lineage' },
     { id: 'impact',         label: 'Impact' },
@@ -417,7 +431,7 @@ const EntityDetail = (props: EntityDetailProps) => {
             <Breadcrumbs
               items={[
                 { label: 'Home', path: '/' },
-                { label: 'packages', path: '/packages' },
+                { label: 'Tables', path: '/flat/packages' },
                 { label: service ?? '', path: `/packages/${service}` },
                 { label: entityData?.name ?? '', path: `/packages/${service}/entities/${entityData?.name}` },
               ]}
@@ -426,9 +440,9 @@ const EntityDetail = (props: EntityDetailProps) => {
           meta={
             <>
               <Chip tone="meta" className="mono">{service}</Chip>
-              <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-                {attrCount} attr · {relCount} rel
-              </span>
+              {[...umlKeywords(entityData?.kind, stereotypesOf(entityData ?? undefined), stereotypesById(stereotypes)), ...(entityData?.isAbstract ? ['abstract'] : [])].map((keyword) => (
+                <Chip key={keyword}>«{keyword}»</Chip>
+              ))}
               <Chip tone={statusTone as any} soft={statusTone !== 'neutral'}>{statusValue}</Chip>
             </>
           }
@@ -473,9 +487,6 @@ const EntityDetail = (props: EntityDetailProps) => {
                 </>
               )}
               <Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button>
-              <Link to={`/diagram/${service}/${entity}`} style={{ display: 'inline-flex' }}>
-                <Button size="sm" variant="ghost" icon="chart">Visualize</Button>
-              </Link>
               <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
                 <Button size="sm" variant="primary" icon="edit">Edit</Button>
               </Link>
@@ -566,6 +577,7 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityName={entityData.name}
             entityUuid={entityData.uuid}
             serviceName={service || ''}
+            umlTypes={umlTypes}
             onAttributeUpdated={() => fetchEntityData(false)}
           />
         )}
@@ -573,41 +585,25 @@ const EntityDetail = (props: EntityDetailProps) => {
         {activeTab === 'relationships' && entityData && (
           <RelationshipList
             relationships={relationships}
+            packageOf={packageOfRelationship}
+            entityUuid={entityData.uuid}
             entityName={entityData.name}
             serviceName={service || ''}
             onRelationshipUpdated={() => fetchEntityData(false)}
           />
         )}
 
-        {activeTab === 'metadata' && entityData && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <label style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>Stereotype:</label>
-              <select
-                style={{ ...fieldStyle, width: 240 }}
-                value={entityData.stereotype || ''}
-                onChange={(e) => {
-                  const st = stereotypes.find((s) => s.id === e.target.value) || null;
-                  setCurrentStereotype(st);
-                  setEntityData({ ...entityData, stereotype: e.target.value || undefined });
-                }}
-              >
-                <option value="">None</option>
-                {stereotypes.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-              {currentStereotype && (
-                <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-                  {currentStereotype.description}
-                </span>
-              )}
-            </div>
-            <MetadataEditor
-              entries={entityData.metadata || []}
-              stereotype={currentStereotype}
-              onChange={(entries) => setEntityData({ ...entityData, metadata: entries })}
+        {/* Stays while other tabs are open, with what isn't saved yet. */}
+        {entityData && (
+          <div hidden={activeTab !== 'metadata'}>
+            <EntityDefinitionEditor
+              key={entityData.uuid}
+              entity={entityData}
+              all={ormEntities.map((r) => r.entity)}
+              stereotypes={stereotypes}
+              onSave={saveChanges}
             />
+            {uml && <UmlSummary detail={uml} />}
           </div>
         )}
 
@@ -615,11 +611,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <EntityPhysicalSection
               metadata={entityData.metadata}
-              onSave={async (next) => {
-                if (!service || !entityData) return;
-                await servicesApi.updateEntity(service, entityData.name, { ...entityData, metadata: next });
-                await refreshEntity();
-              }}
+              onSave={(metadata) => saveChanges({ ...entityData, metadata })}
             />
             {(entityData.metadata || []).some(m => m.name.startsWith('orm.')) || showOrm ? (
               <>
@@ -628,11 +620,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                   defaultEditing
                   metadata={entityData.metadata}
                   entities={ormEntities.map(r => ({ uuid: r.entity.uuid, name: r.entity.name }))}
-                  onSave={async (next) => {
-                    if (!service || !entityData) return;
-                    await servicesApi.updateEntity(service, entityData.name, { ...entityData, metadata: next });
-                    await refreshEntity();
-                  }}
+                  onSave={(metadata) => saveChanges({ ...entityData, metadata })}
                 />
                 <OrmInheritancePanel current={entityData} all={ormEntities} />
               </>
@@ -736,7 +724,8 @@ const EntityDetail = (props: EntityDetailProps) => {
             entity={entityData}
             actions={entityActions}
             events={entityEvents}
-            onActionsChanged={fetchEntityActions}
+            classifier={uml?.classifier}
+            onActionsChanged={() => { fetchEntityActions(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
 
@@ -744,7 +733,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           <EntityEventsTab
             entity={entityData}
             events={entityEvents}
-            onEventsChanged={fetchEntityEvents}
+            onEventsChanged={() => { fetchEntityEvents(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
 
@@ -752,7 +741,8 @@ const EntityDetail = (props: EntityDetailProps) => {
           <EntityStateMachinesTab
             entity={entityData}
             machines={entityStateMachines}
-            onMachinesChanged={fetchEntityStateMachines}
+            classifier={uml?.classifier}
+            onMachinesChanged={() => { fetchEntityStateMachines(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
       </div>

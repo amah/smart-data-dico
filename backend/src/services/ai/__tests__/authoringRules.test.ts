@@ -8,7 +8,10 @@ import path from 'path';
 import { AUTHORING_RULES } from '../authoringRules.js';
 
 // Constructs that MUST appear in both the agent rules and the format spec.
-const CONSTRUCTS = ['system.hidden', 'system.style', 'hideRules', 'elementStyles', 'styleRules'];
+const CONSTRUCTS = [
+  'system.hidden', 'system.style', 'hideRules', 'elementStyles', 'styleRules',
+  'isAbstract', 'extends', 'implements', 'literals', 'multiplicity', 'aggregation', 'composite', '.dico/profiles/',
+];
 
 describe('AUTHORING_RULES', () => {
   it('covers the reserved keys + config sections and the core hard rules', () => {
@@ -22,5 +25,18 @@ describe('AUTHORING_RULES', () => {
   it('does not drift from docs/format-reference.md on the new constructs', () => {
     const doc = fs.readFileSync(path.resolve(process.cwd(), '../docs/format-reference.md'), 'utf8');
     for (const c of CONSTRUCTS) expect(doc).toContain(c);
+  });
+
+  it('names what docs/uml-format.md has around the classes', () => {
+    const doc = fs.readFileSync(path.resolve(process.cwd(), '../docs/uml-format.md'), 'utf8');
+    for (const c of ['Actor', 'UseCase', 'includes', 'extends', 'subjects', 'provided', 'realizations', 'manifestations', 'deployments', 'ExecutionEnvironment']) {
+      expect(AUTHORING_RULES).toContain(c);
+      expect(doc).toContain(c);
+    }
+  });
+
+  it('does not drift from the authoring skill on the UML constructs', () => {
+    const skill = fs.readFileSync(path.resolve(process.cwd(), '../docs/SKILL.md'), 'utf8');
+    for (const c of ['kind', 'isAbstract', 'extends', 'implements', 'literals', 'multiplicity', 'aggregation', '.dico/profiles/']) expect(skill).toContain(c);
   });
 });

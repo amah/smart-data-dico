@@ -1,0 +1,20 @@
+package: user-service
+packagedElements:
+  - metaclass: Association
+    id: 54c9d811-42ad-49da-89cd-59a5a07f8aa2
+    description: Profile belongs to a user
+    memberEnds:
+      - { name: user, type: User, multiplicity: 1 }
+      - { name: profile, type: Profile, multiplicity: 1 }
+  - metaclass: Association
+    id: ef4ee393-c257-4dc6-bf0a-dcc5f6708045
+    description: Wishlist owned by a user
+    memberEnds:
+      - { name: owner, type: User, multiplicity: 1 }
+      - { name: wishlists, type: Wishlist, multiplicity: "*" }
+  - metaclass: Association
+    id: 8b5507d7-5620-48b4-bc03-5246a0f6dab1
+    description: Wishlist contains products
+    memberEnds:
+      - { name: products, type: product-service::Product, multiplicity: "*" }
+      - { name: wishlists, type: Wishlist, multiplicity: "*" }

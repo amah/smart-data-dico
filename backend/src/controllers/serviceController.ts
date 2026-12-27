@@ -1,8 +1,11 @@
 import { Request, Response } from 'express';
 import { serviceService } from '../services/serviceService.js';
 import { logger } from '../utils/logger.js';
+import { sendFailure } from '../utils/sendFailure.js';
 import { Entity, Relationship } from '../models/EntitySchema.js';
 import { getSearchIndex, getSearchIndexHealth } from '../services/search/searchIndexService.js';
+import { modelToSearchDocs } from '../services/search/searchDocuments.js';
+import { readUmlModel } from '../services/umlModelService.js';
 
 /**
  * @swagger
@@ -23,7 +26,7 @@ export const getAllServices = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error('Error fetching services', error);
-    res.status(500).json({ message: 'Error fetching services', error });
+    sendFailure(res, 'Error fetching services', error);
   }
 };
 
@@ -60,7 +63,7 @@ export const getServiceEntities = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error fetching entities for service: ${req.params.service}`, error);
-    res.status(500).json({ message: 'Error fetching service entities', error });
+    sendFailure(res, 'Error fetching service entities', error);
   }
 };
 
@@ -86,7 +89,7 @@ export const getEntitySchema = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error fetching entity schema: ${error}`);
-    res.status(500).json({ message: 'Error fetching entity schema', error });
+    sendFailure(res, 'Error fetching entity schema', error);
   }
 };
 
@@ -117,7 +120,7 @@ export const createEntity = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error creating entity: ${error}`);
-    res.status(500).json({ message: 'Error creating entity', error });
+    sendFailure(res, 'Error creating entity', error);
   }
 };
 
@@ -160,7 +163,7 @@ export const updateEntity = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error updating entity: ${error}`);
-    res.status(500).json({ message: 'Error updating entity', error });
+    sendFailure(res, 'Error updating entity', error);
   }
 };
 
@@ -179,7 +182,7 @@ export const setEntityHidden = async (req: Request, res: Response) => {
     res.json({ message: hidden ? 'Entity hidden' : 'Entity shown', data: { service, entity, hidden } });
   } catch (error) {
     logger.error(`Error setting entity visibility: ${error}`);
-    res.status(500).json({ message: 'Error setting entity visibility', error });
+    sendFailure(res, 'Error setting entity visibility', error);
   }
 };
 
@@ -200,7 +203,7 @@ export const moveEntity = async (req: Request, res: Response) => {
     res.json({ message: 'Entity moved', data: { service, entity, targetPackage } });
   } catch (error) {
     logger.error(`Error moving entity: ${error}`);
-    res.status(500).json({ message: 'Error moving entity', error });
+    sendFailure(res, 'Error moving entity', error);
   }
 };
 
@@ -218,7 +221,7 @@ export const setEntityStyle = async (req: Request, res: Response) => {
     res.json({ message: 'Style set', data: { service, entity, style } });
   } catch (error) {
     logger.error(`Error setting entity style: ${error}`);
-    res.status(500).json({ message: 'Error setting entity style', error });
+    sendFailure(res, 'Error setting entity style', error);
   }
 };
 
@@ -252,7 +255,7 @@ export const deleteEntity = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error deleting entity: ${error}`);
-    res.status(500).json({ message: 'Error deleting entity', error });
+    sendFailure(res, 'Error deleting entity', error);
   }
 };
 
@@ -285,7 +288,7 @@ export const searchEntities = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error searching entities: ${error}`);
-    res.status(500).json({ message: 'Error searching entities', error });
+    sendFailure(res, 'Error searching entities', error);
   }
 };
 
@@ -314,6 +317,16 @@ export const suggestSearch = async (req: Request, res: Response) => {
   }
 };
 
+/** Everything that can be found, for a client that searches by itself while there is no index. */
+export const getSearchRecords = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: modelToSearchDocs(await readUmlModel()) });
+  } catch (error) {
+    logger.error(`Error listing what can be searched: ${error}`);
+    sendFailure(res, 'Error listing what can be searched', error);
+  }
+};
+
 export const submitEntity = async (req: Request, res: Response) => {
   try {
     const { service, entity } = req.params;
@@ -322,7 +335,7 @@ export const submitEntity = async (req: Request, res: Response) => {
     res.json({ message: 'Entity submitted for review' });
   } catch (error) {
     logger.error('Error submitting entity', error);
-    res.status(500).json({ message: 'Error submitting entity', error });
+    sendFailure(res, 'Error submitting entity', error);
   }
 };
 
@@ -334,7 +347,7 @@ export const approveEntity = async (req: Request, res: Response) => {
     res.json({ message: 'Entity approved' });
   } catch (error) {
     logger.error('Error approving entity', error);
-    res.status(500).json({ message: 'Error approving entity', error });
+    sendFailure(res, 'Error approving entity', error);
   }
 };
 
@@ -355,7 +368,7 @@ export const returnEntity = async (req: Request, res: Response) => {
     res.json({ message: 'Entity returned for revision' });
   } catch (error) {
     logger.error('Error returning entity', error);
-    res.status(500).json({ message: 'Error returning entity', error });
+    sendFailure(res, 'Error returning entity', error);
   }
 };
 
@@ -366,7 +379,7 @@ export const getEntityComments = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: comments });
   } catch (error) {
     logger.error('Error fetching comments', error);
-    res.status(500).json({ message: 'Error fetching comments', error });
+    sendFailure(res, 'Error fetching comments', error);
   }
 };
 
@@ -378,7 +391,7 @@ export const addEntityComment = async (req: Request, res: Response) => {
     res.status(201).json({ message: 'Comment added', data: result.comment });
   } catch (error) {
     logger.error('Error adding comment', error);
-    res.status(500).json({ message: 'Error adding comment', error });
+    sendFailure(res, 'Error adding comment', error);
   }
 };
 
@@ -390,7 +403,7 @@ export const resolveEntityComment = async (req: Request, res: Response) => {
     res.json({ message: 'Comment resolved' });
   } catch (error) {
     logger.error('Error resolving comment', error);
-    res.status(500).json({ message: 'Error resolving comment', error });
+    sendFailure(res, 'Error resolving comment', error);
   }
 };
 
@@ -401,7 +414,7 @@ export const getLineage = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: lineage });
   } catch (error) {
     logger.error(`Error getting lineage: ${error}`);
-    res.status(500).json({ message: 'Error getting lineage', error });
+    sendFailure(res, 'Error getting lineage', error);
   }
 };
 
@@ -412,7 +425,7 @@ export const getImpactAnalysis = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: impact });
   } catch (error) {
     logger.error(`Error getting impact analysis: ${error}`);
-    res.status(500).json({ message: 'Error getting impact analysis', error });
+    sendFailure(res, 'Error getting impact analysis', error);
   }
 };
 
@@ -434,7 +447,7 @@ export const getGraphData = async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error(`Error generating graph data: ${error}`);
-    res.status(500).json({ message: 'Error generating graph data', error });
+    sendFailure(res, 'Error generating graph data', error);
   }
 };
 
@@ -447,7 +460,7 @@ export const getPackageRelationships = async (req: Request, res: Response) => {
     res.json({ message: 'Success', data: relationships });
   } catch (error) {
     logger.error(`Error fetching relationships: ${error}`);
-    res.status(500).json({ message: 'Error fetching relationships', error });
+    sendFailure(res, 'Error fetching relationships', error);
   }
 };
 
@@ -465,7 +478,7 @@ export const createRelationship = async (req: Request, res: Response) => {
     res.status(201).json({ message: 'Relationship created successfully', data: result.relationship });
   } catch (error) {
     logger.error(`Error creating relationship: ${error}`);
-    res.status(500).json({ message: 'Error creating relationship', error });
+    sendFailure(res, 'Error creating relationship', error);
   }
 };
 
@@ -483,7 +496,7 @@ export const updateRelationship = async (req: Request, res: Response) => {
     res.json({ message: 'Relationship updated successfully' });
   } catch (error) {
     logger.error(`Error updating relationship: ${error}`);
-    res.status(500).json({ message: 'Error updating relationship', error });
+    sendFailure(res, 'Error updating relationship', error);
   }
 };
 
@@ -500,6 +513,6 @@ export const deleteRelationship = async (req: Request, res: Response) => {
     res.json({ message: 'Relationship deleted successfully' });
   } catch (error) {
     logger.error(`Error deleting relationship: ${error}`);
-    res.status(500).json({ message: 'Error deleting relationship', error });
+    sendFailure(res, 'Error deleting relationship', error);
   }
 };

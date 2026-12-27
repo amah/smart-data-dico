@@ -1,5 +1,7 @@
 import { cloneElement, isValidElement, ReactNode, useRef, useState, useSyncExternalStore, MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { authHeader } from '../utils/authHeader';
+import { stereotypesOf } from '../utils/uml';
 
 // Matches the same @-token shape the composer / mentions/search backend use.
 // One char letter prefix, then up to 29 word/hyphen chars.
@@ -9,7 +11,7 @@ interface EntityPreview {
   name: string;
   packageName: string;
   attributeCount: number;
-  stereotype?: string;
+  stereotypes: string[];
   status?: string;
 }
 
@@ -49,7 +51,7 @@ async function resolveEntity(name: string): Promise<void> {
   cache.set(key, { state: 'loading' });
   notify(key);
   try {
-    const searchRes = await fetch(`/api/ai/mentions/search?q=${encodeURIComponent(name)}`);
+    const searchRes = await fetch(`/api/ai/mentions/search?q=${encodeURIComponent(name)}`, { headers: authHeader() });
     if (!searchRes.ok) throw new Error(`mentions search ${searchRes.status}`);
     const searchJson = await searchRes.json();
     const ent = (searchJson?.data?.entities || []).find(
@@ -61,7 +63,7 @@ async function resolveEntity(name: string): Promise<void> {
       return;
     }
     const detailRes = await fetch(
-      `/api/services/${encodeURIComponent(ent.packageName)}/entities/${encodeURIComponent(ent.name)}`,
+      `/api/services/${encodeURIComponent(ent.packageName)}/entities/${encodeURIComponent(ent.name)}`, { headers: authHeader() },
     );
     if (!detailRes.ok) throw new Error(`entity ${detailRes.status}`);
     const detailJson = await detailRes.json();
@@ -72,7 +74,7 @@ async function resolveEntity(name: string): Promise<void> {
         name: ent.name,
         packageName: ent.packageName,
         attributeCount: Array.isArray(data?.attributes) ? data.attributes.length : 0,
-        stereotype: data?.stereotype,
+        stereotypes: stereotypesOf(data),
         status: data?.status,
       },
     });
@@ -163,9 +165,9 @@ export default function EntityMention({ name }: EntityMentionProps) {
           <span className="block mt-1.5">
             {resolved.attributeCount} {resolved.attributeCount === 1 ? 'attribute' : 'attributes'}
           </span>
-          {resolved.stereotype && (
+          {resolved.stereotypes.length > 0 && (
             <span className="block mt-0.5">
-              <span className="badge badge-xs badge-ghost">{resolved.stereotype}</span>
+              {resolved.stereotypes.map((id) => <span key={id} className="badge badge-xs badge-ghost mr-1">{id}</span>)}
             </span>
           )}
           {resolved.status && (

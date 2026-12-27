@@ -1,0 +1,36 @@
+package: order-service
+packagedElements:
+  - metaclass: Association
+    id: rel-order-item-001
+    description: Order has OrderItems
+    memberEnds:
+      - { name: items, type: OrderItem, multiplicity: "*", aggregation: composite }
+      - { name: order, type: Order, multiplicity: 1 }
+    appliedStereotypes:
+      persistence::MappedAssociation: { fetch: LAZY, cascade: ALL, orphanRemoval: true, mappedBy: order }
+  - metaclass: Association
+    id: rel-quote-order-001
+    description: Quote generates Order
+    memberEnds:
+      - { name: generatedOrder, type: Order, multiplicity: 1 }
+      - { name: quote, type: Quote, multiplicity: 1 }
+  - metaclass: Association
+    id: 638ccf12-7ee3-4055-b130-2b9776df1b76
+    description: Order placed by a user
+    memberEnds:
+      - { name: user, type: user-service::User, multiplicity: 1 }
+      - { name: orders, type: Order, multiplicity: "*" }
+    appliedStereotypes:
+      persistence::MappedAssociation: { fetch: LAZY, optional: false, owningEnd: order }
+  - metaclass: Association
+    id: a4b73d71-d4cb-46a5-910c-989a36300473
+    description: Order item references a product
+    memberEnds:
+      - { name: product, type: product-service::Product, multiplicity: 1 }
+      - { name: orderItems, type: OrderItem, multiplicity: "*" }
+  - metaclass: Association
+    id: 27d2940a-03b1-40f3-8bd7-540b8a0b33d3
+    description: Order item belongs to an order
+    memberEnds:
+      - { name: order, type: Order, multiplicity: 1 }
+      - { name: items, type: OrderItem, multiplicity: "*" }

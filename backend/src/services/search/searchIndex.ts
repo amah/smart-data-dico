@@ -16,7 +16,7 @@
  * `':memory:'`.
  *
  * **Lifecycle** mirrors `UuidIndex`: boot calls `rebuild()` once, then a
- * projection subscriber calls `reindexPackage()` / `removePackage()` on writes.
+ * projection subscriber calls `reindexPackage()` on writes.
  * All three consumers — the top-bar, `/api/search`, and the AI `searchModel`
  * tool — query one `search()` method.
  */
@@ -25,14 +25,15 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { STORAGE_DIR } from '../../utils/appDir.js';
 import { logger } from '../../utils/logger.js';
-import type { Package } from '../../models/Dictionary.js';
-import { packageToSearchDocs, KIND_TIER, type SearchDoc, type SearchKind } from './searchDocuments.js';
+import { KIND_TIER, type SearchDoc, type SearchKind } from './searchDocuments.js';
 
 /** Bump when the schema/tokenizer changes so an old on-disk index is dropped + rebuilt. */
 const SCHEMA_VERSION = 2;
 
 /** Each per-kind tier worsens the effective score by this much (bm25: lower = better). */
 const TIER_PENALTY = 0.5;
+/** Puts what is called exactly like the query first, however much else there is to say about it. */
+const EXACT_NAME_BONUS = 100;
 
 export interface SearchHit {
   id: string;
@@ -183,14 +184,14 @@ export class SearchIndex {
     }
   }
 
-  /** Full rebuild from the given loaded packages. Atomic (single transaction). */
-  rebuildFrom(packages: Package[]): void {
+  /** Full rebuild from the given documents. Atomic (single transaction). */
+  rebuildFrom(docs: SearchDoc[]): void {
     if (!this.ready) return;
     this.db.exec('BEGIN');
     try {
       this.db.exec('DELETE FROM docs');
       this.db.exec('DELETE FROM documentation_search_meta');
-      for (const pkg of packages) this.insertDocs(packageToSearchDocs(pkg));
+      this.insertDocs(docs);
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');
@@ -198,16 +199,16 @@ export class SearchIndex {
     }
   }
 
-  /** Replace all docs for one package (delete-then-insert). Used incrementally. */
-  reindexPackage(pkg: Package): void {
+  /** Replace all docs of one top-level package (delete-then-insert), with none for a deleted one. Used incrementally. */
+  reindexPackage(name: string, docs: SearchDoc[]): void {
     if (!this.ready) return;
     this.db.exec('BEGIN');
     try {
       this.db.prepare(
         "DELETE FROM docs WHERE (package = ? OR instr(package, ? || '/') = 1) AND kind NOT IN ('document','documentation-chunk')",
-      ).run(pkg.name, pkg.name);
+      ).run(name, name);
       this.db.prepare(`DELETE FROM documentation_search_meta WHERE search_doc_id NOT IN (SELECT id FROM docs)`).run();
-      this.insertDocs(packageToSearchDocs(pkg));
+      this.insertDocs(docs);
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');
@@ -228,12 +229,6 @@ export class SearchIndex {
       this.db.exec('ROLLBACK');
       throw e;
     }
-  }
-
-  /** Drop every doc for a package (on package delete). */
-  removePackage(name: string): void {
-    if (!this.ready) return;
-    this.db.prepare("DELETE FROM docs WHERE package = ? OR instr(package, ? || '/') = 1").run(name, name);
   }
 
   /** Total indexed docs (test/health). */
@@ -293,14 +288,15 @@ export class SearchIndex {
     const sql = `SELECT id, kind, package, entityName, route, documentUuid, chunkId,
         headingPath, sourcePath, status, language, scope, name, description,
         bm25(docs, 0,0,0,0,0,0,0,0,0,0,0,0, 10.0, 2.0, 4.0) AS bm,
+        lower(name) = ? AS exact,
         snippet(docs, 13, '[', ']', '…', 8) AS snip
       FROM docs WHERE ${where.join(' AND ')}
-      ORDER BY bm LIMIT ?`;
-    const rows = this.db.prepare(sql).all(...params, limit * 3) as Array<{
+      ORDER BY exact DESC, bm LIMIT ?`;
+    const rows = this.db.prepare(sql).all(query.trim().toLowerCase(), ...params, limit * 3) as Array<{
       id: string; kind: SearchKind; package: string; entityName: string; route: string;
       documentUuid: string; chunkId: string; headingPath: string; sourcePath: string;
       status: string; language: string; scope: string;
-      name: string; description: string; bm: number; snip: string;
+      name: string; description: string; bm: number; exact: number; snip: string;
     }>;
 
     return rows
@@ -312,7 +308,7 @@ export class SearchIndex {
         package: r.package,
         entityName: r.entityName,
         route: r.route,
-        score: r.bm + (KIND_TIER[r.kind] ?? 4) * TIER_PENALTY,
+        score: r.bm + (KIND_TIER[r.kind] ?? 4) * TIER_PENALTY - r.exact * EXACT_NAME_BONUS,
         snippet: r.snip || r.name,
         documentUuid: r.documentUuid || undefined,
         chunkId: r.chunkId || undefined,

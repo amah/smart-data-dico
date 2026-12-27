@@ -1,5 +1,6 @@
 import { GitFilesystemStorageBackend, type IWorkspaceManager } from '../git/GitFilesystemStorageBackend.js';
 import { InMemoryStorageBackend } from '../memory/InMemoryStorageBackend.js';
+import { UmlStorageBackend } from '../uml/UmlStorageBackend.js';
 import { storageRegistry } from './StorageBackendToken.js';
 import { wsId, type WorkspaceId } from './types.js';
 import type { IStorageBackend } from './IStorageBackend.js';
@@ -32,6 +33,9 @@ export function selectedBackendKind(): BackendKind {
  *   `getFileRouter()` and the git plugin both consume it for /fs and /api/git routes
  *   — those routes are independent of IStorageBackend.
  *
+ * Either is wrapped in UmlStorageBackend, which does nothing until the project
+ * is in the UML format.
+ *
  * Extracted into its own module so tests can import this function directly
  * without triggering Express app construction (which happens at the top of
  * server.ts via module-level side effects).
@@ -39,13 +43,14 @@ export function selectedBackendKind(): BackendKind {
 export function registerStorageBackend(workspaceManager: IWorkspaceManager): IStorageBackend {
   const kind = selectedBackendKind();
   if (kind === 'memory') {
-    const backend = new InMemoryStorageBackend();
-    seedFromDisk(backend, config.dataDir, wsId('dictionaries'));
+    const files = new InMemoryStorageBackend();
+    seedFromDisk(files, config.dataDir, wsId('dictionaries'));
+    const backend = new UmlStorageBackend(files);
     storageRegistry.setBackend(backend);
     logger.info('Storage backend: memory (seeded from disk)', { dataDir: config.dataDir });
     return backend;
   }
-  const backend = new GitFilesystemStorageBackend(workspaceManager);
+  const backend = new UmlStorageBackend(new GitFilesystemStorageBackend(workspaceManager));
   storageRegistry.setBackend(backend);
   logger.info('Storage backend: git');
   return backend;

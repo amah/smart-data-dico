@@ -1,9 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { isCompactScreen } from '../../hooks/useCompactScreen';
-import { fitPadding } from './diagramViewport';
+import { fitPadding, showBesidePanel } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
-import type { Attribute } from '../../types';
 import { setFade } from './fadeLayers';
 
 interface InteractionState {
@@ -87,15 +86,16 @@ export function useCytoscapeInteractions(
 
         // Direct neighbours → compact name + key-facts subtitle.
         hood.nodes().not(node).forEach((n) => {
-          if (n.isParent?.()) return;
+          // With its attributes shown, a count of them says nothing new.
+          if (n.isParent?.() || n.data('compartments')) return;
           const header = (n.data('displayLabel') as string) || (n.data('label') as string) || '';
           const subtitle = focusSubtitle(n.data('pkCount') || 0, n.data('attrCount') || 0);
           n.style({ label: `${header}\n${subtitle}`, 'font-size': 11 });
         });
       });
 
-      // Animate the camera to the neighbourhood (outside the batch).
-      cy.animate({ fit: { eles: hood, padding: 80 } }, { duration: 400 });
+      // Bring the neighbourhood into view. On phones the details sheet does it.
+      if (!isCompactScreen()) showBesidePanel(cy, hood);
 
       // Focused entity → full detail in the info panel (clean, per-mode #188).
       setTooltip(null); // drop any lingering hover tooltip
@@ -163,8 +163,8 @@ export function useCytoscapeInteractions(
         label: edge.data('label') || 'Relationship',
         sourceLabel: sourceNode.data('label'),
         targetLabel: targetNode.data('label'),
-        sourceCardinality: edge.data('sourceCardinality'),
-        targetCardinality: edge.data('targetCardinality'),
+        sourceEnd: edge.data('sourceEnd'),
+        targetEnd: edge.data('targetEnd'),
       });
     };
 
@@ -276,9 +276,13 @@ function nodePanelData(node: any): InfoPanelData {
     label: node.data('label'),
     service: node.data('service'),
     description: node.data('description'),
-    attributes: node.data('attributes') as Attribute[],
+    attributes: node.data('attributes'),
+    operations: node.data('operations'),
     viewMode: node.data('viewMode'),
     constraints: node.data('constraints'),
+    keywords: node.data('keywords'),
+    isAbstract: node.data('isAbstract'),
+    literals: node.data('literals'),
     styleName: node.data('styleName'),
     hidden: node.data('hidden') === true,
   };

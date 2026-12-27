@@ -43,7 +43,7 @@ describe('dataDictionaryPlugin — DIFF_SERVICE_TOKEN bootstrap (#155-diff crite
     const service = ctx.resolve<DiffService>(DIFF_SERVICE_TOKEN);
 
     expect(service).toBeTruthy();
-    expect(typeof service.getLogical).toBe('function');
+    expect(typeof service.getChanges).toBe('function');
     expect(typeof service.getPhysicalConfig).toBe('function');
     expect(typeof service.getPhysicalForService).toBe('function');
     expect(typeof service.getPhysicalAll).toBe('function');

@@ -18,11 +18,12 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../../../test/setup';
 import type { Action } from '../../../../../types';
 import type { Entity } from '../../../../../types';
+import type { UmlClassifier, UmlOperation } from '../../../../../types/uml';
 import { EntityActionsTab } from '../EntityActionsTab';
 
-vi.mock('../ActionFlowDiagram', () => ({
-  ActionFlowDiagram: ({ action }: { action: Action }) => (
-    <div data-testid="action-flow-diagram">{action.name} flow diagram</div>
+vi.mock('../../../../../components/BehaviorDiagram/BehaviorDiagram', () => ({
+  BehaviorDiagram: ({ behavior }: { behavior: { operation: UmlOperation } }) => (
+    <div data-testid="activity-diagram">activity of {behavior.operation.name}</div>
   ),
 }));
 
@@ -98,16 +99,17 @@ describe('EntityActionsTab', () => {
   });
 
   it('switches an expanded action between list and diagram views', () => {
-    render(<EntityActionsTab entity={entity} actions={[makeAction()]} onActionsChanged={noop} />);
+    const classifier: UmlClassifier = { metaclass: 'Class', name: 'Order', package: 'orders', ownedOperations: [{ id: 'act-001', name: 'cancel' }] };
+    render(<EntityActionsTab entity={entity} actions={[makeAction()]} classifier={classifier} onActionsChanged={noop} />);
 
     fireEvent.click(screen.getByText('cancel'));
     fireEvent.click(screen.getByRole('button', { name: 'Diagram' }));
 
-    expect(screen.getByTestId('action-flow-diagram')).toHaveTextContent('cancel flow diagram');
+    expect(screen.getByTestId('activity-diagram')).toHaveTextContent('activity of cancel');
     expect(screen.getByRole('button', { name: 'Diagram' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    expect(screen.queryByTestId('action-flow-diagram')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('activity-diagram')).not.toBeInTheDocument();
   });
 
   // ── AC: Clicking a row opens the editor side panel ──────────────────────────

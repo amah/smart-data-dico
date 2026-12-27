@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   getDerivedTypes, putDerivedTypes, getHideRules, putHideRules,
-  getElementStyles, putElementStyles, getStyleRules, putStyleRules,
+  getElementStyles, putElementStyles, getShapes, putShapes, getStyleRules, putStyleRules,
 } from '../../controllers/dicoConfigController.js';
 import { UserRole } from '../../middleware/auth.js';
 import { authorizeJwt } from '../../middleware/jwtAuth.js';
@@ -21,6 +21,8 @@ router.put('/api/config/hide-rules', WRITE, putHideRules);
 // Element styles + style rules (#element-style) — `dico.config.json.elementStyles[]`/`styleRules[]`
 router.get('/api/config/element-styles', getElementStyles);
 router.put('/api/config/element-styles', WRITE, putElementStyles);
+router.get('/api/config/shapes', getShapes);
+router.put('/api/config/shapes', WRITE, putShapes);
 router.get('/api/config/style-rules', getStyleRules);
 router.put('/api/config/style-rules', WRITE, putStyleRules);
 export default router;

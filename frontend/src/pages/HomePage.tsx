@@ -2,18 +2,17 @@
  * Home / Packages landing — Phase 4.4 redesign.
  *
  * Grammar (Home / Packages):
- *   - workspace KPI strip: 4 tiles (Quality · Integrity · Open diff ·
+ *   - workspace KPI strip: 4 tiles (Quality · Integrity · Unsaved changes ·
  *     Physical sync)
  *   - package cards in a 3-col auto-fit grid (minmax(320px, 1fr), 16px
  *     gap). Primary action "Open"; Diagram demoted to a ghost icon
  *     button; other actions live in a kebab Menu.
- *   - "Recently viewed" band below, keyed off the existing
- *     useRecentPackages store.
+ *   - the user's favorites and recent items, above the packages
  *
  * KPI data sources:
  *   - Quality      → commands.run('data-dictionary.quality.getReport') → overall %
  *   - Integrity    → commands.run('data-dictionary.integrity.getReport') → count of severity=error
- *   - Open diff    → commands.run('data-dictionary.git.getStatus') → uncommitted file count
+ *   - Unsaved      → commands.run('data-dictionary.git.getStatus') → uncommitted file count
  *   - Physical sync → placeholder (— "not run") until the Phase 6
  *     drift job is wired up
  */
@@ -22,7 +21,10 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { entityApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
-import { getRecentPackages } from '../hooks/useRecentPackages';
+import { BookmarkRow } from '../components/BookmarkMenu';
+import { useBookmarks } from '../hooks/useBookmarks';
+import { stereotypesOf } from '../utils/uml';
+import { urlIn } from '../utils/areas';
 import {
   Button,
   Chip,
@@ -37,7 +39,7 @@ type SortKey = 'name' | 'entities' | 'rels' | 'quality';
 
 interface PackageCardEntity {
   name: string;
-  stereotype?: string;
+  stereotypes: string[];
   description?: string;
 }
 
@@ -122,7 +124,7 @@ const HomePage = () => {
             relationshipCount: rels.length,
             entities: entities.map(e => ({
               name: e.name,
-              stereotype: e.stereotype,
+              stereotypes: stereotypesOf(e),
               description: e.description,
             })),
             cases: (cases as Array<{ uuid: string; name: string; description?: string }>).map(c => ({
@@ -218,10 +220,7 @@ const HomePage = () => {
     return sorted;
   }, [packages, filter, sortKey]);
 
-  const recents = useMemo(
-    () => getRecentPackages().filter(name => packages.some(p => p.name === name)),
-    [packages],
-  );
+  const { bookmarks } = useBookmarks();
 
   return (
     <div className="flex flex-col gap-4" style={{ padding: 12 }}>
@@ -286,15 +285,15 @@ const HomePage = () => {
           )}
         />
         <KpiTile
-          label="Open diff"
+          label="Unsaved changes"
           icon="branch"
           valueRender={() => kpis.openDiff === null
             ? <Unknown />
             : <span style={{ color: kpis.openDiff > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>{kpis.openDiff}</span>}
-          href="/version/history"
+          href="/diff/logical"
           extra={kpis.openDiff !== null && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>
-              {kpis.openDiff === 0 ? 'clean working tree' : `${kpis.openDiff} uncommitted`}
+              {kpis.openDiff === 0 ? 'everything is saved' : `file${kpis.openDiff === 1 ? '' : 's'} to save`}
             </span>
           )}
         />
@@ -319,32 +318,14 @@ const HomePage = () => {
         <EmptyState />
       ) : (
         <>
-          {/* Recently viewed */}
-          {recents.length > 0 && (
-            <div>
-              <div
-                className="uppercase"
-                style={{
-                  fontSize: 'var(--fs-xs)',
-                  color: 'var(--text-subtle)',
-                  letterSpacing: '0.06em',
-                  fontWeight: 600,
-                  marginBottom: 6,
-                }}
-              >
-                Recently viewed
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {recents.map((name) => (
-                  <Link key={name} to={`/packages/${name}`}>
-                    <Chip tone="meta" className="mono">
-                      <Icon name="folder" size={10} /> <span style={{ marginLeft: 4 }}>{name}</span>
-                    </Chip>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {([['Favorites', bookmarks?.favorites, true], ['Recent', bookmarks?.recent, false]] as const).map(([title, list, removable]) => list && list.length > 0 && (
+              <section key={title} aria-label={title}>
+                <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-lg)', fontWeight: 600 }}>{title}</h2>
+                <ul className="list-none m-0 p-0" style={{ fontSize: 'var(--fs-sm)' }}>{list.map((b) => <BookmarkRow key={b.key} bookmark={b} removable={removable} />)}</ul>
+              </section>
+            ))}
+          </div>
 
           {/* Toolbar */}
           <Toolbar>
@@ -508,6 +489,7 @@ const SortSelect = ({ value, onChange }: { value: SortKey; onChange: (v: SortKey
   >
     <Icon name="sort" size={12} />
     <select
+      aria-label="Sort packages by"
       value={value}
       onChange={(e) => onChange(e.target.value as SortKey)}
       style={{
@@ -564,7 +546,7 @@ const buildChipEntries = (pkg: PackageCard): ChipEntry[] => {
     a.name.localeCompare(b.name);
 
   const aggregates = pkg.entities
-    .filter(e => e.stereotype === 'aggregate-root')
+    .filter(e => e.stereotypes.includes('aggregate-root'))
     .slice()
     .sort(byName)
     .map<ChipEntry>(e => ({
@@ -589,7 +571,7 @@ const buildChipEntries = (pkg: PackageCard): ChipEntry[] => {
     }));
 
   const others = pkg.entities
-    .filter(e => e.stereotype !== 'aggregate-root')
+    .filter(e => !e.stereotypes.includes('aggregate-root'))
     .slice()
     .sort(byName)
     .map<ChipEntry>(e => ({
@@ -768,8 +750,8 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
             Open
           </Button>
         </Link>
-        <Link to={`/packages/${pkg.name}?view=graph`}>
-          <Button size="md" variant="ghost" icon="chart" iconOnly aria-label="Diagram" />
+        <Link to={urlIn('diagrams', { package: pkg.name })}>
+          <Button size="md" variant="ghost" icon="diagram" iconOnly aria-label="Diagram" />
         </Link>
         <Menu
           align="end"
@@ -781,7 +763,7 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
           {({ close }) => (
             <div>
               <MenuItem href={`/packages/${pkg.name}`} onClose={close}>Open</MenuItem>
-              <MenuItem href={`/packages/${pkg.name}?view=graph`} onClose={close}>Diagram</MenuItem>
+              <MenuItem href={urlIn('diagrams', { package: pkg.name })} onClose={close}>Diagram</MenuItem>
               <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>
               <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>
             </div>

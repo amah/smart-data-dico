@@ -21,6 +21,7 @@ vi.mock('../../components/Breadcrumbs', () => ({
 vi.mock('../../components/Footer', () => ({
   default: () => <footer data-testid="footer">Footer</footer>,
 }));
+vi.mock('../../components/ProjectProblems', () => ({ default: () => null }));
 vi.mock('../../plugins/ai-assistance/components/AIChatPanel', () => ({
   default: ({ open }: { open: boolean }) => open ? <div data-testid="ai-panel">AI</div> : null,
 }));

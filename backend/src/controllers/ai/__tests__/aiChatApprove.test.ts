@@ -15,7 +15,7 @@
 import express, { type Express } from 'express';
 import request from 'supertest';
 
-import { aiChatApprove } from '../../aiController';
+import { aiChatApprove, modeFor } from '../../aiController';
 import { awaitApproval } from '../approvalRegistry';
 
 function buildApp(): Express {
@@ -85,5 +85,29 @@ describe('POST /api/ai/chat/approve — aiChatApprove', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.ok).toBe(false);
+  });
+});
+
+describe('who may approve, and who may change anything', () => {
+  const as = (id: string) => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { (req as { user?: object }).user = { id }; next(); });
+    app.post('/approve', aiChatApprove);
+    return app;
+  };
+
+  it('lets only the user of the chat approve', async () => {
+    const body = { streamId: 's', toolCallId: 't', decision: 'approve' };
+    const waiter = awaitApproval('s', 't', 'ann');
+    expect((await request(as('bob')).post('/approve').send(body)).status).toBe(404);
+    expect((await request(buildApp()).post('/api/ai/chat/approve').send(body)).status).toBe(404);
+    expect((await request(as('ann')).post('/approve').send(body)).status).toBe(200);
+    await expect(waiter).resolves.toBe('approve');
+  });
+
+  it('gives viewers no mode that changes something', () => {
+    expect(['designer', undefined, 'ask', 'review'].map((mode) => modeFor('viewer', mode))).toEqual(['ask', 'ask', 'ask', 'review']);
+    expect(modeFor('editor', undefined)).toBe('designer');
   });
 });

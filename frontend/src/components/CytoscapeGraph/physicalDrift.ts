@@ -17,8 +17,8 @@
  * Pure functions of (nodes, edges, tableIndex) — unit-tested in isolation.
  */
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNode, GraphEdge } from '../../types';
-import { readMetaString } from './elementMeta';
+import { tableConstraints, tagText } from '../../utils/umlElement';
+import type { DiagramEdge, DiagramNode } from './diagramModel';
 
 export interface DriftPair {
   sourceId: string;
@@ -43,14 +43,14 @@ export function pairKey(a: string, b: string): string {
  * and shouldn't be reported as drift either way.
  */
 export function resolveFkPairs(
-  nodes: GraphNode[],
+  nodes: DiagramNode[],
   tableIndex: Map<string, string>,
 ): DriftPair[] {
   const pairs: DriftPair[] = [];
   for (const node of nodes) {
-    const fks = (node.data?.constraints ?? []).filter((c) => c.kind === 'foreignKey');
+    const fks = tableConstraints(node.data?.ownedRules).filter((c) => c.kind === 'foreignKey');
     for (const fk of fks) {
-      const refTable = fk.references?.table;
+      const refTable = fk.table;
       if (!refTable) continue;
       const targetId = tableIndex.get(refTable);
       if (!targetId || targetId === node.id) continue;
@@ -62,18 +62,18 @@ export function resolveFkPairs(
 
 /**
  * Logical relationship pairs eligible for FK backing. Many-to-many
- * relationships (`orm.joinTable`) are excluded — their integrity is enforced by
+ * relationships (those with a join table) are excluded — their integrity is enforced by
  * the join table's FKs, not a direct constraint, so they are never "not enforced".
  */
-export function logicalPairs(edges: GraphEdge[]): DriftPair[] {
+export function logicalPairs(edges: DiagramEdge[]): DriftPair[] {
   return edges
-    .filter((e) => !readMetaString(e.metadata, 'orm.joinTable'))
+    .filter((e) => !tagText(e, 'persistence::MappedAssociation', 'joinTable'))
     .map((e) => ({ sourceId: e.source, targetId: e.target }));
 }
 
 export function detectDrift(
-  nodes: GraphNode[],
-  edges: GraphEdge[],
+  nodes: DiagramNode[],
+  edges: DiagramEdge[],
   tableIndex: Map<string, string>,
 ): DriftResult {
   const fkPairs = resolveFkPairs(nodes, tableIndex);

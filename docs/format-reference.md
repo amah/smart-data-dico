@@ -1,6 +1,8 @@
-# Data Dictionary Format Reference
+# Data Dictionary Format Reference (earlier format)
 
-This is the authoritative, human-readable reference for the on-disk format of a Smart Data Dictionary project. It consolidates what was previously spread across `CLAUDE.md`, `docs/deployment.md`, the TypeScript models, and the `samples/eshop/` fixture.
+> New projects use the UML format, described in `uml-format.md` and marked by `"format": "uml"` in `dico.config.json`. The app still opens and saves projects in the format below, and can convert them (**Convert to UML…** in the project menu).
+
+This is the authoritative, human-readable reference for the earlier on-disk format of a Smart Data Dictionary project. It consolidates what was previously spread across `CLAUDE.md`, `docs/deployment.md`, the TypeScript models, and the sample project.
 
 A project is **file-based**: a folder tree of YAML and JSON, version-controlled with git. There is no database. The format is defined by the TypeScript models under `backend/src/models/` — this document explains them; those files (and their JSON Schema validators) are the source of truth if the two ever disagree.
 
@@ -19,6 +21,7 @@ my-project/                          # Project root (named anything)
 ├── .dico/                           # Project-level system files
 │   ├── stereotypes.yaml             # Legacy metadata-schema store (often `[]` — see §8)
 │   ├── metadata.yaml                # (optional) model-level metadata (#94)
+│   ├── profiles/                    # UML profiles = custom metamodels (§8.1)
 │   ├── schemas/                     # Schema-entities = stereotype defs (#165)
 │   │   └── <slug>.entity.yaml
 │   └── diagrams/                    # Saved diagram layouts
@@ -170,6 +173,7 @@ entities:
     name: Order                                   # required
     description: A customer purchase
     stereotype: aggregate-root                    # optional; name/id of a stereotype (§8)
+    additionalStereotypes: [secured]              # optional; further ones, also on relationships and their ends
     status: approved                              # draft | submitted | approved | returned
     attributes:                                   # required (may be empty)
       - uuid: d1a14e8a-745d-4997-8b7a-dc4fa49025d9
@@ -207,6 +211,34 @@ entities:
 Each attribute carries its own `uuid`, so renames never break references.
 
 > **Legacy fields.** The eshop sample's `Order.model.yaml` still carries pre-migration fields (`id`, `microservice`, `version`, and an inline `relationships:` block on the entity using a `name`/`type`/`target`/`inverseName` shape). These are tolerated on read but are **not** part of the canonical `Entity` model — new entities should use `uuid` and define relationships at package level (§6).
+
+### 3.1 UML structure on entities
+
+All optional. An entity without these is a plain UML class.
+
+| Field | Value | Meaning |
+|---|---|---|
+| `kind` | `class` (default) \| `interface` \| `dataType` \| `enumeration` | UML classifier kind |
+| `isAbstract` | `true` \| `false` | Has no direct instances |
+| `extends` | list of entity uuids or names | Generalization. Parents must be of the same kind. Used instead of `orm.extends` (§14) when both are present |
+| `implements` | list of entity uuids or names | Realization. Each must be of kind `interface` |
+| `literals` | list of `{ name, description? }` | Values of an `enumeration` |
+
+```yaml
+entities:
+  - uuid: …
+    name: Person
+    extends: [Party]          # uuids are safer: they survive a rename
+    implements: [Payable]
+    attributes: []
+  - uuid: …
+    name: Currency
+    kind: enumeration
+    literals: [{ name: EUR }, { name: USD }]
+    attributes: []
+```
+
+An attribute can't use an `enumeration` entity as its type yet. For that, use a derived type with an `enum` domain (§2.1).
 
 ---
 
@@ -258,7 +290,7 @@ Package-level, in a `relationships:` section (conventionally `relationships.mode
 
 Two shapes coexist (`Relationship`):
 
-- **Preferred (#99): symmetric `ends[]`** — exactly two ends, each `{ entity, cardinality, role? }`. `role` is the navigation property name **at that entity** for reaching the other end.
+- **Preferred (#99): symmetric `ends[]`** — exactly two ends, each `{ entity, cardinality, role? }`. `role` is the navigation property name **at that entity** for reaching the other end. Diagrams follow UML and write it next to the entity it reaches: Order's `items` stands beside OrderItem. When only one end has a role, an arrow points at the entity it reaches.
 - **Legacy: `source` + `target`** — asymmetric `{ entity, cardinality, name? }`. Retained as a fallback; resolvers prefer `ends[]` when present and synthesize it from `source`/`target` otherwise (`normalizeRelationshipEnds`).
 
 ```yaml
@@ -272,7 +304,20 @@ relationships:
     # source/target may also be present for backward compatibility
 ```
 
-`cardinality` is `one` or `many`. A relationship may also carry a `stereotype` (whose `appliesTo` must be `relationship`) and `metadata`.
+### 6.1 Multiplicity and aggregation
+
+Each end can also carry two optional UML fields:
+
+- **`multiplicity`**: how many of *this end's entity* go with one of the other: `1`, `"*"`, `0..1`, `1..*`, `2..5`. Quote a lone `"*"`, which YAML reserves. `cardinality` can then be left out, because it is worked out from the multiplicity, which wins if they disagree.
+- **`aggregation`**: set on the end of the *whole*. `composite` owns its parts, `shared` only groups them. A composite end needs multiplicity `1` or `0..1`, and only one end can be the whole. `stereotype: composition` on an end is the older spelling of `composite` and still works.
+
+```yaml
+    ends:
+      - { entity: 96a3ac78-…, multiplicity: 1,    role: items, aggregation: composite }   # Order owns its items
+      - { entity: c30df0bf-…, multiplicity: 1..*, role: order }                           # at least one item
+```
+
+Without a `multiplicity`, `cardinality` is `one` or `many`. A relationship may also carry a `stereotype` (whose `appliesTo` must be `relationship`) and `metadata`.
 
 ---
 
@@ -320,7 +365,61 @@ entities:
 ```
 
 - The reserved metadata key `displayName` holds the human-readable name when it differs from the slug (`aggregate-root` → `Aggregate Root`).
+- The reserved metadata key `showInDiagrams: false` marks a stereotype that only records data, such as a security level. Diagrams then show neither its name nor its look; forms, lists, search and checks still do. In `.dico/stereotypes.yaml` and in profiles it is a field of the stereotype.
+- An element's stereotypes are `stereotype` followed by `additionalStereotypes`. Their fields all go in the element's one `metadata` list, so a field with the same name in two of them is one value. The first one that diagrams show and that has a look gives the element its look.
 - **UUID stability:** schema-entity UUIDs are generated once at migration time, committed to git, and never regenerated.
+
+### 8.1 UML and profiles
+
+Models are based on UML. The YAML in this document stays the storage format; UML gives it its meaning. Each stereotype extends a UML metaclass:
+
+| `appliesTo` in a schema-entity | UML metaclass |
+|---|---|
+| `entity` | `Classifier` (any `kind`, §3.1) |
+| `attribute` | `Property` |
+| `relationship` | `Association` |
+| `package` | `Package` |
+| `model` | `Model` |
+
+A **profile** is a named set of stereotypes, and is how you add a custom metamodel. It can only extend UML, not add concepts unrelated to it.
+
+- **Built-in:** `ddd`. It takes effect when `dico.config.json` has `"profiles": ["ddd"]`, or when a project profile extends it.
+- **Project:** `.dico/profiles/<name>.yaml` (`.yml` and `.json` also work). These always take effect.
+
+```yaml
+# .dico/profiles/shop.yaml
+name: shop                       # lower-case words joined by dashes
+label: Shop
+extends: ddd                     # uml (default), a profile, or a list
+stereotypes:
+  - name: priced-aggregate       # what elements store in `stereotype:`
+    label: Priced Aggregate
+    description: An aggregate that carries an amount.
+    specializes: aggregate-root  # inherits metaclass, properties and notation
+    properties:                  # UML tagged values; stored in the element's `metadata`
+      - { name: currency, type: string, required: true }
+    notation:                    # how diagrams draw it
+      badge: PA
+      border: warning
+  - name: secured
+    appliesTo: Classifier
+    showInDiagrams: false        # only records data; true by default, and inherited
+    properties:
+      - { name: security-level, type: string, required: true }
+  - name: sku
+    appliesTo: Property          # needed when there is no `specializes`
+```
+
+- `properties[].type` is one of the metadata types: `string`, `number`, `boolean`, `date`, `flag`, `rule`, `enum` (with its values in `enum`), `object` (with `fields`), `array` (with `items`).
+- `shapes` defines outlines for the `shape` and `icon` of notations: `{ name, label?, path, viewBox? }`, as in `dico.config.json` (see `element-style.md`).
+- `notation` takes the fields of an element style (§2.2) except `name`, `label` and `default`. An `elementStyles[]` entry named after the stereotype replaces it.
+- A stereotype for `Class` doesn't fit an entity of another `kind` (§3.1). Use `Interface`, `DataType`, `Enumeration`, or `Classifier` for any kind.
+- `isAbstract: true` makes a stereotype a base for others only.
+- A project stereotype (`.dico/schemas`) with the same id as a profile's wins wherever stereotypes are listed. Stereotypes that specialize it still inherit from the profile's version.
+- A profile with an error is ignored, as are those extending it, and the validator reports it. The other profiles still work.
+- Metaclasses the dictionary can't stereotype yet, such as `Component` or `Operation`, are accepted with a warning.
+
+Profiles are edited on the **Metamodel** page (`/metamodel`), which also lists the UML core. `GET /api/metamodel?format=yaml` returns everything as YAML.
 
 ### 7.1 Reserved `system.*` metadata keys
 
@@ -369,19 +468,21 @@ The Integrity page (`/integrity`) is the single pane that shows validation, cons
 
 ## 10. Cases (business views)
 
-A **case** (`Case` in `EntitySchema.ts`; the concept formerly called "perspective") is a business view over a subset of the model, resolved by BFS from root entities with path-based annotations. Lives in a `cases:` section, conventionally `<Name>.case.yaml`.
+A **case** (`Case` in `EntitySchema.ts`; the concept formerly called "perspective") is a business view over a subset of the model. It holds its root entities, the parts they are made of (composition, and attributes typed by another class), and what is added with `traverse: true`. Paths are entity names joined with `/`, from a root (`<package>::<name>` for a second neighbour with the same name); a field's name can come last, for an annotation. Lives in a `cases:` section, conventionally `<Name>.case.yaml`.
 
 ```yaml
 cases:
   - uuid: 5a5b54d5-ce57-4af6-a47f-f369351d05f4
     name: Ordering
     description: Order lifecycle business process
-    rootEntities: [96a3ac78-d30b-4bf5-bb61-bf3174212f6c]   # entity UUIDs to start BFS
-    maxDepth: 5
+    rootEntities: [96a3ac78-d30b-4bf5-bb61-bf3174212f6c]   # entity UUIDs to start from
+    maxDepth: 5                                             # levels of parts that come along (10 by default)
     nodes:                                                  # path-scoped annotations
+      - path: Order/User
+        traverse: true         # add this linked entity, with its parts; false leaves a part out
+      - path: Order/Quote
+        exclude: true          # don't list it at all
       - path: Order/totalAmount
-        traverse: false        # set the frontier (stop expanding here)
-        exclude:  false        # drop this path
         metadata:
           - { name: consistency-rule, value: Must equal sum of line items, severity: error }
     metadata: []
@@ -497,7 +598,7 @@ The model already carries the *structural* facts (entity/table names, column nam
 | `orm.package` | string | class package (`@Entity` FQN) |
 | `orm.className` | string | class-name override (default: entity name) |
 | `orm.embeddable` / `orm.mappedSuperclass` | flag | `@Embeddable` / `@MappedSuperclass` |
-| `orm.extends` | entity name or uuid | supertype (inheritance) — must resolve to an entity |
+| `orm.extends` | entity name or uuid | supertype — must resolve to an entity. Prefer `extends` on the entity (§3.1) |
 | `orm.inheritanceStrategy` | `SINGLE_TABLE` \| `JOINED` \| `TABLE_PER_CLASS` | `@Inheritance` (on the root) |
 | `orm.discriminatorColumn` / `orm.discriminatorValue` | string | `@DiscriminatorColumn` / `@DiscriminatorValue` |
 | `orm.idClass` / `orm.embeddedId` | string / attr name | composite key |
@@ -703,5 +804,5 @@ when any error is found (warnings alone exit 0). Script:
 - `CLAUDE.md` — architecture overview and the concept-level rationale (#85, #106, #107).
 - `docs/deployment.md` — desktop vs. server file layout and configuration.
 - `docs/api-reference.md` + Swagger UI at `/api-docs` — the REST surface.
-- `samples/eshop/` — a complete worked project exercising every section above.
+- `backend/src/uml/__tests__/fixtures/eshop/` — a complete worked project exercising every section above. `samples/eshop/` is the same project in the UML format.
 - `backend/src/models/` — the TypeScript types and JSON Schema validators that define this format.

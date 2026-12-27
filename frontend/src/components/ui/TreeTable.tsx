@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import Icon from './Icon';
@@ -120,6 +121,8 @@ export interface TreeTableRow<Row> {
   isExpanded: boolean;
   /** No-op when hasChildren is false. */
   toggle: () => void;
+  /** Named by the button that opens and closes it. */
+  label?: string;
 }
 
 export interface TreeTableProps<Row> {
@@ -127,6 +130,8 @@ export interface TreeTableProps<Row> {
   /** Pre-flattened, in render order. Caller owns expansion state. */
   rows: TreeTableRow<Row>[];
   getRowKey: (row: Row) => string | number;
+  /** Says what the table is about, for screen readers. */
+  label?: string;
   /** Column that owns the chevron + indent. Cell content from `render`/accessor
    *  is wrapped automatically. */
   treeColumnKey: string;
@@ -161,6 +166,7 @@ function TreeTable<Row>({
   rows,
   getRowKey,
   treeColumnKey,
+  label,
   resizeKey,
   stickyHeader,
   stickyFirstColumn,
@@ -194,7 +200,8 @@ function TreeTable<Row>({
     // At the very top there's nothing scrolled out of view — hide the bar so
     // it doesn't just duplicate the first visible row.
     if (scroller.scrollTop < 4) { setTopRow(null); return; }
-    const header = scroller.querySelector('[role="columnheader"]') as HTMLElement | null;
+    // The last row of headers: above it is that of the groups, when there are metadata columns.
+    const header = scroller.querySelector<HTMLElement>('[data-ttheader]');
     if (!header) return;
     const headerRect = header.getBoundingClientRect();
     // Distance from the scroll container's top to the header's bottom = where
@@ -202,13 +209,14 @@ function TreeTable<Row>({
     setHeaderOffset(Math.max(0, headerRect.bottom - scroller.getBoundingClientRect().top));
     const cutoff = headerRect.bottom + 1;
     const cells = scroller.querySelectorAll<HTMLElement>('[data-ttrowkey]');
-    let foundKey: string | null = null;
-    for (const cell of cells) {
-      if (cell.getBoundingClientRect().bottom > cutoff) {
-        foundKey = cell.getAttribute('data-ttrowkey');
-        break;
-      }
+    // They are from top to bottom, and there can be thousands: halve what is left each time.
+    let [low, high] = [0, cells.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (cells[middle].getBoundingClientRect().bottom > cutoff) high = middle;
+      else low = middle + 1;
     }
+    const foundKey = cells[low]?.getAttribute('data-ttrowkey');
     setTopRow(foundKey != null ? rowByKey.get(foundKey) ?? null : null);
   }, [renderStickyPath, rowByKey]);
 
@@ -224,12 +232,27 @@ function TreeTable<Row>({
 
   const stickyPathContent = renderStickyPath ? renderStickyPath(topRow) : null;
 
-  const initialDragWidth = useCallback((col: ColumnDef<Row>): number => {
-    const override = columnWidths[col.key];
-    if (override !== undefined) return override;
-    if (typeof col.width === 'number') return col.width;
-    return 160;
-  }, [columnWidths]);
+  /** Up and down go from row to row; right opens a row, left closes it or goes to the one above it. */
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement;
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey || target.closest('input, select, textarea')) return;
+    const at = rows.findIndex((tr) => String(getRowKey(tr.row)) === target.closest('[data-ttrow]')?.getAttribute('data-ttrow'));
+    if (at < 0) return;
+    const goTo = (from: number, step: number, isIt: (tr: TreeTableRow<Row>) => boolean = () => true) => {
+      for (let i = from; rows[i]; i += step) {
+        const cell = isIt(rows[i]) && [...scrollRef.current!.querySelectorAll<HTMLElement>('[data-ttrowkey]')].find((c) => c.dataset.ttrowkey === String(getRowKey(rows[i].row)));
+        const first = cell && cell.querySelector<HTMLElement>('button, a');
+        if (first) return first.focus();
+      }
+    };
+    e.preventDefault();
+    const { hasChildren, isExpanded, toggle, indent } = rows[at];
+    if (e.key === 'ArrowDown') goTo(at + 1, 1);
+    else if (e.key === 'ArrowUp') goTo(at - 1, -1);
+    else if (e.key === 'ArrowRight') { if (hasChildren && !isExpanded) toggle(); else if (hasChildren) goTo(at + 1, 1); }
+    else if (hasChildren && isExpanded) toggle();
+    else goTo(at - 1, -1, (tr) => tr.indent < indent);
+  };
 
   const standardCols = columns.filter(c => (c.group ?? 'standard') === 'standard');
   const metadataCols = columns.filter(c => (c.group ?? 'standard') === 'metadata');
@@ -267,10 +290,15 @@ function TreeTable<Row>({
       }}
     >
       <div
-        role="table"
+        role="treegrid"
+        aria-label={label}
+        onKeyDown={onKeyDown}
         style={{
           display: 'grid',
           gridTemplateColumns: gridTemplate,
+          // As wide as its columns, or the first one is let go of when scrolling past the edge of the page.
+          width: 'max-content',
+          minWidth: '100%',
           fontSize: 'var(--fs-md)',
           color: 'var(--text)',
         }}
@@ -281,7 +309,7 @@ function TreeTable<Row>({
               role="columnheader"
               style={{
                 gridColumn: `1 / span ${standardCols.length}`,
-                padding: '6px 10px',
+                ...GROUP_CELL,
                 fontSize: 'var(--fs-xs)',
                 color: 'var(--text-subtle)',
                 letterSpacing: '0.06em',
@@ -289,7 +317,7 @@ function TreeTable<Row>({
                 background: 'var(--bg-subtle)',
                 borderBottom: '1px solid var(--border)',
                 fontWeight: 600,
-                ...(stickyHeader ? { position: 'sticky', top: 0, zIndex: 11 } : null),
+                ...(stickyHeader ? { position: 'sticky', top: 0, zIndex: 14 } : null),
               }}
             >
               {GROUP_LABEL.standard}
@@ -298,7 +326,7 @@ function TreeTable<Row>({
               role="columnheader"
               style={{
                 gridColumn: `${standardCols.length + 1} / span ${metadataCols.length}`,
-                padding: '6px 10px',
+                ...GROUP_CELL,
                 fontSize: 'var(--fs-xs)',
                 color: 'var(--meta-label)',
                 letterSpacing: '0.06em',
@@ -307,7 +335,7 @@ function TreeTable<Row>({
                 borderBottom: '1px solid var(--border)',
                 borderLeft: '1px dashed var(--meta-border)',
                 fontWeight: 600,
-                ...(stickyHeader ? { position: 'sticky', top: 0, zIndex: 11 } : null),
+                ...(stickyHeader ? { position: 'sticky', top: 0, zIndex: 14 } : null),
               }}
             >
               {GROUP_LABEL.metadata}
@@ -320,7 +348,7 @@ function TreeTable<Row>({
             <ColumnHeaderCell
               key={col.key}
               col={col}
-              onStartResize={resizable ? (e) => startResize(col.key, initialDragWidth(col), e) : undefined}
+              onStartResize={resizable ? (e) => startResize(col.key, e.currentTarget.parentElement!.offsetWidth, e) : undefined}
               stickyTop={stickyHeader ? (hasMeta ? GROUP_ROW_HEIGHT : 0) : undefined}
               stickyLeft={stickyFirstColumn && col.key === firstDataColKey}
             />
@@ -331,7 +359,7 @@ function TreeTable<Row>({
               col={col}
               meta
               metaFirst={i === 0}
-              onStartResize={resizable ? (e) => startResize(col.key, initialDragWidth(col), e) : undefined}
+              onStartResize={resizable ? (e) => startResize(col.key, e.currentTarget.parentElement!.offsetWidth, e) : undefined}
               stickyTop={stickyHeader ? (hasMeta ? GROUP_ROW_HEIGHT : 0) : undefined}
             />
           ))}
@@ -340,23 +368,17 @@ function TreeTable<Row>({
         {renderStickyPath && stickyPathContent && (
           <div role="row" style={{ display: 'contents' }}>
             <div
+              role="gridcell"
               style={{
                 gridColumn: `1 / span ${totalCols}`,
                 position: 'sticky',
                 top: headerOffset,
-                left: stickyFirstColumn ? 0 : undefined,
+                // Drawn over the rows, so that they don't move when it appears.
+                height: 0,
                 zIndex: 9,
-                background: 'var(--bg-subtle)',
-                borderBottom: '1px solid var(--border)',
-                padding: '4px 10px',
-                fontSize: 'var(--fs-xs)',
-                color: 'var(--text-muted)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
               }}
             >
-              {stickyPathContent}
+              <div style={{ ...PATH_BAR, width: scrollRef.current?.clientWidth }}>{stickyPathContent}</div>
             </div>
           </div>
         )}
@@ -368,11 +390,11 @@ function TreeTable<Row>({
               gridColumn: `1 / span ${totalCols}`,
               padding: '24px 10px',
               textAlign: 'center',
-              color: 'var(--text-subtle)',
+              color: 'var(--text-muted)',
               fontSize: 'var(--fs-sm)',
             }}
           >
-            {emptyMessage}
+            <div role="gridcell">{emptyMessage}</div>
           </div>
         ) : (
           rows.map(tr => {
@@ -382,6 +404,9 @@ function TreeTable<Row>({
               <div
                 key={rowKey}
                 role="row"
+                aria-level={tr.indent + 1}
+                aria-expanded={tr.hasChildren ? tr.isExpanded : undefined}
+                data-ttrow={rowKey}
                 className="sdd-row"
                 onClick={clickable ? () => onRowClick!(tr.row) : undefined}
                 style={{ display: 'contents', cursor: clickable ? 'pointer' : undefined }}
@@ -419,6 +444,16 @@ function TreeTable<Row>({
 
 // ────────── Sub-components ──────────
 
+/** Of one level, in pixels. */
+const INDENT = 20;
+const TOGGLE = 24;
+
+const GROUP_CELL: CSSProperties = { height: GROUP_ROW_HEIGHT, padding: '0 10px', display: 'flex', alignItems: 'center' };
+const PATH_BAR: CSSProperties = {
+  position: 'sticky', left: 0, boxSizing: 'border-box', padding: '4px 10px', fontSize: 'var(--fs-xs)', color: 'var(--text-muted)',
+  background: 'var(--bg-subtle)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+};
+
 interface ColumnHeaderCellProps<Row> {
   col: ColumnDef<Row>;
   meta?: boolean;
@@ -434,7 +469,10 @@ function ColumnHeaderCell<Row>({ col, meta, metaFirst, onStartResize, stickyTop,
   return (
     <div
       role="columnheader"
+      data-ttheader
+      title={typeof col.header === 'string' ? col.header : undefined}
       style={{
+        minWidth: 0,
         position: (stickyTop !== undefined || stickyLeft) ? 'sticky' : 'relative',
         top: stickyTop,
         left: stickyLeft ? 0 : undefined,
@@ -456,11 +494,10 @@ function ColumnHeaderCell<Row>({ col, meta, metaFirst, onStartResize, stickyTop,
         whiteSpace: 'nowrap',
       }}
     >
-      <span>{col.header}</span>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{col.header}</span>
       {onStartResize && (
         <span
-          role="separator"
-          aria-label={`Resize column`}
+          aria-hidden
           onMouseDown={onStartResize}
           onClick={e => e.stopPropagation()}
           style={{
@@ -468,7 +505,7 @@ function ColumnHeaderCell<Row>({ col, meta, metaFirst, onStartResize, stickyTop,
             top: 0,
             right: 0,
             bottom: 0,
-            width: 4,
+            width: 6,
             cursor: 'col-resize',
             background: 'transparent',
           }}
@@ -497,7 +534,7 @@ function BodyCell<Row>({ col, row, meta, metaFirst, stickyLeft, treeOps, dataRow
 
   const cellStyle: CSSProperties = {
     ...(stickyLeft
-      ? { position: 'sticky', left: 0, zIndex: 3, background: 'var(--bg-raised)' }
+      ? { position: 'sticky', left: 0, zIndex: 3 }
       : null),
     padding: '0 10px',
     minHeight: 'var(--row-height, 36px)',
@@ -512,17 +549,22 @@ function BodyCell<Row>({ col, row, meta, metaFirst, stickyLeft, treeOps, dataRow
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     minWidth: 0,
+    // Long texts are cut rather than making the column wider.
+    contain: 'inline-size',
   };
 
   if (treeOps) {
     return (
-      <div role="cell" data-ttrowkey={dataRowKey} className={`sdd-cell ${col.mono ? 'mono' : ''}`} style={cellStyle}>
+      <div role="gridcell" data-ttrowkey={dataRowKey} className={`sdd-cell ${stickyLeft ? 'sdd-cell-over' : ''} ${col.mono ? 'mono' : ''}`} style={{ ...cellStyle, paddingLeft: 6, scrollMarginTop: 96, scrollMarginBottom: 40 }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 4,
-            paddingLeft: `${treeOps.indent * 0.75}rem`,
+            paddingLeft: treeOps.indent * INDENT,
+            alignSelf: 'stretch',
+            // A line for each level above this one.
+            background: treeOps.indent ? `repeating-linear-gradient(to right, transparent 0 ${TOGGLE / 2 - 1}px, var(--border-strong) ${TOGGLE / 2 - 1}px ${TOGGLE / 2}px, transparent ${TOGGLE / 2}px ${INDENT}px) 0 0 / ${treeOps.indent * INDENT}px 100% no-repeat` : undefined,
             minWidth: 0,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -533,10 +575,11 @@ function BodyCell<Row>({ col, row, meta, metaFirst, stickyLeft, treeOps, dataRow
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); treeOps.toggle(); }}
-              aria-label={treeOps.isExpanded ? 'Collapse' : 'Expand'}
+              aria-label={`${treeOps.isExpanded ? 'Close' : 'Open'}${treeOps.label ? ` ${treeOps.label}` : ''}`}
+              className="max-sm:!h-11"
               style={{
-                width: 20,
-                height: 20,
+                width: TOGGLE,
+                height: TOGGLE,
                 padding: 0,
                 background: 'transparent',
                 border: 'none',
@@ -553,7 +596,7 @@ function BodyCell<Row>({ col, row, meta, metaFirst, stickyLeft, treeOps, dataRow
               <Icon name="chevronR" size={12} />
             </button>
           ) : (
-            <span style={{ width: 20, flexShrink: 0 }} />
+            <span style={{ width: TOGGLE, flexShrink: 0 }} />
           )}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
             {content}
@@ -565,7 +608,7 @@ function BodyCell<Row>({ col, row, meta, metaFirst, stickyLeft, treeOps, dataRow
 
   return (
     <div
-      role="cell"
+      role="gridcell"
       className={`sdd-cell ${col.mono ? 'mono' : ''}`}
       data-meta={meta ? '1' : undefined}
       style={cellStyle}

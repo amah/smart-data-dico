@@ -15,11 +15,11 @@ a duplicate code path.
 | --- | --- |
 | `listPackages` | List all packages in the project. |
 | `listEntities` | List entities in a package (or list all packages if `packageName` is omitted). |
-| `getEntityDetails` | Read the full schema for an entity — attributes, stereotype, status. |
-| `createEntity` | Create a new entity with attributes. Creates the package directory if missing. |
-| `createRelationship` | Create a relationship between two existing entities. Endpoints may live in the same package or in different packages (cross-package is first-class); the relationship is stored under the source's package by convention. |
+| `getEntityDetails` | Read the full schema for an entity — attributes, stereotype, status, UML structure, relationships. |
+| `createEntity` | Create a new entity with attributes and optional UML structure (kind, supertypes, interfaces, literals, tagged values). Creates the package directory if missing. |
+| `createRelationship` | Create a relationship between two existing entities, with multiplicities, role names and aggregation. Endpoints may live in the same package or in different packages (cross-package is first-class); the relationship is stored under the source's package by convention. |
 | `listRoutes` | List every valid URL pattern in the smart-data-dico web app with descriptions and examples. Useful for deep-linking the user to a specific page. |
-| `listStereotypes` | List the project's stereotypes (metadata schemas) and their fields. |
+| `listStereotypes` | List the stereotypes of the project and its UML profiles, and their fields. |
 
 ## Launch
 
