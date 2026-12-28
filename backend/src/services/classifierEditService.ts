@@ -4,8 +4,9 @@
  * associations. Only in projects in the UML format.
  */
 import { METACLASS_OF_KIND, parseMultiplicity, type EntityKind } from '../models/umlStructure.js';
-import { stereotypeDefinitions, type StereotypeDefinition, type TagDefinition } from '../uml/definitions.js';
+import { isInternal, stereotypeDefinitions, type StereotypeDefinition, type TagDefinition } from '../uml/definitions.js';
 import { DATA_OF_SCOPE, typeOfValues } from '../uml/fromDictionary.js';
+import { LIBRARY_NAMES, tagOfMetadata, type MetadataScope } from '../uml/library.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope } from '../uml/names.js';
 import { unique } from '../uml/stereotypes.js';
 import { isClassifier, type AppliedStereotypes, type UmlClassifier, type UmlElement, type UmlLiteral, type UmlModel } from '../uml/types.js';
@@ -15,6 +16,7 @@ import { readUmlModel } from './umlModelService.js';
 /** Where metadata nobody defined is put, by kind of element: the `isFree` stereotypes. */
 const FREE = { classifier: DATA_OF_SCOPE.entity, property: DATA_OF_SCOPE.attribute, association: DATA_OF_SCOPE.relationship };
 export type Edited = keyof typeof FREE;
+const SCOPE: Record<Edited, MetadataScope> = { classifier: 'entity', property: 'attribute', association: 'relationship' };
 const editedAs = (metaclass: string): Edited => (metaclass === 'Property' ? 'property' : metaclass === 'Association' ? 'association' : 'classifier');
 
 export interface StereotypeList {
@@ -79,7 +81,7 @@ export async function saveStereotypes(id: string, patch: { appliedStereotypes?: 
       if (element.metaclass === 'Association' && element.id === id) { change(element, 'Association'); return model; }
       if (isClassifier(element) && inside(element)) { element.appliedStereotypes = touched(element.appliedStereotypes); return model; }
     }
-    throw gone();
+    throw new ModelEditError('No attribute or association has this id. Somebody may have removed it.', 404);
   });
   return { id };
 }
@@ -124,6 +126,11 @@ function checkPatch(patch: ClassifierPatch): void {
     const names = (literals as UmlLiteral[]).map((l) => l.name.trim());
     const twice = names.find((n, i) => names.indexOf(n) !== i);
     if (twice) throw bad(`Two literals are called ${twice}.`);
+    for (const { name, description, label, value, ...others } of literals as UmlLiteral[]) {
+      const [unknownKey] = Object.keys(others);
+      if (unknownKey) throw bad(`Literal ${name} can't have ${unknownKey}. Use name, description, label or value.`);
+      if ([description, label].some((x) => x !== undefined && typeof x !== 'string') || isObject(value) || Array.isArray(value)) throw bad(`The description and label of literal ${name} must be text, and its value a single one.`);
+    }
   }
   checkApplied(patch.appliedStereotypes);
 }
@@ -152,6 +159,7 @@ function changed(model: UmlModel, before: UmlClassifier, patch: ClassifierPatch,
   };
   if (patch.generalizations) next.generalizations = refs(patch.generalizations, before.generalizations, next.metaclass);
   if (patch.interfaceRealizations) next.interfaceRealizations = refs(patch.interfaceRealizations, before.interfaceRealizations, 'Interface');
+  if ((patch.metaclass || patch.interfaceRealizations) && next.interfaceRealizations && next.metaclass !== 'Class') throw bad(`Only a class can realize interfaces, and ${before.name} is ${inWords(next.metaclass)}. Remove them.`);
   if (patch.ownedLiterals) next.ownedLiterals = patch.ownedLiterals.length > 0 ? patch.ownedLiterals.map((l) => ({ ...l, name: l.name.trim() })) : undefined;
 
   next.appliedStereotypes = touched(restereotyped(model, before, patch.appliedStereotypes, next.metaclass));
@@ -164,19 +172,38 @@ const touched = (applied: AppliedStereotypes = {}): AppliedStereotypes =>
 function restereotyped(model: UmlModel, before: UmlElement, patch: StereotypePatch = {}, metaclass: string): AppliedStereotypes {
   const applied = structuredClone(before.appliedStereotypes ?? {});
   for (const [key, tags] of Object.entries(patch)) {
+    if (isInternal(key)) throw bad(`${key} is written by the app, and can't be changed here.`);
     if (tags === null) { delete applied[key]; continue; }
-    applied[key] = { ...applied[key], ...valuesOf(model, key, tags, metaclass) };
+    // Somebody else removed it meanwhile.
+    if (!applied[key] && Object.keys(tags).length > 0 && Object.values(tags).every((v) => v === null)) continue;
+    applied[key] = { ...applied[key], ...valuesOf(model, key, tags, metaclass, applied) };
     for (const [name, value] of Object.entries(tags)) if (value === null) delete applied[key][name];
     if (key === freeKeyOf(model, editedAs(metaclass)) && Object.keys(applied[key]).length === 0) delete applied[key];
   }
   return applied;
 }
 
+/** A free value must not take a name that a stereotype already gives a meaning. */
+function checkFreeName(name: string, scope: MetadataScope, definitions: StereotypeDefinition[], applied: AppliedStereotypes): void {
+  if (!name.trim()) throw bad('Every value needs a name.');
+  const reserved = tagOfMetadata(scope, name);
+  if (reserved && isInternal(reserved.stereotype)) throw bad(`The app uses ${name} itself. Choose another name.`);
+  const owner = reserved
+    ? definitions.find((d) => d.key === reserved.stereotype)
+    : definitions.find((d) => applied[d.key] && !d.isFree && !LIBRARY_NAMES.has(d.profile) && d.properties.some((p) => p.name === name));
+  if (owner) throw bad(`${name} belongs to the stereotype ${owner.label ?? owner.name}. Set it there, or choose another name.`);
+}
+
 /** The values to set, once they fit what the stereotype says about them. */
-function valuesOf(model: UmlModel, key: string, tags: Record<string, unknown>, metaclass: string): Record<string, unknown> {
+function valuesOf(model: UmlModel, key: string, tags: Record<string, unknown>, metaclass: string, applied: AppliedStereotypes): Record<string, unknown> {
   const set = Object.fromEntries(Object.entries(tags).filter(([, v]) => v !== null && v !== undefined));
-  if (key === freeKeyOf(model, editedAs(metaclass))) { defineFree(model, key, set, FREE[editedAs(metaclass)][1]); return set; }
-  const definition = stereotypeDefinitions(model).find((d) => d.key === key);
+  const definitions = stereotypeDefinitions(model);
+  if (key === freeKeyOf(model, editedAs(metaclass))) {
+    for (const name of Object.keys(set)) if (!(name in (applied[key] ?? {}))) checkFreeName(name, SCOPE[editedAs(metaclass)], definitions, applied);
+    defineFree(model, key, set, FREE[editedAs(metaclass)][1]);
+    return set;
+  }
+  const definition = definitions.find((d) => d.key === key);
   if (!definition) throw bad(`There is no stereotype ${key} to apply.`);
   const title = definition.label ?? definition.name;
   if (!definition.metaclasses.includes(metaclass)) throw bad(`${title} isn't meant for ${inWords(metaclass)}. Remove it${editedAs(metaclass) === 'classifier' ? ', or choose another kind' : ''}.`);
@@ -192,18 +219,22 @@ function valuesOf(model: UmlModel, key: string, tags: Record<string, unknown>, m
 const CHECKS: Record<string, [(v: unknown) => boolean, string]> = {
   Boolean: [(v) => typeof v === 'boolean', 'yes or no'], Flag: [(v) => typeof v === 'boolean', 'yes or no'],
   Integer: [(v) => Number.isInteger(v), 'a whole number'], Real: [(v) => typeof v === 'number' && Number.isFinite(v), 'a number'],
-  String: [(v) => typeof v === 'string', 'text'],
+  String: [(v) => typeof v === 'string', 'text'], Object: [isObject, 'an object'], Any: [() => true, ''],
 };
 
 function misfit(tag: TagDefinition, value: unknown): string | undefined {
-  if ((parseMultiplicity(tag.multiplicity)?.upper ?? 1) > 1) {
+  const { lower, upper } = parseMultiplicity(tag.multiplicity) ?? { lower: 0, upper: 1 };
+  if (upper > 1) {
     if (!Array.isArray(value)) return 'a list';
+    if (value.length < lower) return `a list of at least ${lower}`;
+    if (value.length > upper) return `a list of at most ${upper}`;
     const why = value.map((x) => misfit({ ...tag, multiplicity: '1' }, x)).find(Boolean);
     return why && `a list where each item is ${why}`;
   }
-  if (tag.values) return tag.values.includes(String(value)) ? undefined : `one of ${tag.values.join(', ')}`;
-  const [fits, what] = CHECKS[tag.type] ?? [() => true, ''];
-  return fits(value) ? undefined : what;
+  if (tag.values) return typeof value !== 'object' && tag.values.includes(String(value)) ? undefined : `one of ${tag.values.join(', ')}`;
+  const [fits, what] = CHECKS[tag.type] ?? [(v: unknown) => typeof v !== 'object', 'a single value'];
+  if (!fits(value)) return what;
+  return tag.minimum !== undefined && (value as number) < tag.minimum ? `${tag.minimum} or more` : undefined;
 }
 
 /** Gives a free value a definition, so that it isn't an unknown name. */

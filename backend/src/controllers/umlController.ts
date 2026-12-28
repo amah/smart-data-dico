@@ -136,7 +136,7 @@ const systemAnswer = async (res: Response, work: () => Promise<unknown>) => {
     res.json({ data: await work() });
   } catch (error) {
     if (error instanceof SystemModelError) return res.status(error.status).json({ message: error.message });
-    logger.error(`Actors, components or nodes: ${error}`);
+    logger.error(`UML model: ${error}`);
     res.status(500).json({ message: 'The model could not be read or saved', error: (error as Error).message });
   }
 };

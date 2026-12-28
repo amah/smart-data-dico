@@ -91,16 +91,36 @@ it.each([
   [{ appliedStereotypes: { 'persistence::Table': { name: 5 } } }, 'name must be text'],
   [{ appliedStereotypes: { 'persistence::Table': { tabelName: 'x' } } }, 'has no property tabelName'],
   [{ appliedStereotypes: { 'shop::Base': {} } }, 'no stereotype shop::Base'],
-  [{ appliedStereotypes: { 'dico::View': {} } }, 'no stereotype dico::View'],
+  [{ appliedStereotypes: { 'dico::View': {} } }, 'is written by the app'],
   [{ metaclass: 'Interface', appliedStereotypes: { 'shop::Free': {} } }, "isn't meant for an interface"],
   [{ generalizations: [id(3)] }, "isn't of the right kind"],
   [{ generalizations: [id(1)] }, 'would extend itself'],
   [{ name: 'New' }, "name can't be changed here"],
   [{ ownedLiterals: [{ name: 'A' }, { name: 'A ' }] }, 'Two literals are called A'],
+  [{ ownedLiterals: [{ name: 'A' }] }, 'Only an enumeration can have them'],
+  [{ metaclass: 'Enumeration', ownedLiterals: [{ name: 'A', description: 5 }] }, 'must be text'],
+  [{ metaclass: 'DataType', interfaceRealizations: [id(3)] }, 'Only a class can realize interfaces'],
+  [{ appliedStereotypes: { 'custom::ClassifierData': { 'physical.tableName': 'x' } } }, 'belongs to the stereotype Table'],
+  [{ appliedStereotypes: { 'shop::Stored': {}, 'custom::ClassifierData': { level: 'x' } } }, 'belongs to the stereotype Stored'],
+  [{ appliedStereotypes: { 'custom::ClassifierData': { 'system.hidden': 'true' } } }, 'The app uses system.hidden itself'],
+  [{ appliedStereotypes: { 'custom::ClassifierData': { ' ': 'x' } } }, 'Every value needs a name'],
+  [{ appliedStereotypes: { 'dico::Preserved': null } }, 'is written by the app'],
 ])('refuses %j', async (patch, message) => {
   const before = await text('sales/package.uml.yaml');
   await expect(saveClassifier(id(1), patch as never)).rejects.toThrow(message);
   expect(await text('sales/package.uml.yaml')).toBe(before);
+});
+
+it('refuses a kind that a subclass, or its own supertype, does not have', async () => {
+  await saveClassifier(id(1), { generalizations: [id(2)] });
+  await expect(saveClassifier(id(2), { metaclass: 'Interface' })).rejects.toThrow("Order can't refer to an interface");
+  await expect(saveClassifier(id(1), { metaclass: 'Interface' })).rejects.toThrow('one is an interface and the other a class');
+  await saveClassifier(id(1), { metaclass: 'Interface', generalizations: [] });
+});
+
+it('does not apply a stereotype only to remove a value from it', async () => {
+  await saveClassifier(id(2), { appliedStereotypes: { 'persistence::Table': { name: null } } });
+  expect((await find(2)).appliedStereotypes).not.toHaveProperty(['persistence::Table']);
 });
 
 it('refuses a supertype that extends the class', async () => {
@@ -146,6 +166,9 @@ packagedElements:
   it('are refused what isn\'t meant for them, and anything else', async () => {
     await expect(saveStereotypes(id(5), { appliedStereotypes: { 'persistence::Table': {} } })).rejects.toThrow("isn't meant for an attribute. Remove it.");
     await expect(saveStereotypes(id(7), { appliedStereotypes: { 'persistence::MappedAssociation': { fetch: 'SOON' } } })).rejects.toThrow('must be one of');
+    await expect(saveStereotypes(id(6), { appliedStereotypes: { 'validation::Text': { minLength: -5 } } })).rejects.toThrow('must be 0 or more');
+    await expect(saveStereotypes(id(6), { appliedStereotypes: { 'validation::AllowedValues': { values: [1] } } })).rejects.toThrow('each item is text');
+    await expect(saveStereotypes(id(6), { appliedStereotypes: { 'validation::AllowedValues': { values: [] } } })).rejects.toThrow('at least 1');
     await expect(saveStereotypes(id(5), { name: 'x' } as never)).rejects.toThrow('nothing else');
     await expect(saveStereotypes(id(9), { appliedStereotypes: {} })).rejects.toMatchObject({ status: 404 });
   });

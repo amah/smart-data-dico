@@ -3,8 +3,9 @@ import { isKindOf } from '../metamodel/umlCore.js';
 import { ORM_VOCABULARY, type OrmKeyDef } from '../models/ormVocabulary.js';
 import { profileToUml } from './fromDictionary.js';
 import { LIBRARY_NAMES, LIBRARY_PROFILES } from './library.js';
+import { NameIndex, ofMetaclass } from './names.js';
 import { BUILT_IN_PROFILES, stereotypeId } from './stereotypes.js';
-import type { UmlModel, UmlProfile, UmlProperty, UmlStereotype } from './types.js';
+import type { UmlClassifier, UmlModel, UmlProfile, UmlProperty, UmlStereotype } from './types.js';
 
 /** The library, the built-in profiles in use, and the project's own. */
 export function profilesOf(model: UmlModel): UmlProfile[] {
@@ -21,6 +22,8 @@ export interface TagDefinition {
   description?: string;
   /** The only values it takes. */
   values?: string[];
+  /** The lowest number it takes. */
+  minimum?: number;
 }
 
 export interface StereotypeDefinition {
@@ -45,7 +48,10 @@ export interface StereotypeDefinition {
 
 const EDITED = ['Class', 'Interface', 'DataType', 'Enumeration', 'Property', 'Operation', 'Association', 'Package'];
 /** Written by the app itself. */
-const isInternal = (key: string) => key.startsWith('dico::') || ['governance::Lifecycle', 'governance::Review', 'governance::TagSeverity'].includes(key);
+export const isInternal = (key: string) => key.startsWith('dico::') || ['governance::Lifecycle', 'governance::Review', 'governance::TagSeverity'].includes(key);
+
+/** Lengths and digits, which can't be negative. */
+const COUNTS = new Set(['validation::Text.minLength', 'validation::Text.maxLength', 'validation::Number.precision', 'validation::Number.scale']);
 
 const ORM = new Map<string, OrmKeyDef>(([['MappedClass', 'entity'], ['MappedProperty', 'attribute'], ['MappedAssociation', 'relationship']] as const)
   .flatMap(([name, scope]) => ORM_VOCABULARY[scope].map((d) => [`persistence::${name}.${d.key.slice('orm.'.length)}`, d] as const)));
@@ -55,9 +61,13 @@ export function stereotypeDefinitions(model: UmlModel): StereotypeDefinition[] {
   const all = new Map<string, { profile: UmlProfile; stereotype: UmlStereotype }>();
   for (const profile of profiles) for (const stereotype of profile.stereotypes) all.set(`${profile.name}::${stereotype.name}`, { profile, stereotype });
 
+  let index: NameIndex | undefined;
   const enumerations = (name: string | undefined, profile: UmlProfile): string[] | undefined => {
-    const short = name?.split('::').pop();
-    const literals = [...(profile.ownedTypes ?? []), ...model.packagedElements].find((t) => t.metaclass === 'Enumeration' && t.name === short)?.ownedLiterals;
+    if (!name) return undefined;
+    const short = name.split('::').pop();
+    // The profile's own, a shared type, or one in a package by its full name.
+    const inPackage = () => (index ??= NameIndex.of(model)).resolve(name, '', ofMetaclass('Enumeration'))?.element as UmlClassifier | undefined;
+    const literals = ([...(profile.ownedTypes ?? []), ...model.packagedElements].find((t) => t.metaclass === 'Enumeration' && t.name === short) ?? inPackage())?.ownedLiterals;
     return literals?.map((l) => (typeof l === 'string' ? l : l.name));
   };
   /** From the most general to the most special; a later one wins. */
@@ -92,5 +102,6 @@ function tagOf(p: UmlProperty, stereotype: string, literals: string[] | undefine
     name: p.name!, ...(orm && { label: orm.label }), type: p.type ?? 'String',
     multiplicity: orm?.kind === 'enumList' ? '0..*' : p.multiplicity ?? '1',
     ...(p.description && { description: p.description }), ...(values && { values }),
+    ...(COUNTS.has(`${stereotype}.${p.name}`) && { minimum: 0 }),
   };
 }

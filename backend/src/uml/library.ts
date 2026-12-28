@@ -52,7 +52,7 @@ export const LIBRARY_PROFILES: readonly UmlProfile[] = [
     stereotypes: [
       s('Text', 'Element', 'Limits on text.', [p('minLength', 'Integer'), p('maxLength', 'Integer'), p('pattern', 'String'), p('format', 'String')]),
       s('Number', 'Element', 'Limits on a number.', [p('minimum', 'Real'), p('maximum', 'Real'), p('precision', 'Integer'), p('scale', 'Integer')]),
-      s('AllowedValues', 'Element', 'Accepted values, for a type that isn\'t an enumeration.', [p('values', 'Any', '1..*')]),
+      s('AllowedValues', 'Element', 'Accepted values, for a type that isn\'t an enumeration.', [p('values', 'String', '1..*')]),
       s('Collection', 'Property', 'Details of a property with several values.', [p('required', 'Boolean'), p('item', 'Object')]),
     ],
   },

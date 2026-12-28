@@ -25,6 +25,8 @@ const SAYS: Record<string, string> = {
   realizations: 'is realized by', manifestations: 'contains', deployments: 'has deployed',
 };
 
+const KIND: Record<string, string> = { Class: 'a class', Interface: 'an interface', DataType: 'a data type', Enumeration: 'an enumeration' };
+
 export function checkModel(model: UmlModel): Problem[] {
   const problems: Problem[] = [];
   const add = (severity: Problem['severity'], at: string, message: string) => {
@@ -115,8 +117,17 @@ export function checkModel(model: UmlModel): Problem[] {
   const classifier = (c: UmlClassifier, scope: string) => {
     const at = joinName(scope, c.name);
     element(c, c.metaclass, at);
-    c.generalizations?.forEach((g) => refers(g, scope, aClassifier, at, 'specializes'));
-    c.interfaceRealizations?.forEach((g) => refers(g, scope, ofMetaclass('Interface'), at, 'realizes'));
+    c.generalizations?.forEach((g) => {
+      refers(g, scope, aClassifier, at, 'specializes');
+      // A shared type can be based on any other.
+      const parent = scope ? index.resolve(g, scope, aClassifier) : undefined;
+      if (parent && !parent.primitive && parent.metaclass !== c.metaclass) add('error', at, `specializes '${g}', but one is ${KIND[c.metaclass]} and the other ${KIND[parent.metaclass]}`);
+    });
+    c.interfaceRealizations?.forEach((g) => {
+      refers(g, scope, ofMetaclass('Interface'), at, 'realizes');
+      if (index.resolve(g, scope, ofMetaclass('Interface'))?.element === c) add('error', at, 'realizes itself');
+    });
+    if (c.ownedLiterals?.length && c.metaclass !== 'Enumeration') add('error', at, `has literals, but is ${KIND[c.metaclass]}. Only an enumeration can have them`);
     c.ownedAttributes?.forEach((a) => property(a, at, `${at}::${a.name}`));
     c.ownedOperations?.forEach((o) => {
       const here = `${at}::${o.name}()`;
