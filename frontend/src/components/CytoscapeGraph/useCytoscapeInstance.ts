@@ -8,8 +8,6 @@ import dagre from 'cytoscape-dagre';
 import fcose from 'cytoscape-fcose';
 // @ts-expect-error - no types for cytoscape-elk
 import elk from 'cytoscape-elk';
-// @ts-expect-error - no types for cytoscape-svg
-import svg from 'cytoscape-svg';
 
 let extensionsRegistered = false;
 
@@ -18,7 +16,6 @@ function registerExtensions() {
   cytoscape.use(dagre);
   cytoscape.use(fcose);
   cytoscape.use(elk);
-  cytoscape.use(svg);
   extensionsRegistered = true;
 }
 

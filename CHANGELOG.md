@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to viewers.
 
 ### Changed
+- **SVG export of diagrams** is our own: names and attributes stay text that can
+  be searched and edited. `cytoscape-svg`, which is under the GPLv3, is gone.
 - **Access rules in the `team` and `server` profiles.** Every request that
   writes needs a login, and so do the AI, file (`/fs`) and Git (`/api/git`)
   routes. Scripts that call them must send a token.
