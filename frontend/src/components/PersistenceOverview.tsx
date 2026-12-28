@@ -5,30 +5,11 @@
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { ClassifierDetail, StereotypeList, UmlAssociation, UmlElement } from '../types/uml';
-import { isYesNo, titleOf } from '../utils/classifierForm';
+import type { ClassifierDetail, StereotypeList, UmlAssociation } from '../types/uml';
+import { Row, storedOf, Values, type Stored } from './definition/StoredValues';
 import { blockId, STEREOTYPES_ID } from './definition/StereotypeBlock';
 
-/** One stereotype with its values, as text. */
-interface Stored { key: string; title: string; values: Array<{ label: string; text?: string }> }
-
-const text = (value: unknown): string => (Array.isArray(value) ? value.map(text).join(', ') : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value));
-
-function storedOf(element: UmlElement, { stereotypes }: StereotypeList): Stored[] {
-  return Object.entries(element.appliedStereotypes ?? {}).filter(([key]) => key.startsWith('persistence::')).map(([key, tags]) => {
-    const definition = stereotypes.find((s) => s.key === key);
-    return {
-      key,
-      title: definition ? titleOf(definition) : key.split('::')[1],
-      values: Object.entries(tags ?? {}).map(([name, value]) => {
-        const tag = definition?.properties.find((p) => p.name === name);
-        const label = tag ? titleOf(tag) : name;
-        if (typeof value === 'boolean' || (tag && isYesNo(tag))) return String(value) === 'true' ? { label } : { label, text: 'No' };
-        return { label, text: text(value) };
-      }),
-    };
-  });
-}
+const PROFILE = 'persistence::';
 
 /** An association belongs to the class at its second end. Its page is in the package that has it, under an end of that package. */
 function associationOf(a: UmlAssociation) {
@@ -37,16 +18,16 @@ function associationOf(a: UmlAssociation) {
   return { name: `${from.type?.name} → ${to.type?.name}`, role: to.name, path: `/packages/${a.package}/entities/${local.type?.name}/relationships/${a.id}` };
 }
 
-export default function PersistenceOverview({ detail, list }: { detail: ClassifierDetail; list: StereotypeList }) {
+export default function PersistenceOverview({ detail, list, canEdit = true }: { detail: ClassifierDetail; list: StereotypeList; canEdit?: boolean }) {
   const { classifier, associations } = detail;
-  const own = storedOf(classifier, list);
+  const own = storedOf(classifier, list, PROFILE);
   const definition = (id: string) => ({ search: '?tab=metadata', hash: `#${id}` });
   const attributes = (classifier.ownedAttributes ?? []).map((a) => ({
-    id: a.id ?? a.name!, name: a.name!, role: undefined, stored: storedOf(a, list), path: `/packages/${classifier.package}/entities/${classifier.name}/attributes/${a.name}`,
+    id: a.id ?? a.name!, name: a.name!, role: undefined, stored: storedOf(a, list, PROFILE), path: `/packages/${classifier.package}/entities/${classifier.name}/attributes/${a.name}`,
   }));
   const links = associations.map((a) => {
     // An end can say which attributes it is matched on; it is edited with the association.
-    const stored = [a, ...a.memberEnds].flatMap((e) => storedOf(e, list));
+    const stored = [a, ...a.memberEnds].flatMap((e) => storedOf(e, list, PROFILE));
     return { id: a.id ?? a.memberEnds.map((e) => e.name).join(), stored, ...associationOf(a) };
   });
 
@@ -54,7 +35,7 @@ export default function PersistenceOverview({ detail, list }: { detail: Classifi
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 900 }}>
       <Part title="Class">
         {own.length === 0 ? (
-          <p style={quiet}>Stored the default way. <Link style={link} to={definition(STEREOTYPES_ID)}>Add a Persistence stereotype</Link></p>
+          <p style={quiet}>Stored the default way.{canEdit && <> <Link style={link} to={definition(STEREOTYPES_ID)}>Add a Persistence stereotype</Link></>}</p>
         ) : (
           <ul>{own.map((s) => (
             <Row key={s.key} name={<Link style={link} to={definition(blockId(s.key))}>{s.title}</Link>}><Values values={s.values} /></Row>
@@ -104,20 +85,4 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
     <h2 style={{ margin: '0 0 6px', fontSize: 'var(--fs-lg)', fontWeight: 600 }}>{title}</h2>
     {children}
   </section>
-);
-
-const Row = ({ name, children }: { name: ReactNode; children: ReactNode }) => (
-  <li style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 16px', padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 'var(--fs-sm)', lineHeight: 1.6 }}>
-    <div style={{ flex: '0 0 200px', overflowWrap: 'anywhere' }}>{name}</div>
-    <div style={{ flex: '1 1 260px', minWidth: 0 }}>{children}</div>
-  </li>
-);
-
-const Values = ({ values }: { values: Stored['values'] }) => (
-  <span style={{ overflowWrap: 'anywhere' }}>
-    {values.length === 0 && <span style={{ color: 'var(--text-subtle)' }}>no values</span>}
-    {values.map((v, i) => (
-      <span key={v.label}>{i > 0 && <span style={{ color: 'var(--text-subtle)' }}> · </span>}{v.text === undefined ? v.label : <>{v.label}: <span className="mono">{v.text}</span></>}</span>
-    ))}
-  </span>
 );

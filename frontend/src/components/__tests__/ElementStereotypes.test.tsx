@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type { StereotypeDefinition, StereotypeList } from '../../types/uml';
@@ -22,6 +23,7 @@ it('edits the stereotypes of an attribute, and says why a save failed', async ()
   const add = screen.getByLabelText('Add a stereotype');
   expect(within(add).queryByText('Table')).not.toBeInTheDocument();
   fireEvent.change(add, { target: { value: 'persistence::Column' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add the chosen stereotype' }));
   fireEvent.change(within(screen.getByRole('region', { name: 'Column' })).getByLabelText('Name'), { target: { value: 'mail' } });
   fireEvent.click(screen.getByRole('button', { name: 'Remove Text' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -50,4 +52,47 @@ it('keeps what was edited, and takes later changes to the rest', () => {
   const draft = { Table: { name: 'purchases', schema: 'a' }, Gone: {}, Added: {} };
   const now = { Table: { name: 'orders', schema: 'b' }, Other: { x: 1 } };
   expect(withLater<object>(draft, before, now)).toEqual({ Table: { name: 'purchases', schema: 'b' }, Added: {}, Other: { x: 1 } });
+});
+
+it.each([false, true])('keeps what is typed while a save runs, and until the new values are there (strict mode: %s)', async (strict) => {
+  let done = () => {};
+  vi.spyOn(umlApi, 'saveStereotypes').mockImplementation(() => new Promise<void>((resolve) => { done = resolve; }));
+  const free = (values: object) => ({ id: 'a-1', appliedStereotypes: { 'custom::PropertyData': { ...values } } });
+  const page = (element: object) => {
+    const form = <MemoryRouter><ElementStereotypes element={element} metaclass="Property" list={list} onSaved={async () => {}} /></MemoryRouter>;
+    return strict ? <StrictMode>{form}</StrictMode> : form;
+  };
+  const add = (name: string) => {
+    fireEvent.change(screen.getByLabelText('Name of a new value'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add value' }));
+  };
+  const { rerender } = render(page(free({ old: '1' })));
+  add('uno');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove old' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  add('dos');
+  await act(async () => done());
+  rerender(page(free({ uno: 'x' })));
+  expect(screen.getByLabelText('uno')).toBeInTheDocument();
+  expect(screen.getByLabelText('dos')).toBeInTheDocument();
+  expect(screen.queryByLabelText('old')).not.toBeInTheDocument();
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+});
+
+it('leaves numbers as typed, and keeps the type of the values in a list', async () => {
+  const save = vi.spyOn(umlApi, 'saveStereotypes').mockResolvedValue(undefined);
+  const number = definition('validation::Number', 'Property', 'maximum', 'Real');
+  const documented = definition('governance::Documented', 'Property', 'examples', 'Any');
+  documented.properties[0].multiplicity = '0..*';
+  render(<ElementStereotypes element={{ id: 'a-1', appliedStereotypes: { 'validation::Number': {}, 'governance::Documented': { examples: [10, 20] } } }} metaclass="Property" list={{ ...list, stereotypes: [number, documented] }} onSaved={async () => {}} />, { wrapper: MemoryRouter });
+  const maximum = screen.getByLabelText('Maximum');
+  for (const typed of ['1', '1.0', '1.05']) {
+    fireEvent.change(maximum, { target: { value: typed } });
+    expect((maximum as HTMLInputElement).value).toBe(typed);
+  }
+  fireEvent.change(screen.getByLabelText('Examples'), { target: { value: '10\n20\n4' } });
+  fireEvent.change(screen.getByLabelText('Examples'), { target: { value: '10\n20\n40' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith('a-1', { 'validation::Number': { maximum: 1.05 }, 'governance::Documented': { examples: [10, 20, 40] } }));
 });

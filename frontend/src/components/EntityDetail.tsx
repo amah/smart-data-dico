@@ -24,6 +24,8 @@ import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { typeText } from '../utils/umlElement';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { useStereotypeList } from '../hooks/useStereotypeList';
+import { useCanEdit } from '../hooks/useCanEdit';
+import { ClassifierFacts, ReadingNote } from './definition/StoredValues';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -74,8 +76,9 @@ const EntityDetail = (props: EntityDetailProps) => {
   const [behaviorSaves, setBehaviorSaves] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const umlVersion = useMemo(() => ({}), [entityData, behaviorSaves]);
-  const stereotypeList = useStereotypeList(umlVersion);
-  const uml = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, umlVersion);
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList(umlVersion);
+  const canEdit = useCanEdit();
+  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, umlVersion);
   const umlTypes = useMemo(() => new Map((uml?.classifier.ownedAttributes ?? []).map((a) => [a.id ?? '', typeText(a)])), [uml]);
   // Those of its package first, then those stored in other packages.
   const [relationships, setRelationships] = useState<Relationship[]>([]);
@@ -602,7 +605,11 @@ const EntityDetail = (props: EntityDetailProps) => {
         {/* Stays while other tabs are open, with what isn't saved yet. */}
         {entityData && (
           <div hidden={activeTab !== 'metadata'}>
-            {uml?.classifier.id && stereotypeList?.canEdit ? (
+            {stereotypeList?.canEdit && uml && umlFailed && <div style={{ marginBottom: 12 }}><ReadingNote what="The definition" failed stale /></div>}
+            {/* Which form it is depends on the format, so none before that is known. */}
+            {!stereotypeList || (stereotypeList.canEdit && !uml) ? (
+              <ReadingNote what="The definition" failed={stereotypeList ? umlFailed : listFailed} />
+            ) : uml && stereotypeList.canEdit ? (!canEdit ? <ClassifierFacts classifier={uml.classifier} list={stereotypeList} /> : (
               <ClassifierEditor
                 key={entityData.uuid}
                 entity={entityData}
@@ -611,10 +618,10 @@ const EntityDetail = (props: EntityDetailProps) => {
                 list={stereotypeList}
                 onSave={async (patch) => {
                   await umlApi.saveClassifier(uml.classifier.id!, patch);
-                  await refreshEntity();
+                  await Promise.all([refreshUml(), refreshEntity()]);
                 }}
               />
-            ) : <EntityDefinitionEditor
+            )) : <EntityDefinitionEditor
               key={entityData.uuid}
               entity={entityData}
               all={ormEntities.map((r) => r.entity)}
@@ -627,7 +634,7 @@ const EntityDetail = (props: EntityDetailProps) => {
 
         {activeTab === 'orm' && entityData && uml && stereotypeList?.canEdit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            <PersistenceOverview detail={uml} list={stereotypeList} />
+            <PersistenceOverview detail={uml} list={stereotypeList} canEdit={canEdit} />
             <OrmInheritancePanel current={entityData} all={ormEntities} />
           </div>
         )}

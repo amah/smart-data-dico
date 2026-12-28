@@ -153,6 +153,8 @@ export interface TagDefinition {
   description?: string;
   /** The only values it takes. */
   values?: string[];
+  /** The lowest number it takes. */
+  minimum?: number;
 }
 
 /** A stereotype that can be applied, with the properties it inherits (`backend/src/uml/definitions.ts`). */

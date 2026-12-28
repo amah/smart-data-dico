@@ -16,7 +16,9 @@ it('saves kind, supertypes and interfaces only on Save', async () => {
 
   fireEvent.click(screen.getByLabelText('Abstract'));
   fireEvent.change(screen.getByLabelText('Add a supertype'), { target: { value: 'u-Document' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add the chosen supertype' }));
   fireEvent.change(screen.getByLabelText('Add an interface'), { target: { value: 'u-Payable' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add the chosen interface' }));
   expect(onSave).not.toHaveBeenCalled();
   fireEvent.click(save);
   await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
@@ -29,6 +31,7 @@ it('takes several stereotypes, with the fields of each', async () => {
   render(<EntityDefinitionEditor entity={invoice} all={all} stereotypes={[root, secured]} onSave={onSave} />);
   expect(screen.queryByText('level')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Add a stereotype'), { target: { value: 'secured' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add the chosen stereotype' }));
   expect(screen.getByText('level')).toBeInTheDocument();
   expect(screen.getByText("Diagrams don't show Secured.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

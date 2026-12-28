@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+import { sameValue as same } from '../../utils/sameValue';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -14,24 +13,25 @@ export function withLater<T>(draft: T, before: T, now: T): T {
 }
 
 /**
- * A copy of `saved` to edit. When `saved` changes elsewhere, what was edited
- * here stays and the rest follows; after `ownSave` it starts over.
+ * A copy of `saved` to edit. When `saved` changes, what was edited here stays
+ * and the rest follows. After `ownSave`, that is what was edited since.
  */
 export function useDraft<T extends object>(saved: T) {
   const [draft, setDraft] = useState(saved);
   const [basis, setBasis] = useState(saved);
-  const isOwnSave = useRef(false);
+  /** What the last save sent, until `saved` has it. State, not a ref: it is read while rendering. */
+  const [sent, setSent] = useState<T>();
   if (basis !== saved && !same(basis, saved)) {
     setBasis(saved);
-    setDraft(isOwnSave.current ? saved : withLater(draft, basis, saved));
-    isOwnSave.current = false;
+    setDraft(withLater(draft, sent ?? basis, saved));
+    setSent(undefined);
   }
   const ownSave = async (save: () => Promise<void>) => {
-    isOwnSave.current = true;
+    setSent(draft);
     try {
       await save();
     } catch (e) {
-      isOwnSave.current = false;
+      setSent(undefined);
       throw e;
     }
   };

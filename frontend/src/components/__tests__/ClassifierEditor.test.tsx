@@ -42,6 +42,10 @@ it('edits the values of each stereotype in its own block, and sends only what ch
   const add = screen.getByLabelText('Add a stereotype');
   expect(within(add).queryByText('Code list')).not.toBeInTheDocument();
   fireEvent.change(add, { target: { value: 'persistence::MappedClass' } });
+  // Going through the list adds nothing.
+  expect(screen.queryByRole('region', { name: 'Mapped class' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add the chosen stereotype' }));
+  expect(screen.getByRole('region', { name: 'Mapped class' })).toHaveFocus();
   const mapped = within(screen.getByRole('region', { name: 'Mapped class' }));
   fireEvent.change(mapped.getByLabelText('Embeddable'), { target: { value: 'true' } });
   fireEvent.change(mapped.getByLabelText('Inheritance strategy'), { target: { value: 'JOINED' } });
@@ -59,6 +63,7 @@ it('says what removing a stereotype takes with it, and can keep it', async () =>
   const onSave = show();
   fireEvent.click(screen.getByRole('button', { name: 'Remove Table' }));
   expect(screen.getByRole('status')).toHaveTextContent('Table and its values are removed when you save');
+  expect(screen.getByRole('button', { name: 'Keep Table' })).toHaveFocus();
   fireEvent.click(screen.getByRole('button', { name: 'Keep Table' }));
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Remove Table' }));
@@ -83,5 +88,7 @@ it('warns when a stereotype is not meant for the new kind', () => {
 });
 
 it('asks for nothing when nothing changed', () => {
+  const literals: UmlClassifier = { metaclass: 'Enumeration', id: 'u-2', name: 'Level', package: 'sales', ownedLiterals: [{ name: 'A', description: 'first', value: 1 }] };
+  expect(patchOf(formOf(literals), formOf(literals))).toEqual({});
   expect(patchOf(formOf(classifier), formOf(classifier))).toEqual({});
 });

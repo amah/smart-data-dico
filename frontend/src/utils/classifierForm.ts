@@ -1,5 +1,6 @@
 /** What the form of a class edits in the UML model, and the change it asks for. */
 import type { ClassifierPatch, StereotypeDefinition, StereotypeList, StereotypePatch, TagDefinition, UmlClassifier, UmlElement, UmlLiteral } from '../types/uml';
+import { sameValue as same } from './sameValue';
 import type { EntityKind } from './uml';
 
 export type Tags = Record<string, unknown>;
@@ -33,7 +34,6 @@ export function formOf(c: UmlClassifier): ClassifierForm {
   };
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 /** The stereotypes people edit: not those the app writes by itself. */

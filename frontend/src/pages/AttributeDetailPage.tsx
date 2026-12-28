@@ -51,6 +51,8 @@ import {
 } from '../components/ui';
 import Breadcrumbs from '../components/Breadcrumbs';
 import ElementStereotypes from '../components/definition/ElementStereotypes';
+import { ReadingNote, StoredStereotypes } from '../components/definition/StoredValues';
+import { useCanEdit } from '../hooks/useCanEdit';
 import { useStereotypeList } from '../hooks/useStereotypeList';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { appliedOf, titleOf } from '../utils/classifierForm';
@@ -68,8 +70,10 @@ const AttributeDetailPage = () => {
   const { allColumns: metaColumns } = useStereotypeMetadata('attribute');
 
   // The same attribute in the UML model, read again after each save.
-  const stereotypeList = useStereotypeList(entity);
-  const uml = useUmlClassifier(service, entity?.name, entity);
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList(entity);
+  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(service, entity?.name, entity);
+  const canEdit = useCanEdit();
+  const [stale, setStale] = useState(false);
 
   const load = useCallback(async (showLoader = true) => {
     if (!service || !entityName) return;
@@ -77,8 +81,11 @@ const AttributeDetailPage = () => {
       if (showLoader) setLoading(true);
       const res = await servicesApi.getEntitySchema(service, entityName);
       setEntity(res.data);
+      setStale(false);
     } catch {
-      setError('Failed to load attribute.');
+      // After a save the page stays, with what it has.
+      if (showLoader) setError('Failed to load attribute.');
+      else setStale(true);
     } finally {
       setLoading(false);
     }
@@ -209,15 +216,19 @@ const AttributeDetailPage = () => {
         stereotypes={inUml && Object.keys(appliedOf(inUml)).map(key => stereotypeList!.stereotypes.find(s => s.key === key)).flatMap(s => (s && !s.isFree ? [titleOf(s)] : []))}
       />
 
+      {(stale || (inUml && umlFailed)) && <ReadingNote what="The attribute" failed stale />}
+
       {/* Sections */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <DescriptionSection
           value={attribute.description || ''}
           onSave={(description) => saveAttribute(a => ({ ...a, description }))}
         />
-        {inUml && (
+        {(stereotypeList?.canEdit || listFailed) && (
           <Section title="Stereotypes" subtitle="Limits on its values, how it is stored, and what your profiles add">
-            <ElementStereotypes key={attribute.uuid} element={inUml} metaclass="Property" list={stereotypeList!} onSaved={() => load(false)} />
+            {!inUml ? <ReadingNote what="The stereotypes" failed={listFailed || umlFailed || !!uml} />
+              : !canEdit ? <StoredStereotypes element={inUml} list={stereotypeList!} />
+                : <ElementStereotypes key={attribute.uuid} element={inUml} metaclass="Property" list={stereotypeList!} onSaved={async () => { await Promise.all([refreshUml(), load(false)]); }} />}
           </Section>
         )}
         {/* The same values in a project of the earlier format. */}

@@ -1,10 +1,10 @@
 /** One stereotype of an element, with a field for each of its properties. */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { StereotypeDefinition, TagDefinition } from '../../types/uml';
 import { isList, isNeeded, isNumber, isYesNo, titleOf, type Tags } from '../../utils/classifierForm';
 import { Button } from '../ui';
 import { Field, fieldStyle } from '../ui/Field';
-import { hint, Remove } from './parts';
+import { hint, Remove, useFocusNext } from './parts';
 
 /** Where a link to the stereotypes of an element, or to one of them, leads. */
 export const STEREOTYPES_ID = 'stereotypes';
@@ -100,10 +100,29 @@ function Control({ tag, value, onChange }: { tag: TagDefinition; value: unknown;
     );
   }
   if (typeof value === 'object' && value !== null) return <span className="mono" style={{ fontSize: 'var(--fs-xs)', overflowWrap: 'anywhere' }}>{asText(value)}</span>;
-  if (isNumber(tag)) {
-    return <input type="number" step={tag.type === 'Integer' ? 1 : 'any'} style={wide} value={asText(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />;
-  }
-  return <input type="text" style={wide} value={asText(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
+  if (isNumber(tag)) return <NumberControl tag={tag} value={value} onChange={onChange} />;
+  return <input type="text" style={wide} value={asText(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : fromText(tag, e.target.value, [value]))} />;
+}
+
+/** Keeps the text as typed: on the way to 1.05 there is 1.0, which is the number 1. */
+function NumberControl({ tag, value, onChange }: { tag: TagDefinition; value: unknown; onChange: (value: unknown) => void }) {
+  const [text, setText] = useState(asText(value));
+  const isSame = text === '' ? asText(value) === '' : asText(value) !== '' && Number(text) === Number(value);
+  return (
+    <input type="number" step={tag.type === 'Integer' ? 1 : 'any'} min={tag.minimum} style={wide} value={isSame ? text : asText(value)}
+      onChange={(e) => { setText(e.target.value); onChange(e.target.value === '' ? undefined : Number(e.target.value)); }} />
+  );
+}
+
+/** What a text stands for: a number or yes/no where the property, or the values it had, are that. */
+function fromText(tag: TagDefinition, text: string, before: unknown[]): unknown {
+  if (tag.type !== 'Any' && !isNumber(tag)) return text;
+  const same = before.find((x) => x !== undefined && asText(x) === text);
+  if (same !== undefined) return same;
+  const all = (type: string) => before.length > 0 && before.every((x) => typeof x === type);
+  if ((isNumber(tag) || all('number')) && Number.isFinite(Number(text))) return Number(text);
+  if (all('boolean') && (text === 'true' || text === 'false')) return text === 'true';
+  return text;
 }
 
 /** Several values may also be written as text with commas. */
@@ -139,15 +158,15 @@ function ListControl({ tag, value, onChange }: { tag: TagDefinition; value: unkn
   const joined = items.map(asText).join('\n');
   // The text as typed: an empty last line is where the next item goes.
   const [text, setText] = useState(joined);
-  const read = (from: string) => from.split('\n').map((x) => x.trim()).filter(Boolean);
-  const shown = read(text).join('\n') === joined ? text : joined;
+  const read = (from: string) => from.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => fromText(tag, x, items));
+  const shown = read(text).map(asText).join('\n') === joined ? text : joined;
   if (items.some((x) => typeof x === 'object' && x !== null)) return <span className="mono" style={{ fontSize: 'var(--fs-xs)', overflowWrap: 'anywhere' }}>{asText(value)}</span>;
   return (
     <textarea rows={Math.min(6, Math.max(2, items.length + 1))} placeholder="One a line" style={{ ...wide, height: undefined, padding: '4px 8px', resize: 'vertical' }} value={shown}
       onChange={(e) => {
         setText(e.target.value);
         const next = read(e.target.value);
-        onChange(next.length === 0 ? undefined : isNumber(tag) ? next.map(Number) : next);
+        onChange(next.length === 0 ? undefined : next);
       }} />
   );
 }
@@ -156,12 +175,15 @@ function ListControl({ tag, value, onChange }: { tag: TagDefinition; value: unkn
 export function FreeValues({ tags, onChange }: { tags: Tags; onChange: (tags: Tags) => void }) {
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
+  const nameId = useId();
+  const focusNext = useFocusNext();
   const names = Object.keys(tags).filter((n) => tags[n] !== undefined);
   const taken = names.includes(name.trim());
   const add = () => {
     onChange({ ...tags, [name.trim()]: value });
     setName('');
     setValue('');
+    focusNext(nameId);
   };
   const typeOf = (v: unknown) => (typeof v === 'boolean' ? 'Boolean' : typeof v === 'number' ? 'Real' : 'String');
   return (
@@ -172,14 +194,14 @@ export function FreeValues({ tags, onChange }: { tags: Tags; onChange: (tags: Ta
         {names.map((n) => (
           <div key={n} style={{ display: 'flex', alignItems: 'end', gap: 4 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Field label={n}><Control tag={{ name: n, label: n, type: typeOf(tags[n]), multiplicity: Array.isArray(tags[n]) ? '0..*' : '0..1' }} value={tags[n]} onChange={(v) => onChange({ ...tags, [n]: v ?? '' })} /></Field>
+              <Field label={n}><Control tag={{ name: n, label: n, type: Array.isArray(tags[n]) ? 'Any' : typeOf(tags[n]), multiplicity: Array.isArray(tags[n]) ? '0..*' : '0..1' }} value={tags[n]} onChange={(v) => onChange({ ...tags, [n]: v ?? '' })} /></Field>
             </div>
-            <Remove label={`Remove ${n}`} onClick={() => onChange({ ...tags, [n]: undefined })} />
+            <Remove label={`Remove ${n}`} onClick={() => { focusNext(nameId); onChange({ ...tags, [n]: undefined }); }} />
           </div>
         ))}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: names.length > 0 ? 10 : 0 }}>
-        <input aria-label="Name of a new value" placeholder="Name" style={{ ...fieldStyle, flex: '1 1 140px', minWidth: 0 }} value={name} onChange={(e) => setName(e.target.value)} />
+        <input id={nameId} aria-label="Name of a new value" placeholder="Name" style={{ ...fieldStyle, flex: '1 1 140px', minWidth: 0 }} value={name} onChange={(e) => setName(e.target.value)} />
         <input aria-label="New value" placeholder="Value" style={{ ...fieldStyle, flex: '1 1 140px', minWidth: 0 }} value={value} onChange={(e) => setValue(e.target.value)} />
         <Button size="sm" variant="secondary" disabled={!name.trim() || !value.trim() || taken} onClick={add}>Add value</Button>
       </div>
