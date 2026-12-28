@@ -83,7 +83,7 @@ Server mode is designed for teams sharing a data dictionary over a network. Auth
 
 | Profile | Auth | Git | Use Case |
 |---------|------|-----|----------|
-| `team` | JWT (local accounts) | Auto-commit per user | Small teams, shared server |
+| `team` | JWT (local accounts) | Versions saved by users | Small teams, shared server |
 | `server` | JWT | Central git | Shared by an organization |
 
 ### How to Run
@@ -108,7 +108,7 @@ docker-compose up -d
 - **Server-side storage**: AI settings and conversations are in `~/.dico-app/` of the account that runs the server. Mount it to keep them when the container is replaced. Conversations aren't separated by user
 - **Shared data**: All users see the same data directory
 - **Centralized AI config**: An administrator sets the AI provider and keys, in Settings or with env vars
-- **Git integration**: Saving, publishing and merging work on the project folder of the server
+- **Git integration**: Changes are written to the files at once, and become a version when somebody saves one. Saving, publishing and merging work on the project folder of the server, and need Git there. **The Docker image has no Git**: to use versions, build your own from it with `RUN apk add --no-cache git`
 
 ### Configuration
 
@@ -119,10 +119,11 @@ docker-compose up -d
 | `PROFILE` | - | `team` or `server` |
 | `JWT_SECRET` | - | **Required**: Secret for JWT signing |
 | `TOKEN_EXPIRATION` | `24h` | How long a login lasts |
-| `ANTHROPIC_API_KEY` | - | AI provider key (shared for all users) |
-| `AI_PROVIDER` | `anthropic` | AI provider type |
-| `AI_MODEL` | `claude-sonnet-4-5-20250514` | AI model |
-| `GIT_AUTO_COMMIT` | `true` | Auto-commit on entity changes |
+| `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | - | AI provider key (shared for all users) |
+| `AI_PROVIDER` | the one whose key is set | `anthropic`, `openai` or `openai-compatible` |
+| `AI_MODEL` | `claude-sonnet-4-6` or `gpt-4o` | AI model. Needed for `openai-compatible` |
+| `AI_BASE_URL` | - | Address of an `openai-compatible` provider |
+| `AI_CONFIG_SOURCE` | - | `env` uses only these variables. Otherwise a provider and key saved in Settings come first |
 
 The Docker image ships with no bundled project — operators supply their own at the mount point (see `docker-compose.yml`). The repo's `samples/eshop/` is a dev-only fixture and is excluded from the production build via `.dockerignore`.
 

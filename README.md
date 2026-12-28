@@ -288,6 +288,9 @@ npm install -g ./smart-data-dico.tgz
 smart-data-dico --data-dir /path/to/your/project
 ```
 
+> v1.11.0 is older than the UML format, and so is every release up to 1.26.1. Until the next release, build from
+> `main` with C2 to use it: `scripts/install-from-git.sh -r main`.
+
 For a fully air-gapped machine, download the `.tgz` on a connected host, copy it
 across, and run the `npm install -g ./…tgz` step there — it needs no network.
 
@@ -421,7 +424,7 @@ node /path/to/smart-data-dico/bin/dico-mcp.js --data-dir /path/to/your/project
 
 **Register with Roo Code** — `.roo/mcp.json`: identical shape.
 
-The MCP process speaks JSON-RPC on stdio and stays attached to its parent; all logging goes to stderr so it doesn't corrupt the stream. Git auto-commit honours the same `GIT_AUTO_COMMIT` env var as the web backend.
+The MCP process speaks JSON-RPC on stdio and stays attached to its parent; all logging goes to stderr so it doesn't corrupt the stream. Its changes are written to the files; saving a version is up to you.
 
 ### Connect external MCP servers *to* the in-app chat
 

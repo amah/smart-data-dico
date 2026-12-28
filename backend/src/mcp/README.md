@@ -112,5 +112,4 @@ Add to `.roo/mcp.json`:
 - The MCP server does **not** start the HTTP backend; it talks to the same
   YAML files directly via the existing services. You can run the web UI and
   the MCP server side by side against the same project.
-- Auto-commit (Git) honours the same `GIT_AUTO_COMMIT` env var as the web
-  backend.
+- Changes are written to the files. Save a version in the app or with Git.

@@ -125,7 +125,7 @@ GET /search?q={query}
 ```
 
 Optional: `type` (`entity`, `attribute`, `package`, `relationship`…), `service`, `stereotype`, and `hasMetadata` with
-a key or `key=value`.
+the name of a value, such as `pii`.
 
 ```json
 {
@@ -141,7 +141,8 @@ a key or `key=value`.
 }
 ```
 
-`route` is the page of the app that shows the result.
+`route` is the page of the app that shows the result. It is missing when the index doesn't answer: with `stereotype`
+or `hasMetadata`, or on a Node version without the index.
 
 ### Version Control
 
@@ -272,8 +273,8 @@ an administrator. `/revert` undoes that one version with a new one; later versio
 
 ### State Machines
 
-State machines are entity-owned, modeling-only lifecycle definitions. The application stores them
-in package YAML under `stateMachines:`; it does not execute transitions or evaluate guards.
+State machines are entity-owned, modeling-only lifecycle definitions. In a UML project they are in the
+`ownedBehaviors` of the class; in the earlier format, under `stateMachines:`. The application does not execute transitions or evaluate guards.
 
 #### State-machine shape
 
@@ -373,7 +374,8 @@ Authorization: Bearer your-token
 
 Requires the administrator role. Returns `404` when absent.
 
-The validation above applies to API writes. Direct YAML loading only detects duplicate machine
+The validation above applies to API writes. For files edited by hand, `validate:dico` checks states, transitions and
+operations in a UML project. In the earlier format, direct YAML loading only detects duplicate machine
 UUIDs and duplicate `(ownerRef, name)` pairs; it does not perform the same reference and structural
 validation, and ignores entries missing `uuid`, `name`, or `ownerRef`.
 
@@ -494,7 +496,8 @@ the **▶ Run** button on ```sql blocks in the AI chat panel.
 - Only a single read-only `SELECT` / `WITH` statement is accepted; anything else is
   rejected before the database is touched.
 - Database credentials are cached **in memory only, per package, with a sliding
-  ~30-minute TTL**. They are never written to disk, never logged, and the password is
+  ~30-minute TTL**. They are never logged. The password is written to disk only with
+  `"remember": true`, encrypted (see [sql-password-storage.md](sql-password-storage.md)), and is
   **redacted from every response**.
 - Results stream from a server-side cursor: the query is opened once and rows are
   fetched in chunks on demand (it is not re-run per page).

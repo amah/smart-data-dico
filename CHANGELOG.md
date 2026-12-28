@@ -44,8 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Documentation of things that don't exist**: rate limits, paging and
-  versioning of the API, Auth0 settings, and running the MCP server from the
-  npm package.
+  versioning of the API, Auth0 settings, running the MCP server from the npm
+  package, and a commit after each edit.
+- **Keyboard focus** is visible on every form field, and a list to add
+  something from no longer adds the first entry on an arrow key.
 
 ## [1.26.1] — 2026-09-06
 

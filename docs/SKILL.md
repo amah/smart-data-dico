@@ -117,6 +117,8 @@ And how it is linked, in `associations.uml.yaml`:
   `generalizations: [String]` to `types.uml.yaml`.
 - **Supertypes**: `generalizations` (same metaclass, no cycles) and `interfaceRealizations` (interfaces only), with
   `isAbstract` when no instance exists of the class itself.
+- **Steps of an operation** (`method`) each need their own keys, such as `operation` for `CallOperationAction` or
+  `test` and `then` for `ConditionalNode`. The list is in `uml-format.md`, "Actions".
 - Quote names and values with `:`, `#`, `{`, or a leading `*` or `@`.
 
 ## Stereotypes: where custom data goes
@@ -138,7 +140,8 @@ There is no loose `metadata`. Each custom value belongs to a stereotype, under `
 
 - Look first at what exists: the project's `.dico/profiles/` often has its own `AggregateRoot` or `Pii`. Use that
   one rather than the built-in. `ddd` must be listed in `profileApplications`, or imported by a profile.
-- Fill in every property with multiplicity `1`, and use only properties the stereotype defines.
+- Fill in every property with multiplicity `1`, and use only properties the stereotype defines. Those of the
+  built-in ones are listed in `uml-format.md`, "Your metamodel: profiles", with the needed ones in bold.
 - The metaclass says what an element is in UML, the stereotype what it means in the domain. Don't express one
   with the other.
 - Leave out storage details that only repeat the default. Say what differs.
@@ -168,13 +171,13 @@ Don't write a rule that only repeats a validation.
 
 ## Around the classes, and business views
 
-- **Use cases**: `Actor` and `UseCase` (`includes`, `extends`, `extensionPoints`, `subjects`), linked by an
+- **Use cases**: `Actor` and `UseCase` (`includes`, `extends`, `extensionPoints`, and `subjects`: the components that offer it), linked by an
   `Association` without end names. **Components**: `provided`, `required`, `realizations`. **Deployment**:
   `Artifact` (`manifestations`), `Node`, `Device` or `ExecutionEnvironment` (`deployments`),
   `CommunicationPath`. Examples are in `uml-format.md`.
 - **A case** is a selection of classes to look at together, not a use case: a `Package` with `dico::Case` and
   `elementImports` for its root classes. Composite parts come along by themselves. To add a linked class, give
-  `dico::Case` a node: `nodes: [ { path: Invoice/customer, traverse: true } ]`.
+  `dico::Case` a node: `nodes: [ { path: Invoice/customer, traverse: true } ]`. `traverse: false` leaves a part out, and `exclude: true` doesn't list it at all.
 
 ## Tools instead of files
 
@@ -203,7 +206,9 @@ npm run validate:dico -- <projectDir>                  # from backend/ in the ap
 It reads the project as the app does and ends with `PASSED` or a list of errors with file and element; the exit
 code is 1 on errors. A version or build that predates the UML format, or an element kind you use, rejects a correct project
 (`metaclass must be one of…`): use `npm run validate:dico` from up-to-date source, which needs no build.
-Warnings don't stop the project from loading. Known one to ignore: `Rule scope must be one of…` on a rule written
+**It doesn't report unknown or misspelt keys** outside stereotypes, such as `multiplicty` or `required`, so compare
+the keys you wrote with `uml-format.md`. Read the warnings too: they include missing and unknown stereotype values.
+They don't stop the project from loading. Known one to ignore: `Rule scope must be one of…` on a rule written
 inside a class.
 
 In the app, **Quality** also lists what could be better: missing descriptions, states nothing leads to, use cases

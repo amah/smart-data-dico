@@ -43,7 +43,8 @@ the application source (`uml-format.md` says how). Only do it when the user asks
 - **Attribute type**: a standard `AttributeType` (`string number integer boolean datetime date
   time date-time timestamp duration enum object array uuid`) **or** a derived-type name declared
   in `dico.config.json.types[]`. For a reusable validated type, add it there (`basedOn` +
-  `validation`) instead of repeating validation on every attribute.
+  `validation`) instead of repeating validation on every attribute. With `type: enum`, the allowed values are in
+  `validation.enumValues`, as text.
 - **Relationship** (`relationships.model.yaml`): prefer the symmetric `ends: [ {entity,
   cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`; an exact UML `multiplicity`
   (`1`, `0..1`, `1..*`, `2..5`, `"*"`) can replace it. Each end describes its own entity: `role` is

@@ -104,7 +104,7 @@ their entities, cases and quality; **New package** adds one.
 Open a package to see its entities, sub-packages and relationships. From there:
 
 - **Add entity** adds one, **Batch add** several at once;
-- **Add case** starts a [case](#cases) in this package;
+- **Add case** starts a [case](#cases). It is stored in the package of its first root entity;
 - **Edit** and **Delete** concern the package itself.
 
 ## Entities
@@ -160,7 +160,7 @@ comments; once corrected, it is submitted again.
 ### Attributes
 
 In the **Attributes** tab, **Add row** adds a field and **Quick edit** changes several in the table. Click an
-attribute for its own page:
+attribute to edit it in a panel, or **Full editor** there for the whole form. Its own page opens from the **ORM** tab:
 
 - **Form editor** changes its name, type, description, default value and examples, and whether it is required,
   unique or part of the primary key.
@@ -225,9 +225,9 @@ initial state, one or more named states, and zero or more transitions.
   the same package.
 
 Editors and administrators can create and update machines. Only administrators can delete them.
-API/UI writes validate entity, attribute, state, transition, and action references. Directly edited
-YAML receives only collision checks when loaded, so use the format-reference checklist when
-authoring files by hand.
+API/UI writes validate entity, attribute, state, transition, and action references. After editing
+files by hand, run the validator: in a UML project it checks states, transitions and operations. In the earlier
+format, files get only collision checks, so use the checklist in the format reference.
 
 ### State machines, activities, sequences and events
 
@@ -365,7 +365,7 @@ Search looks through the whole model: entities, attributes, relationships, packa
 events, use cases, components, rules, cases, stereotypes and their values.
 
 Type in the search box, then narrow the results by **type**, **service** (package) or **stereotype**, or to elements
-that have a given value. Click a result to open it on its page.
+that have a value under a given name, such as `pii`. Click a result to open it on its page.
 
 The state of the search index is in the bar at the bottom. Without an index (Node before 22.5), search still works, but
 more slowly.
@@ -432,8 +432,8 @@ without leaving the app.
 ### Credentials
 
 Your database credentials are kept **in memory for your session only**, scoped to
-the package, and expire after about 30 minutes of inactivity. They are never saved
-to disk, never logged, and the password is never returned in any response. Use the
+the package, and expire after about 30 minutes of inactivity. The password is saved to disk only if
+you tick **Remember password on this machine**, and then [encrypted](sql-password-storage.md). It is never logged, and never returned in any response. Use the
 account's read-only role.
 
 ### Errors go back to the assistant
