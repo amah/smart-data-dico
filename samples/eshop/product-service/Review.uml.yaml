@@ -5,34 +5,7 @@ packagedElements:
     name: Review
     description: Product review entity for customer feedback
     appliedStereotypes:
-      dico::Preserved:
-        id: review-1
-        microservice: product-service
-        version: 1.0.0
-        relationships:
-          - name: product
-            description: Product being reviewed
-            type: belongsTo
-            target: product-service.Product
-            inverseName: reviews
-            required: true
-            foreignKey: productId
-            uuid: b3d3b35f-888c-4370-a7c5-7d4b1cea7676
-          - name: user
-            description: User who wrote the review
-            type: belongsTo
-            target: user-service.User
-            inverseName: reviews
-            required: true
-            foreignKey: userId
-            uuid: 0e298523-1dd0-4c19-b627-9a75a8235774
-          - name: replies
-            description: Replies to this review
-            type: hasMany
-            target: product-service.ReviewReply
-            inverseName: review
-            required: false
-            uuid: fb0ec354-bf64-4d22-ae01-dcaab33fb184
+      project::AggregateRoot: { bounded-context: Catalog }
     ownedAttributes:
       - id: 04212836-b96f-4504-98cd-b0ed0cdf473f
         name: id

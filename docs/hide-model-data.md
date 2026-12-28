@@ -26,6 +26,12 @@ metadata:
   - { name: system.hiddenAt,     value: "2026-07-02" }
 ```
 
+In a project in the UML format, the same flag is the stereotype `dico::View`:
+```yaml
+appliedStereotypes:
+  dico::View: { hidden: "true", hiddenReason: backup table }
+```
+
 **2. Declarative hide rules** — `dico.config.json.hideRules[]`, matched (glob by
 default, or regex) against the physical table name, entity name, or package:
 ```json

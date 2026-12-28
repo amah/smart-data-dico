@@ -5,27 +5,7 @@ packagedElements:
     name: Wishlist
     description: User wishlist for saving favorite products
     appliedStereotypes:
-      dico::Preserved:
-        id: wishlist-1
-        microservice: user-service
-        version: 1.0.0
-        relationships:
-          - name: user
-            description: User who owns this wishlist item
-            type: belongsTo
-            target: user-service.User
-            inverseName: wishlistItems
-            required: true
-            foreignKey: userId
-            uuid: 8a4c550e-0097-4605-97fe-b82095758e31
-          - name: product
-            description: Product in the wishlist
-            type: belongsTo
-            target: product-service.Product
-            inverseName: wishlistItems
-            required: true
-            foreignKey: productId
-            uuid: 67f3f633-eb70-4c5a-8b91-188d82021916
+      project::AggregateRoot: { bounded-context: Accounts }
     ownedAttributes:
       - id: bb587c3d-80b0-4a28-8f30-141be06ed1ba
         name: id

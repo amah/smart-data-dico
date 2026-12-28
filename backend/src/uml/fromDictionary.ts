@@ -17,7 +17,7 @@ import type {
 export interface Converted { model: UmlModel; notes: string[] }
 
 const aPackage: Wanted = ofMetaclass('Package');
-const DATA_OF_SCOPE: Record<MetadataScope, [string, string]> = {
+export const DATA_OF_SCOPE: Record<MetadataScope, [string, string]> = {
   entity: ['ClassifierData', 'Classifier'], attribute: ['PropertyData', 'Property'], relationship: ['AssociationData', 'Association'],
   package: ['PackageData', 'Package'], rule: ['ConstraintData', 'Constraint'],
 };
@@ -677,7 +677,8 @@ export function profileToUml(p: Profile): UmlProfile {
   return new Converter({ types: [], applied: [], settings: {}, profiles: [], schemas: [], stereotypes: [], globalRules: [], packages: [] }, p.name).profile(p, new Map());
 }
 
-function typeOfValues(values: unknown[]): { type: string; multiplicity: string } {
+/** The type of a tagged value nobody defined, from the values in use. */
+export function typeOfValues(values: unknown[]): { type: string; multiplicity: string } {
   const lists = values.every(Array.isArray);
   const types = new Set((lists ? (values as unknown[][]).flat() : values).map((v) => {
     if (typeof v === 'string') return 'String';

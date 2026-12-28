@@ -93,9 +93,34 @@ An end is a property **typed by the class it leads to**. The first line reads "a
 
 ## Behaviour
 
-- **Operations** (`ownedOperations`): `ownedParameters` (`direction: return` for the result), `visibility`, `isQuery` (`true` query, `false` command). `method` lists UML actions in order: `AddStructuralFeatureValueAction`, `SendSignalAction`, `AcceptEventAction`, `CallOperationAction`, `CallBehaviorAction`, `ConditionalNode`.
+- **Operations** (`ownedOperations`): `ownedParameters` (`direction: return` for the result), `visibility`, `isQuery` (`true` query, `false` command). `method` lists UML actions in order: `AddStructuralFeatureValueAction`, `SendSignalAction`, `AcceptEventAction`, `CallOperationAction`, `CallBehaviorAction`, `ConditionalNode`. Their keys are [below](#actions).
 - **Signals**: the events. One nested in a class is sent by that class.
-- **State machines** (`ownedBehaviors`): `subvertices` (`State`, `FinalState`, and a `Pseudostate` of kind `initial`) and `transitions` (`source`, `target`, `trigger`, `guard`, `effect`). A transition from any state leaves a composite state, `AnyState`, that groups all states that aren't final.
+- **State machines** (`ownedBehaviors`): `subvertices` (`State`, `FinalState`, and a `Pseudostate` of kind `initial`) and `transitions` (`source`, `target`, `trigger`, `guard`, `effect`). A transition from any state leaves a composite state that groups all states that aren't final. What marks it is its stereotype `dico::AnyState`, not its name.
+
+### Actions
+
+| Action | Keys |
+|---|---|
+| `AddStructuralFeatureValueAction` | `feature`, `value` |
+| `SendSignalAction` | `signal` |
+| `AcceptEventAction` | `signal`, or `event` for what isn't a signal of the model |
+| `CallOperationAction` | `operation` |
+| `CallBehaviorAction` | `behavior`, and `arguments` when it has any |
+| `ConditionalNode` | `test`, `then` (a list of actions), and `else` when needed |
+
+```yaml
+    ownedOperations:
+      - name: pay
+        method:
+          - { metaclass: AddStructuralFeatureValueAction, feature: status, value: PAID }
+          - metaclass: ConditionalNode
+            test: totalAmount > 1000
+            then:
+              - { metaclass: CallOperationAction, operation: notifySales }
+              - { metaclass: SendSignalAction, signal: order.paid }
+```
+
+An action without a key it needs makes the file unreadable, with an unclear message.
 
 ## Use cases, components and deployment
 
@@ -142,7 +167,23 @@ packagedElements:
 
 The AI chat and the MCP server read and edit them with `listSystemElements`, `createSystemElement`, `updateSystemElement` and `deleteSystemElement`, which use the same key names and refer to elements by name.
 
-A case (`*.case.uml.yaml`) is something else: a selection of classes to look at together.
+A case (`*.case.uml.yaml`) is something else: a selection of classes to look at together. It starts from the classes in `elementImports` and has the parts they are made of. `nodes` changes that, or adds a note to a class or attribute. A path starts at a root, with names joined by `/`:
+
+```yaml
+package: order-service
+packagedElements:
+  - metaclass: Package
+    name: Ordering
+    elementImports: [ Order ]
+    appliedStereotypes:
+      dico::Case:
+        nodes:
+          - { path: Order/User, traverse: true }        # add a linked class, with its parts
+          - { path: Order/Address, traverse: false }    # leave a part out
+          - { path: Order/Quote, exclude: true }        # don't list it at all
+          - path: Order/totalAmount                     # a note
+            metadata: [ { name: consistency-rule, value: Must equal the sum of the lines } ]
+```
 
 ## Your metamodel: profiles
 
@@ -189,10 +230,40 @@ There is no loose metadata: every custom value belongs to a stereotype, which sa
 |---|---|
 | `persistence` | `Table`, `Column`, `MappedClass`, `MappedProperty`, `MappedAssociation`, `AssociationKey`, `UniqueKey`, `Check`, `ForeignKey`, `Index` |
 | `validation` | `Text`, `Number`, `AllowedValues`, `Collection` |
-| `governance` | `BusinessRule`, `Lifecycle`, `Review`, `Documented`, `CodeList`, `Reference`, `Lineage`, `Unit`, `TagSeverity` |
+| `governance` | `BusinessRule`, `ProcessStage`, `Lifecycle`, `Review`, `Documented`, `CodeList`, `Reference`, `Lineage`, `Unit`, `TagSeverity` |
 | `dico` | `View`, `Case`, `TracksAttribute`, `AnyState`, `Terminal`, `Preserved` |
 
-`ddd` is built in too, and applies when `profileApplications` lists it or a profile imports it. The definitions are in `backend/src/uml/library.ts`.
+`ddd` is built in too, and applies when `profileApplications` lists it or a profile imports it. Their properties, with those that must have a value in bold (`[]` is a list):
+
+| Stereotype | For | Properties |
+|---|---|---|
+| `persistence::Table` | class | `name`, `schema` |
+| `persistence::Column` | attribute | `name`, `type`, `nullable`, `unique`, `isForeignKey`, `generated`, `identity`, `autoIncrement` |
+| `persistence::MappedClass` | class | `package`, `className`, `embeddable`, `mappedSuperclass`, `inheritanceStrategy` (`SINGLE_TABLE`, `JOINED`, `TABLE_PER_CLASS`), `discriminatorColumn`, `discriminatorValue`, `idClass`, `embeddedId` |
+| `persistence::MappedProperty` | attribute | `javaType`, `generatedValue` (`IDENTITY`, `SEQUENCE`, `TABLE`, `UUID`, `AUTO`, `NONE`), `sequenceName`, `allocationSize`, `enumerated` (`STRING`, `ORDINAL`), `enumType`, `version`, `transient`, `lob`, `temporal` (`DATE`, `TIME`, `TIMESTAMP`), `converter`, `elementCollection`, `embedded` |
+| `persistence::MappedAssociation` | association | `fetch` (`LAZY`, `EAGER`), `cascade[]` (`ALL`, `PERSIST`, `MERGE`, `REMOVE`, `REFRESH`, `DETACH`), `orphanRemoval`, `optional`, `mappedBy`, `owningEnd`, `joinTable`, `joinColumns`, `inverseJoinColumns`, `constraintName` |
+| `persistence::AssociationKey` | association end | **`attributes[]`** |
+| `persistence::UniqueKey`, `Index` | constraint | **`columns[]`** |
+| `persistence::ForeignKey` | constraint | **`columns[]`**, **`table`**, **`referencedColumns[]`**, `onDelete`, `onUpdate` |
+| `persistence::Check` | constraint | none: the SQL is the constraint's `specification` |
+| `validation::Text` | attribute, data type | `minLength`, `maxLength`, `pattern`, `format` |
+| `validation::Number` | attribute, data type | `minimum`, `maximum`, `precision`, `scale` |
+| `validation::AllowedValues` | attribute, data type | **`values[]`**, as text |
+| `governance::BusinessRule` | constraint | `severity`, `enforcement`, `tags[]` |
+| `governance::ProcessStage` | constraint | **`field`**, `value` |
+| `governance::Documented` | attribute | `examples[]` |
+| `governance::CodeList`, `Reference` | enumeration, data type | `source` |
+| `governance::Lineage` | association | none |
+| `dico::View` | any | `label`, `hidden`, `hiddenReason`, `style` |
+| `dico::TracksAttribute` | state machine | **`attribute`** |
+| `ddd::BoundedContext` | package | `subdomain`, `owner-team` |
+| `ddd::AggregateRoot` | class | **`bounded-context`**, `invariants` |
+| `ddd::ValueObject` | class, data type | `immutable` |
+| `ddd::Repository` | class | **`aggregate`** |
+| `ddd::DomainEntity`, `DomainService` | class | none |
+| `ddd::Identity` | attribute | none |
+
+The others are written by the app or the converter. The definitions are in `backend/src/uml/library.ts` of the application source.
 
 ## Editing in the app and by hand
 

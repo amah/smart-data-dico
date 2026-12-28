@@ -201,7 +201,7 @@ const SearchComponent = () => {
               type="text"
               className="input input-bordered input-sm w-56"
               placeholder='e.g. pii or pii=true'
-              title="Filter results that carry a metadata key (or key=value)"
+              title="Filter results that carry a value under this name"
               value={filters.hasMetadata}
               onChange={(e) => handleFilterChange('hasMetadata', e.target.value)}
             />

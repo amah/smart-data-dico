@@ -5,33 +5,7 @@ packagedElements:
     name: Category
     description: Product category entity for organizing products
     appliedStereotypes:
-      dico::Preserved:
-        id: category-1
-        microservice: product-service
-        version: 1.0.0
-        relationships:
-          - name: products
-            description: Products in this category
-            type: hasMany
-            target: product-service.Product
-            inverseName: category
-            required: false
-            uuid: 000554a0-9bdf-4749-84a1-6de09c35b59a
-          - name: parentCategory
-            description: Parent category (for hierarchical structure)
-            type: belongsTo
-            target: product-service.Category
-            inverseName: subcategories
-            required: false
-            foreignKey: parentCategoryId
-            uuid: c5a08009-249e-4241-9fd3-558367d80b67
-          - name: subcategories
-            description: Child categories under this category
-            type: hasMany
-            target: product-service.Category
-            inverseName: parentCategory
-            required: false
-            uuid: 361c6342-c03c-4cfc-bc72-a1c85dea9126
+      project::AggregateRoot: { bounded-context: Catalog }
     ownedAttributes:
       - id: 74836db5-1ed2-44cb-9540-ce8496c2b314
         name: id

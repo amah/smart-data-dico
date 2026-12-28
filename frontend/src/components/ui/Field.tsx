@@ -80,7 +80,6 @@ export const fieldStyle = {
   color: 'var(--text)',
   border: '1px solid var(--border-strong)',
   borderRadius: 'var(--radius-sm)',
-  outline: 'none',
 } as const;
 
 export const fieldStyleMono = {

@@ -5,7 +5,7 @@ packagedElements:
     description: Profile belongs to a user
     memberEnds:
       - { name: user, type: User, multiplicity: 1 }
-      - { name: profile, type: Profile, multiplicity: 1 }
+      - { name: profile, type: Profile, multiplicity: 0..1 }
   - metaclass: Association
     id: ef4ee393-c257-4dc6-bf0a-dcc5f6708045
     description: Wishlist owned by a user

@@ -133,6 +133,12 @@ export interface Use {
   accepts: (metaclass: string) => boolean;
 }
 
+/** A class and its supertype are of the same kind. */
+const isOfOtherKind = (by: UmlElement, ref: string, metaclass: string): boolean => {
+  const c = by as UmlClassifier;
+  return isClassifier(c) && !!c.generalizations?.includes(ref) && c.metaclass !== metaclass;
+};
+
 /** Where other elements refer to this class, or to something inside it. */
 export function usesOf(model: UmlModel, id: string): Use[] {
   const index = NameIndex.of(model);
@@ -140,7 +146,7 @@ export function usesOf(model: UmlModel, id: string): Use[] {
   const uses: Use[] = [];
   mapModelReferences(model, index, (ref, scope, wanted, by) => {
     const found = by.id === id ? undefined : index.resolve(ref, scope, wanted);
-    if (found && isInside(found)) uses.push({ by, accepts: (metaclass) => found.element.id !== id || wanted({ ...found, metaclass }) });
+    if (found && isInside(found)) uses.push({ by, accepts: (metaclass) => found.element.id !== id || (wanted({ ...found, metaclass }) && !isOfOtherKind(by, ref, metaclass)) });
     return ref;
   });
   return uses;

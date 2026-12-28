@@ -20,8 +20,19 @@ a duplicate code path.
 | `createRelationship` | Create a relationship between two existing entities, with multiplicities, role names and aggregation. Endpoints may live in the same package or in different packages (cross-package is first-class); the relationship is stored under the source's package by convention. |
 | `listRoutes` | List every valid URL pattern in the smart-data-dico web app with descriptions and examples. Useful for deep-linking the user to a specific page. |
 | `listStereotypes` | List the stereotypes of the project and its UML profiles, and their fields. |
+| `listSystemElements` | List actors, use cases, components, artifacts and nodes, and how they are linked. |
+| `createSystemElement`, `updateSystemElement`, `deleteSystemElement` | Edit them. They refer to elements by name. UML format only. |
+| `listDocumentation`, `searchDocumentation`, `getDocumentation`, `getDocumentationForElement` | Find and read the project's business documentation. |
+| `listDocumentationChunks`, `getDocumentationChunk`, `getDocumentationReviewCoverage` | Read long documents in parts, and see what was reviewed. |
+
+The tools work on projects in either format. `createEntity` and `createRelationship` take the keys of the
+earlier format (`kind`, `extends`, `cardinality` or `multiplicity`, `aggregation` on the end of the whole);
+in a UML project the change is written as UML.
 
 ## Launch
+
+The server isn't part of the npm package: run it from a checkout of the repository, after `npm install` in
+`backend/`.
 
 The server reads YAML files from the same directory the rest of the backend
 uses, controlled by the `DATA_DIR` env var or the `--data-dir` CLI flag.
@@ -101,5 +112,4 @@ Add to `.roo/mcp.json`:
 - The MCP server does **not** start the HTTP backend; it talks to the same
   YAML files directly via the existing services. You can run the web UI and
   the MCP server side by side against the same project.
-- Auto-commit (Git) honours the same `GIT_AUTO_COMMIT` env var as the web
-  backend.
+- Changes are written to the files. Save a version in the app or with Git.

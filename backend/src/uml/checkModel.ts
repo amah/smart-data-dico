@@ -1,10 +1,8 @@
 /** Problems in a UML model: names that lead nowhere, stereotypes in the wrong place, tagged values nobody defined. */
 import { parseMultiplicity } from '../models/umlStructure.js';
 import { getMetaclass, isKindOf } from '../metamodel/umlCore.js';
-import { profileToUml } from './fromDictionary.js';
-import { LIBRARY_PROFILES } from './library.js';
+import { profilesOf } from './definitions.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
-import { BUILT_IN_PROFILES } from './stereotypes.js';
 import { isSystemLink, linked, mapReferences, REFERENCES } from './system.js';
 import {
   isSystemElement, type UmlAction, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlProperty, type UmlStateMachine,
@@ -27,6 +25,8 @@ const SAYS: Record<string, string> = {
   realizations: 'is realized by', manifestations: 'contains', deployments: 'has deployed',
 };
 
+const KIND: Record<string, string> = { Class: 'a class', Interface: 'an interface', DataType: 'a data type', Enumeration: 'an enumeration' };
+
 export function checkModel(model: UmlModel): Problem[] {
   const problems: Problem[] = [];
   const add = (severity: Problem['severity'], at: string, message: string) => {
@@ -38,8 +38,7 @@ export function checkModel(model: UmlModel): Problem[] {
 
   // ── Stereotypes and what they inherit
   const stereotypes = new Map<string, UmlStereotype>();
-  const applied = BUILT_IN_PROFILES.filter((p) => model.profileApplications.includes(p.name) || model.profiles.some((x) => x.imports?.includes(p.name)));
-  for (const p of [...LIBRARY_PROFILES, ...applied.map(profileToUml), ...model.profiles]) {
+  for (const p of profilesOf(model)) {
     p.stereotypes.forEach((s) => {
       const key = `${p.name}::${s.name}`;
       if (stereotypes.has(key)) add('error', key, 'is defined twice');
@@ -118,8 +117,17 @@ export function checkModel(model: UmlModel): Problem[] {
   const classifier = (c: UmlClassifier, scope: string) => {
     const at = joinName(scope, c.name);
     element(c, c.metaclass, at);
-    c.generalizations?.forEach((g) => refers(g, scope, aClassifier, at, 'specializes'));
-    c.interfaceRealizations?.forEach((g) => refers(g, scope, ofMetaclass('Interface'), at, 'realizes'));
+    c.generalizations?.forEach((g) => {
+      refers(g, scope, aClassifier, at, 'specializes');
+      // A shared type can be based on any other.
+      const parent = scope ? index.resolve(g, scope, aClassifier) : undefined;
+      if (parent && !parent.primitive && parent.metaclass !== c.metaclass) add('error', at, `specializes '${g}', but one is ${KIND[c.metaclass]} and the other ${KIND[parent.metaclass]}`);
+    });
+    c.interfaceRealizations?.forEach((g) => {
+      refers(g, scope, ofMetaclass('Interface'), at, 'realizes');
+      if (index.resolve(g, scope, ofMetaclass('Interface'))?.element === c) add('error', at, 'realizes itself');
+    });
+    if (c.ownedLiterals?.length && c.metaclass !== 'Enumeration') add('error', at, `has literals, but is ${KIND[c.metaclass]}. Only an enumeration can have them`);
     c.ownedAttributes?.forEach((a) => property(a, at, `${at}::${a.name}`));
     c.ownedOperations?.forEach((o) => {
       const here = `${at}::${o.name}()`;

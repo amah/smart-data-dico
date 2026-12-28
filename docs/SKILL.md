@@ -1,154 +1,217 @@
 ---
 name: smart-data-dico
-description: "Author, edit, and validate Smart Data Dictionary files (entities, relationships, rules, cases, actions, state machines, stereotypes, dico.config.json). Use whenever creating or modifying YAML/JSON under a folder that contains dico.config.json — the project marker for a Smart Data Dictionary, in any repo. The full format spec and related docs are bundled alongside this skill."
+description: "Author, edit, review and validate Smart Data Dictionary models: UML classes, associations, enumerations, stereotypes and profiles, business rules, state machines, operations, events, use cases, components, deployment and business cases, stored as YAML. Use whenever reading, creating or changing files under a folder that contains dico.config.json (the project marker), in any repo, or when generating code from such a model. The full format spec is bundled alongside this skill."
 ---
 
-# Smart Data Dictionary — format authoring skill
+# Smart Data Dictionary: authoring skill
 
-Use this skill when creating or editing a **file-based Smart Data Dictionary** — any
-`.yaml`/`.json` under a folder that contains `dico.config.json` (the project marker).
-These dictionary projects are usually separate from the application source: they hold only
-the data files, not the app's TypeScript. This skill works in any such project.
+A Smart Data Dictionary project is a folder with `dico.config.json` and YAML files. The model is UML 2.5.1.
+The project is usually separate from the source code of the application it describes.
 
-This skill folder bundles the project's docs. The authoritative format spec is
-**`uml-format.md`** for projects in the UML format and **`format-reference.md`** for the earlier one; `user-guide.md`, `api-reference.md`,
-`deployment.md`, and `adr/` provide supporting context.
+## Step 0: which format
 
-## Step 0 — orient
+Open `dico.config.json`.
 
-0. Open `dico.config.json`. If it has `"format": "uml"`, the model is in `*.uml.yaml` files: follow
-   **`uml-format.md`** instead, and ignore the file layout, key names and UUID rules below. Never
-   add `*.model.yaml` or `package.yaml` files to such a project. The three governance concepts
-   still apply. Everything else on this page is about the earlier format.
-1. Read **`format-reference.md`** (in this skill's directory) for the section you're touching.
-2. If an example already exists in the project (another package's `*.model.yaml`,
-   `relationships.model.yaml`, etc.), mirror its style and conventions.
-3. If you happen to be working **inside the `smart-data-dico` application source repo**, the
-   authoritative types live in `backend/src/models/` (`EntitySchema.ts`, `Rule.ts`, `Action.ts`,
-   `StateMachine.ts`) — prefer those over the bundled doc if they've diverged, and flag the drift.
+- **`"format": "uml"`**: the model is in `*.uml.yaml` files. Follow this page; the full spec is
+  **`uml-format.md`**.
+- **No `format`**: the project uses the earlier format (`*.model.yaml`, `package.yaml`). Follow
+  **`authoring-earlier-format.md`** instead, with `format-reference.md` as the spec. Only "Three concepts"
+  and "Check your work" below apply to it.
 
-## Hard rules (these are load-time errors or silent corruption if broken)
+Never mix them: no `*.model.yaml` or `package.yaml` in a UML project, and no `*.uml.yaml` in an earlier one.
+A new project gets `{ "version": 1, "format": "uml" }`.
 
-- **Every `uuid` is required and must be a real UUID v1–v5** matching
-  `^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`.
-  Applies to entities, every attribute (including nested `properties`/`items`), relationships,
-  cases, and to relationship/rule targets that reference by UUID. **Never hand-invent UUIDs by
-  typing hex** — generate them: `node -e "console.log(crypto.randomUUID())"` (or `uuidgen`).
-  Action/state-machine/transition UUIDs are author-chosen slugs (e.g. `act-order-cancel`,
-  `tr-f-1`). Action and state-machine UUIDs must be unique within their kind across the package;
-  transition UUIDs must be unique within their state machine.
-- **Identifiers are unique across the whole package**, not per file. Duplicate entity name, or
-  duplicate rule/case/relationship/action/state-machine UUID anywhere in the package folder is a
-  **hard load error citing both paths**. The loader merges all files in a package, so a collision
-  across two files fails just as hard as within one.
-- **References are UUID-based, never name-based**, so renames don't break links: relationship
-  `ends[].entity` / `source.entity` / `target.entity`, rule `targets[].uuid`, action `ownerRef`,
-  state-machine `ownerRef`, transition `invoke[]` (action UUIDs). Verify every reference resolves
-  to something that exists in the same package.
-- **`package.yaml` is the reserved package marker** (`name: <pkg>`). `metadata.yaml` is reserved
-  at project level. Don't put domain content in either.
-- **Multi-kind YAML:** filenames are convention only. A file may carry any mix of `entities:` /
-  `relationships:` / `rules:` / `cases:` / `perspectives:` / `actions:` / `stateMachines:`. Put
-  content where the convention says (see the table in `format-reference.md`) unless asked otherwise.
+Then look at a neighbouring class or package, and follow its style, profiles and naming.
 
-## Don't collapse the three governance concepts
+## Files
 
-| Concept | Goes in | Never put it... |
+| File | Holds |
+|---|---|
+| `model.uml.yaml` | `model: <name>`, `profileApplications: [ddd]`, rules for the whole model |
+| `types.uml.yaml` | `model: <name>`, data types and enumerations shared by all packages |
+| `.dico/profiles/<name>.profile.yaml` | the project's stereotypes |
+| `<package>/package.uml.yaml` | `package: <folder>`, its description and `ownedRules` |
+| `<package>/<Class>.uml.yaml` | one class with its operations, signals and state machines |
+| `<package>/associations.uml.yaml` | associations |
+| `<package>/<Name>.case.uml.yaml` | a business view |
+| `<package>/use-cases`, `components`, `deployment.uml.yaml` | what is around the classes |
+
+A package is a folder, and a sub-package a folder in it, named by its path: `package: billing/refunds`. File names are a convention: elements are found by content. Every model file
+starts with `package:` or `model:`, then `packagedElements:`.
+
+## A class
+
+```yaml
+package: billing
+packagedElements:
+  - metaclass: Class                  # or Interface, DataType, Enumeration, Signal
+    name: Invoice
+    description: What a customer owes for an order
+    appliedStereotypes:
+      ddd::AggregateRoot: { bounded-context: Billing }
+      persistence::Table: { name: invoices }
+    ownedAttributes:
+      - { name: id, type: UUID, multiplicity: 1, isID: true }
+      - { name: status, type: InvoiceStatus, multiplicity: 1, defaultValue: DRAFT }
+      - name: total
+        type: Real
+        multiplicity: 1
+        appliedStereotypes:
+          validation::Number: { minimum: 0, precision: 12, scale: 2 }
+    ownedRules:
+      - name: total-matches-lines
+        description: The total is the sum of the lines.
+        specification: total = lines.amount->sum()
+        constrainedElements: ["Invoice::total"]
+        appliedStereotypes:
+          governance::BusinessRule: { severity: error, enforcement: save }
+    nestedClassifiers:
+      - { metaclass: Enumeration, name: InvoiceStatus, ownedLiterals: [DRAFT, SENT, PAID] }
+      - metaclass: Signal
+        name: invoice.sent
+    ownedOperations:
+      - name: send
+        method:
+          - { metaclass: SendSignalAction, signal: invoice.sent }
+    ownedBehaviors:
+      - metaclass: StateMachine
+        name: lifecycle
+        appliedStereotypes:
+          dico::TracksAttribute: { attribute: status }
+        subvertices:
+          - { metaclass: Pseudostate, kind: initial, name: initial }
+          - { metaclass: State, name: DRAFT }
+          - { metaclass: State, name: SENT }
+          - { metaclass: FinalState, name: PAID }
+        transitions:
+          - { source: initial, target: DRAFT }
+          - { source: DRAFT, target: SENT, trigger: invoice.send, effect: [send] }
+          - { source: SENT, target: PAID, trigger: payment.received }
+```
+
+And how it is linked, in `associations.uml.yaml`:
+
+```yaml
+  - metaclass: Association
+    description: The lines of an invoice
+    memberEnds:
+      - { name: lines, type: InvoiceLine, multiplicity: 1..*, aggregation: composite }
+      - { name: invoice, type: Invoice, multiplicity: 1 }
+```
+
+## Rules that are easy to get wrong
+
+- **References are names**, looked up in the element's own namespace, then outwards. Qualify another package's
+  class: `user-service::User`. After renaming by hand, update every name that refers to it, in all files.
+  Renaming in the app does this for you.
+- **`id` is optional.** Leave it out for new elements. Never change or reuse an existing one: favorites, history
+  and diagrams depend on it. If you do add one, generate it, never type it.
+- **Multiplicity says required and list**: `1` is required (and the default), `0..1` optional, `0..*` or `"*"` a
+  list. Quote `"*"`. There is no `required` key and no array type.
+- **An association end is typed by the class it leads to.** `{ name: lines, type: InvoiceLine }` reads "an Invoice
+  has lines". `aggregation: composite` goes on the end that leads to the **parts**, when they belong to one whole
+  and disappear with it; the other end is then `1` or `0..1`. This is the opposite of the earlier format, and
+  of the tools listed below.
+- **Primitive types** are `String Integer Real Boolean Date Time DateTime Timestamp Duration UUID Object Any`. For
+  a closed list of values, use an `Enumeration`. For a reusable limited type, add a `DataType` with
+  `generalizations: [String]` to `types.uml.yaml`.
+- **Supertypes**: `generalizations` (same metaclass, no cycles) and `interfaceRealizations` (interfaces only), with
+  `isAbstract` when no instance exists of the class itself.
+- **Steps of an operation** (`method`) each need their own keys, such as `operation` for `CallOperationAction` or
+  `test` and `then` for `ConditionalNode`. The list is in `uml-format.md`, "Actions".
+- Quote names and values with `:`, `#`, `{`, or a leading `*` or `@`.
+
+## Stereotypes: where custom data goes
+
+There is no loose `metadata`. Each custom value belongs to a stereotype, under `appliedStereotypes` as
+`profile::Name: { property: value }`. An element can have several.
+
+| Need | Use |
+|---|---|
+| Table, column, ORM mapping | `persistence::Table`, `MappedClass` on a class; `Column`, `MappedProperty` on an attribute; `MappedAssociation` on an association |
+| Limits on a value | `validation::Text` (`minLength maxLength pattern format`), `Number` (`minimum maximum precision scale`), `AllowedValues` |
+| Unique key, check, foreign key, index | `persistence::UniqueKey`, `Check`, `ForeignKey`, `Index` on an `ownedRules` entry |
+| Business rule | `governance::BusinessRule` (`severity`: info, warning, error; `enforcement`: save, process, advisory) |
+| When a `process` rule is checked | `governance::ProcessStage` (`field`, `value`) on the same rule |
+| Examples of a value | `governance::Documented` (`examples`) |
+| Hide an element, or give it a diagram style | `dico::View` (`hidden`, `style`) |
+| DDD | `ddd::BoundedContext`, `DomainEntity`, `AggregateRoot`, `ValueObject`, `DomainService`, `Repository`, `Identity` |
+| Anything else | a stereotype in the project's own profile |
+
+- Look first at what exists: the project's `.dico/profiles/` often has its own `AggregateRoot` or `Pii`. Use that
+  one rather than the built-in. `ddd` must be listed in `profileApplications`, or imported by a profile.
+- Fill in every property with multiplicity `1`, and use only properties the stereotype defines. Those of the
+  built-in ones are listed in `uml-format.md`, "Your metamodel: profiles", with the needed ones in bold.
+- The metaclass says what an element is in UML, the stereotype what it means in the domain. Don't express one
+  with the other.
+- Leave out storage details that only repeat the default. Say what differs.
+
+A stereotype of your own:
+
+```yaml
+# .dico/profiles/shop.profile.yaml
+profile: shop
+stereotypes:
+  - name: Secured
+    extends: Classifier               # or Property, Association, Package, Constraint
+    showInDiagrams: false             # it only records data
+    ownedAttributes:
+      - { name: level, type: String, multiplicity: 1 }
+```
+
+## Three concepts, never merged
+
+| Concept | In the UML format | In the earlier format |
 |---|---|---|
-| **Validation** (shape: `pattern`, `maxLength`, `enumValues`, `minimum`…) | `attribute.validation` | as a constraint or a rule |
-| **Constraint** (DB-enforced: `unique`, `check`, `foreignKey`, `index`) | `entity.constraints[]` | as validation |
-| **Rule** (business invariant) | first-class `Rule` (entity/package/case/global) | synthesized from validation |
+| **Validation**: what makes one value acceptable | `validation::…` on the attribute or data type | `attribute.validation` |
+| **Constraint**: enforced by the database | `ownedRules` with `persistence::…` | `entity.constraints[]` |
+| **Rule**: a business invariant | `ownedRules` with `governance::BusinessRule` | `rules:` |
 
-`type: enum` → the allowed values live in `validation.enumValues`, not a separate field.
+Don't write a rule that only repeats a validation.
 
-## When adding each element — checklist
+## Around the classes, and business views
 
-- **Entity** (`entities:` in `<Name>.model.yaml`): `uuid`, `name`, `attributes` required. Use
-  `type: object` → `properties:` (keyed map) and `type: array` → `items:` for nested shapes; every
-  nested attribute still needs its own `uuid`. An entity is a UML class by default; optional
-  fields say more (`format-reference.md` §3.1): `kind` (`interface`, `dataType`, `enumeration`),
-  `isAbstract`, `extends` (same kind, no cycles), `implements` (interfaces only) and `literals`
-  (an enumeration's values). Avoid legacy `id`/`microservice`/`version`/inline
-  `relationships` fields some older files still carry.
-- **Attribute type**: a standard `AttributeType` (`string number integer boolean datetime date
-  time date-time timestamp duration enum object array uuid`) **or** a derived-type name declared
-  in `dico.config.json.types[]`. For a reusable validated type, add it there (`basedOn` +
-  `validation`) instead of repeating validation on every attribute.
-- **Relationship** (`relationships.model.yaml`): prefer the symmetric `ends: [ {entity,
-  cardinality, role?}, {…} ]` shape. `cardinality` is `one`|`many`; an exact UML `multiplicity`
-  (`1`, `0..1`, `1..*`, `2..5`, `"*"`) can replace it. Each end describes its own entity: `role` is
-  that entity's field for reaching the other end, and `aggregation: composite|shared` goes on the
-  end of the whole, whose multiplicity is then `1` or `0..1` when composite. Keep `source`/`target` only
-  when matching existing legacy data in the same file.
-- **Rule** (`rules.model.yaml` or inlined on the entity): kebab-case `name`, markdown
-  `description`, `severity` (info|warning|error), `enforcement` (save|process|advisory), `scope`,
-  and ≥1 `targets[]`. Scope-specific field required: `entityUuid` / `packageName` / `caseUuid`.
-  `process` enforcement needs a `process-stage-field` metadata entry.
-- **Case** (`<Name>.case.yaml`): `uuid`, `name`, `rootEntities` (entity UUIDs); annotate paths via
-  `nodes[]`. Parts come along by themselves; `traverse: true` adds a linked entity, `traverse: false`
-  leaves a part out, `exclude: true` hides it, and `metadata` notes something.
-- **Action** (`<Name>.actions.yaml`): `uuid`, `name`, `ownerRef` (entity UUID); flow steps must use
-  a valid `kind` (`assign emitEvent invokeAction branch wait callExternal`) with that kind's fields.
-  `invokeAction.actionRef` must resolve within the package. Modeling only — strings are opaque.
-- **State machine** (`<Name>.statemachine.yaml`): `uuid`, `name`, entity `ownerRef`, `initialState`
-  (a declared state), at least one `states[]` entry, and `transitions[]` (which may be empty).
-  `stateAttribute`, when present, is an attribute name on the owner. States are `{ name,
-  description?, terminal? }`; names are unique within the machine. Every transition requires
-  `{ uuid, from, to, on }`: `from` is a declared state or `"*"`, `to` is a declared state, and
-  transition UUIDs are unique within the machine. `on` and optional `guard` are opaque strings;
-  `on` is not an Event UUID. Optional `invoke[]` is an ordered list of action UUIDs. The
-  `(ownerRef, name)` pair must be unique per entity. `terminal` is currently a presentation
-  marker: explicit outgoing transitions are accepted, while the UI omits terminal states when
-  expanding wildcard edges. State machines are modeling-only and are not executed.
-- **Stereotype**: canonical form is a **schema-entity** under `.dico/schemas/<slug>.entity.yaml`
-  tagged `stereotype: metadata-schema`, with an `appliesTo` metadata entry and `displayName` when
-  the label differs from the slug. Stereotypes can also come from a UML profile: the built-in `ddd`
-  (`"profiles": ["ddd"]` in `dico.config.json`) or the project's own in `.dico/profiles/<name>.yaml`
-  (§8.1). Use one that fits the element's kind and store its required tagged values in the
-  element's `metadata`. An element can have several: `stereotype` is the main one and
-  `additionalStereotypes` lists the others. A stereotype that only records data (security level,
-  ownership…) has `showInDiagrams: false`, so diagrams don't show it. UUIDs are minted once and never regenerated. The legacy
-  `.dico/stereotypes.yaml` is usually `[]`.
+- **Use cases**: `Actor` and `UseCase` (`includes`, `extends`, `extensionPoints`, and `subjects`: the components that offer it), linked by an
+  `Association` without end names. **Components**: `provided`, `required`, `realizations`. **Deployment**:
+  `Artifact` (`manifestations`), `Node`, `Device` or `ExecutionEnvironment` (`deployments`),
+  `CommunicationPath`. Examples are in `uml-format.md`.
+- **A case** is a selection of classes to look at together, not a use case: a `Package` with `dico::Case` and
+  `elementImports` for its root classes. Composite parts come along by themselves. To add a linked class, give
+  `dico::Case` a node: `nodes: [ { path: Invoice/customer, traverse: true } ]`. `traverse: false` leaves a part out, and `exclude: true` doesn't list it at all.
 
-## Views — hiding & styling (non-destructive, `dico.config.json` + reserved metadata)
+## Tools instead of files
 
-These affect *views*, not the data. Prefer the app's tools/UI over hand-editing.
+When the project's MCP server or the in-app assistant is available, prefer its tools for what they cover; they
+check the change and refuse it with a reason. In `createEntity` and `createRelationship` the keys are those of the
+earlier format: `kind`, `extends`, `implements`, `literals`, and `aggregation` on the end of the **whole**.
 
-- **Hide** an element (declutter reverse-engineering waste): set `system.hidden: "true"` on it (`"false"` pins it visible over a rule), or add a `hideRules[]` entry to `dico.config.json` — `{ match: physicalTableName|entityName|packageName, pattern, regex? }`. Hidden elements stay on disk but drop out of lists/diagrams/search/exports.
-- **Style** an element by role: define named `elementStyles[]` (theme-token colors) + `styleRules[]` (`{ match: stereotype|role|entityName|physicalTableName, pattern, style }`) in `dico.config.json`, or set `system.style: <style-name>` on one element. See `format-reference.md` §2.2 / §7.1.
+Both can be used while the app is open. The app sees changes to files within seconds.
 
-## Validate your work
+## Reading a model to generate code
 
-There is no standalone validate CLI. Verify by these means, in order:
+Read `types.uml.yaml` and the profiles first, then the package. Take table and class names from `persistence::…`
+where they are set. Turn validations into field checks, constraints into the schema, business rules into domain
+code with tests, and state machines into the allowed transitions. When the model is silent or contradicts itself,
+ask or say so; don't invent.
 
-1. **Self-check** every file against the checklist above and the JSON Schema shapes described in
-   `format-reference.md` (§3 entities, §6 relationships). Confirm: all UUIDs well-formed and
-   unique package-wide; every reference resolves; required fields present; validation vs.
-   constraint vs. rule not conflated.
-2. **End-to-end:** load the project in the Smart Data Dictionary app
-   (`smart-data-dico --data-dir <project>`, or point the dev server's `DATA_DIR` at it). The
-   content-driven loader detects supported UUID/name collisions. It does **not** resolve every
-   reference and, specifically for state machines, only enforces machine UUID and
-   `(ownerRef, name)` collisions. It ignores state-machine entries missing `uuid`, `name`, or
-   `ownerRef`; it does not validate their states, transitions, `stateAttribute`, or `invoke[]`.
-   A clean boot is therefore useful but is not definitive validation.
-3. **Programmatic (only if the app source is on hand):** from the app's `backend/`, run the
-   exported `validateEntity` / `validateRelationship` on your YAML. Write a small `tsx` script
-   (the inline `tsx -e` form does NOT resolve the `.js`→`.ts` import — use a file):
-   ```bash
-   # run from the smart-data-dico backend/ directory
-   cat > /tmp/dico-check.mts <<'EOF'
-   import { load } from 'js-yaml';
-   import { readFileSync } from 'fs';
-   import { validateEntity } from './src/models/EntitySchema.js';
-   const doc: any = load(readFileSync(process.argv[2], 'utf8'));
-   for (const e of doc.entities ?? []) console.log(e.name, JSON.stringify(validateEntity(e)));
-   EOF
-   cp /tmp/dico-check.mts ./dico-check.mts
-   npx tsx ./dico-check.mts /path/to/Your.model.yaml
-   rm -f ./dico-check.mts
-   ```
-   Note: YAML parses unquoted ISO timestamps to JS `Date`, so `createdAt`/`updatedAt` may report
-   `is not of a type(s) string` — that's a parse artifact, not a file error.
+## Check your work
 
-Never commit or push unless asked.
+Always run the validator, for either format, and fix every error:
+
+```bash
+npx @hamak/smart-data-dico --validate <projectDir>     # with the published package
+npm run validate:dico -- <projectDir>                  # from backend/ in the application source
+```
+
+It reads the project as the app does and ends with `PASSED` or a list of errors with file and element; the exit
+code is 1 on errors. A version or build that predates the UML format, or an element kind you use, rejects a correct project
+(`metaclass must be one of…`): use `npm run validate:dico` from up-to-date source, which needs no build.
+**It doesn't report unknown or misspelt keys** outside stereotypes, such as `multiplicty` or `required`, so compare
+the keys you wrote with `uml-format.md`. Read the warnings too: they include missing and unknown stereotype values.
+They don't stop the project from loading. Known one to ignore: `Rule scope must be one of…` on a rule written
+inside a class.
+
+In the app, **Quality** also lists what could be better: missing descriptions, states nothing leads to, use cases
+without an actor.
+
+Don't commit or push unless asked.

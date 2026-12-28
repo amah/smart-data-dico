@@ -12,5 +12,5 @@ ownedRules:
     constrainedElements: [ user-service ]
     appliedStereotypes:
       governance::BusinessRule: { severity: error, enforcement: process, tags: [ identity, compliance ] }
-      custom::ConstraintData: { process-stage-field: lifecycle-stage, process-stage-value: activated }
+      governance::ProcessStage: { field: lifecycle-stage, value: activated }
       governance::Lifecycle: { createdAt: 2026-04-09T00:00:00.000Z, updatedAt: 2026-04-09T00:00:00.000Z }

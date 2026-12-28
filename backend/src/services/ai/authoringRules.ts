@@ -3,7 +3,7 @@
  * for the format contract the AI agents must follow when creating/changing model
  * elements. The integrated in-app agent injects this into its system prompt (both
  * provider paths, designer mode); the external Claude Code skill mirrors it in
- * `docs/SKILL.md` / `docs/format-reference.md`. A sync test keeps the doc and this
+ * `docs/SKILL.md` and the pages it links. A sync test keeps the docs and this
  * module from drifting on the key constructs.
  *
  * Keep it concise — it is prepended to every authoring turn.
@@ -11,7 +11,7 @@
 export const AUTHORING_RULES = `AUTHORING RULES — Smart Data Dictionary file format. Follow exactly when creating or changing model elements (prefer the dedicated tools; these rules govern what a valid result looks like):
 
 - UUIDs: every entity, attribute (including nested properties/items), relationship, rule, and case has a real UUID (v1–v5). Never hand-type hex — the tools generate them. Identifiers are unique across the WHOLE package, not per file: a duplicate entity name, or a duplicate rule/case/relationship UUID anywhere in the package, is a hard load error.
-- References are UUID-based, never name-based, so renames don't break links. Every reference (relationship ends, rule targets, action/state-machine ownerRef) must resolve within the package.
+- References are UUID-based, never name-based, so renames don't break links. Every reference must resolve: rule targets, invoked actions and action/state-machine ownerRef within the package; relationship ends may be in another package.
 - The model is UML. An entity is a classifier: kind (class by default, interface, dataType, enumeration), isAbstract, extends (generalization, parents of the same kind, no cycles), implements (interfaces only), and literals (an enumeration's values). Set these only when they carry meaning; a plain class needs none. An attribute can't use an enumeration entity as its type: use a derived type with an enum domain.
 - A relationship end describes ITS OWN entity: multiplicity (1, 0..1, *, 1..*, 2..5) counts that entity, and its role is that entity's field for reaching the other end (Order's end has role "items"). aggregation goes on the end of the WHOLE: composite when the parts can't outlive or be shared between wholes, shared when it only groups them. A composite whole has multiplicity 1 or 0..1.
 - Around the classes: Actor and UseCase (includes, extends at an extension point, subjects), Component (provided and required interfaces, realizations by classes), Artifact (manifestations of components) and Node, Device or ExecutionEnvironment (deployments of artifacts). They exist only in projects in the UML format. An actor may have the name of a class: the actor is outside the system, the class is what the system knows of it.

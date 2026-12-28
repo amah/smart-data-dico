@@ -1,51 +1,72 @@
-# Data Dictionary Management System - User Guide
+# Smart Data Dictionary: user guide
 
-This guide provides comprehensive instructions for using the Data Dictionary Management System.
+How to model an application with Smart Data Dictionary: its data, behaviour, rules and business cases.
 
-## Table of Contents
+## Contents
 
-1. [Introduction](#introduction)
-2. [Getting Started](#getting-started)
+1. [What a model is made of](#what-a-model-is-made-of)
+2. [Getting started](#getting-started)
 3. [Navigation](#navigation)
-4. [Working with Services](#working-with-services)
-5. [Managing Entities](#managing-entities)
-6. [Attributes and Relationships](#attributes-and-relationships)
-7. [State Machines](#state-machines)
-8. [Version Control](#version-control)
-9. [Visualization](#visualization)
-10. [Search](#search)
-11. [Running Generated SQL](#running-generated-sql)
-12. [API Reference](#api-reference)
-13. [Troubleshooting](#troubleshooting)
+4. [Packages](#packages)
+5. [Entities](#entities)
+6. [Attributes and relationships](#attributes-and-relationships)
+7. [Stereotypes and profiles](#stereotypes-and-profiles)
+8. [Rules and integrity](#rules-and-integrity)
+9. [State Machines](#state-machines)
+10. [Cases](#cases)
+11. [Version Control](#version-control)
+12. [Visualization](#visualization)
+13. [Quality](#quality)
+14. [Search](#search)
+15. [Hiding and styling model elements](#hiding-and-styling-model-elements)
+16. [Import, export and reverse-engineering](#import-export-and-reverse-engineering)
+17. [AI assistant](#ai-assistant)
+18. [Running Generated SQL](#running-generated-sql)
+19. [Troubleshooting](#troubleshooting)
 
-## Introduction
+## What a model is made of
 
-The Data Dictionary Management System is a comprehensive tool for managing data dictionaries across your organization. It provides a centralized repository for defining, documenting, and versioning data entities, attributes, and relationships.
+The model follows UML, the standard modelling language. You don't need to know UML to use the app.
 
-### Key Features
+| In the app | In UML | Example |
+|---|---|---|
+| Package | Package | `order-service` |
+| Entity | Class, Interface, Data type or Enumeration | `Order` |
+| Attribute | Property | `orderNumber` |
+| Relationship | Association | an order has items |
+| Stereotype | Stereotype, from a profile | «Aggregate Root» on `Order` |
+| Action, event, state machine | Operation, Signal, State machine | `cancel`, `order.cancelled` |
+| Rule | Constraint | the total is positive |
+| Case | a selection of classes to look at together | Ordering |
 
-- Centralized repository for data dictionaries
-- Version control for tracking changes
-- User-friendly interface for creating and editing dictionaries
-- Visualization of entity relationships
-- Export capabilities for sharing dictionaries
-- API for programmatic access
+Actors, use cases, components and deployment complete it.
 
-## Getting Started
+The model is a folder of YAML files, versioned with Git, that you can also edit by hand: see
+[UML format](uml-format.md).
 
-### Accessing the System
+## Getting started
 
-1. Open your web browser and navigate to the application URL
-2. Log in with your credentials
-3. You will be directed to the home page showing an overview of your data dictionaries
+### Opening a project
 
-### User Roles
+Start the app on a project folder; without one, it creates an empty project.
 
-The system supports three user roles:
+```bash
+npx @hamak/smart-data-dico --data-dir ./my-project
+```
 
-- **Viewer**: Can view all data dictionaries but cannot make changes
-- **Editor**: Can view and edit data dictionaries
-- **Admin**: Has full access, including user management and system configuration
+The project menu, at the top of the page, opens or creates another project. On your own computer there is no login. On a
+team server, log in first; what you can do depends on your role:
+
+- **Viewer**: read everything
+- **Editor**: also create and change
+- **Admin**: also delete, approve, undo a version and configure the server
+
+### Converting an older project
+
+Projects made before the UML format still open. Some features need the UML format: use cases, components and
+deployment, and editing stereotypes field by field. Choose **Convert to UML…** in the project menu. The app first
+checks that nothing would be lost and keeps a backup in `.dico/backups/`. Everyone working on the project needs a
+version of the app that reads UML projects.
 
 ## Navigation
 
@@ -75,125 +96,118 @@ go back, or type in the filter to find a package or an entity.
 
 With keyboard shortcuts on, `G` then `D` or `T` goes to Diagrams or Tables, and `D` switches.
 
-### Breadcrumb Navigation
+## Packages
 
-Breadcrumb navigation at the top of each page helps you understand your current location and navigate back to previous levels.
+A package groups what belongs together: a service, a module or a bounded context. **Home** shows them all, with
+their entities, cases and quality; **New package** adds one.
 
-## Working with Services
+Open a package to see its entities, sub-packages and relationships. From there:
 
-Services (or microservices) are the top-level organizational units in the system.
+- **Add entity** adds one, **Batch add** several at once;
+- **Add case** starts a [case](#cases). It is stored in the package of its first root entity;
+- **Edit** and **Delete** concern the package itself.
 
-### Viewing Services
+## Entities
 
-1. Click on "Services" in the main navigation
-2. The services page displays all available microservices
-3. Each service shows the number of entities it contains
+### Creating an entity
 
-### Service Details
+Choose **Add entity** on the page of a package and give a name and a description. In a diagram, **Entity** above it
+does the same, and also asks for the kind and the stereotype. The entity's page opens next, or is one click away.
 
-Click on a service name to view its details, including:
+### The page of an entity
 
-- Service description
-- List of entities
-- Recent changes
-- Service metadata
+| Tab | What it is for |
+|---|---|
+| **Attributes** | the fields, with type, values, description and rules |
+| **Relationships** | what the entity is linked to, seen from this entity |
+| **Definition** | kind, supertypes, stereotypes and database constraints |
+| **ORM** | how the entity is stored |
+| **Lineage** | where its data comes from |
+| **Impact** | what would be affected by a change: relationships, cases, diagrams |
+| **Comments** | review comments |
+| **Rules** | business rules on this entity |
+| **Actions**, **Events**, **State Machines** | its behaviour |
 
-## Managing Entities
+The open tab is part of the address, so you can send a link to it. **Clone** starts a new entity from this one.
+Deleting is for administrators: use the row of the entity in a table.
 
-Entities represent the data structures in your system.
+### Definition
 
-### Viewing Entities
+- **Kind**: class, interface, data type or enumeration. Changing it is refused, with the reason, when something else
+  in the model depends on it.
+- **Abstract**, **Extends** and **Implements** place it among other classes. An enumeration has its **literals**.
+- **Stereotypes**: each one is a block with its own fields. **Add a stereotype…** adds another, the cross on a block
+  removes it with its values.
+- **Other values** holds values that no stereotype defines. When several elements have the same one, make a stereotype
+  of it.
+- **Table constraints** lists unique keys, checks, foreign keys and indexes, imported from the database.
 
-1. Navigate to a service
-2. The entities page displays all entities for the selected service
-3. Each entity shows its name, description, and attribute count
+Nothing changes until you choose **Save**. **Discard** takes back what you haven't saved.
 
-### Creating a New Entity
+### ORM
 
-1. Navigate to the service where you want to create the entity
-2. Click the "New Entity" button
-3. Fill in the entity details:
-   - Name: A unique identifier for the entity
-   - Description: A clear description of what the entity represents
-   - Version: The initial version number
-4. Add attributes (see [Attributes and Relationships](#attributes-and-relationships))
-5. Click "Save" to create the entity
+Shows on one page how the entity, its attributes and its associations are stored: table, columns, and mapping to
+classes. Only what differs from the default is listed; the others are named under **Stored the default way**. Each
+value links to the block where you can change it. In a project in the earlier format, you edit these values here.
 
-### Editing an Entity
+### Review
 
-1. Navigate to the entity you want to edit
-2. Click the "Edit" button
-3. Modify the entity details
-4. Click "Save" to update the entity
+An entity is a **draft** until an editor chooses **Submit**. An administrator then approves it, or returns it with
+comments; once corrected, it is submitted again.
 
-### Deleting an Entity
+## Attributes and relationships
 
-1. Navigate to the entity you want to delete
-2. Click the "Delete" button
-3. Confirm the deletion
-4. Note: Deletion is permanent and will remove all versions of the entity
+### Attributes
 
-## Attributes and Relationships
+In the **Attributes** tab, **Add row** adds a field and **Quick edit** changes several in the table. Click an
+attribute to edit it in a panel, or **Full editor** there for the whole form. Its own page opens from the **ORM** tab:
 
-### Managing Attributes
+- **Form editor** changes its name, type, description, default value and examples, and whether it is required,
+  unique or part of the primary key.
+- **Stereotypes** has the rest, as blocks: limits on its values (**Text**, **Number**, **Allowed values**), how it is
+  stored (**Column**, **Mapped property**), and what your profiles add, such as **PII**.
 
-Attributes define the properties of an entity.
+A type is a standard one, such as `string` or `datetime`, or one of your own. **Settings → Data types** defines
+reusable types with their limits: an `email`, an amount of money, a list of codes.
 
-#### Adding an Attribute
+### Relationships
 
-1. In the entity editor, scroll to the Attributes section
-2. Click "Add Attribute"
-3. Fill in the attribute details:
-   - Name: A unique identifier for the attribute
-   - Description: What the attribute represents
-   - Type: The data type (string, number, boolean, etc.)
-   - Required: Whether the attribute is mandatory
-   - Format: Additional format information (e.g., email, date)
-   - Default Value: The default value, if any
-   - Examples: Sample values
-4. Click "Add" to add the attribute
+**Add relationship**, in the **Relationships** tab, links two entities, also of different packages. Each side has:
 
-#### Editing an Attribute
+- a **multiplicity**, how many of this entity go with one of the other: `1`, `0..1`, `*`, `1..*` or a range such as
+  `2..5`;
+- a **role**, the name of the field that reaches the other side: `items` on the side of Order means `Order.items`;
+- an **aggregation**: **Composition** when this entity owns the other, as an order owns its items, **Aggregation**
+  when it only groups it.
 
-1. In the entity editor, find the attribute you want to edit
-2. Click the "Edit" button next to the attribute
-3. Modify the attribute details
-4. Click "Save" to update the attribute
+Choose composition with care: cases take in the parts of an entity by themselves. Click a relationship to change its
+multiplicities, or **Full editor** for the ends, roles and aggregation. Its stereotypes are on its own page: open it
+from the **ORM** tab.
 
-#### Deleting an Attribute
+## Stereotypes and profiles
 
-1. In the entity editor, find the attribute you want to delete
-2. Click the "Delete" button next to the attribute
-3. Confirm the deletion
+A stereotype says what an element means in your domain, and gives it fields: «Aggregate Root» has a bounded context,
+«PII» a category. An element can have several. Every custom value belongs to one.
 
-### Managing Relationships
+- **Settings → Stereotypes** lists and edits the project's own, by kind of element.
+- **Settings → Metamodel** shows the UML core and the profiles. **DDD** is built in: choose **Apply to this project**
+  to use its stereotypes. **New profile** adds one of yours, written in YAML ([how](uml-format.md#your-metamodel-profiles)).
 
-Relationships define how entities are connected to each other.
+Not every stereotype belongs in a diagram. One that only records data, such as a security level, can be kept out of
+diagrams (`showInDiagrams: false` in its profile). Everything else still shows it.
 
-#### Adding a Relationship
+## Rules and integrity
 
-1. In the entity editor, scroll to the Relationships section
-2. Click "Add Relationship"
-3. Fill in the relationship details:
-   - Name: A descriptive name for the relationship
-   - Type: The relationship type (hasOne, hasMany, belongsTo, manyToMany)
-   - Target Entity: The entity this relationship connects to
-   - Inverse Name: The name of the relationship from the target's perspective
-   - Required: Whether the relationship is mandatory
-4. Click "Add" to add the relationship
+Three things keep data correct, and each has its place:
 
-#### Editing a Relationship
+| What | Example | Where to edit it |
+|---|---|---|
+| **Validation**: limits on one value | at most 254 characters | stereotypes of the attribute, or its data type |
+| **Constraint**: enforced by the database | unique order number | imported from a database schema, shown in **Definition** |
+| **Rule**: decided by the business | the total equals the sum of the lines | **Rules** tab, **New rule** |
 
-1. In the entity editor, find the relationship you want to edit
-2. Click the "Edit" button next to the relationship
-3. Modify the relationship details
-4. Click "Save" to update the relationship
-
-#### Deleting a Relationship
-
-1. In the entity editor, find the relationship you want to delete
-2. Click the "Delete" button next to the relationship
-3. Confirm the deletion
+A rule has a severity, says when it is enforced (advisory, on save, or at a step of a process), and applies to an
+entity, a package, a case or the whole model. **Quality → Integrity** lists all three together, with filters.
 
 ## State Machines
 
@@ -211,9 +225,9 @@ initial state, one or more named states, and zero or more transitions.
   the same package.
 
 Editors and administrators can create and update machines. Only administrators can delete them.
-API/UI writes validate entity, attribute, state, transition, and action references. Directly edited
-YAML receives only collision checks when loaded, so use the format-reference checklist when
-authoring files by hand.
+API/UI writes validate entity, attribute, state, transition, and action references. After editing
+files by hand, run the validator: in a UML project it checks states, transitions and operations. In the earlier
+format, files get only collision checks, so use the checklist in the format reference.
 
 ### State machines, activities, sequences and events
 
@@ -326,21 +340,16 @@ Choose the kind of diagram in the list above it, or in the menu, and then the be
 
 All three are edited in the State Machines and Actions tabs of the entity.
 
-### Customizing the Visualization
+### Arranging and exporting
 
-1. Click on "Options" above the diagram
-2. Adjust the display options:
-   - Layout: How entities are arranged (hierarchical, force-directed, etc.)
-   - Show Attributes: Whether to display entity attributes
-   - Show Relationship Labels: Whether to display relationship names
-   - Group by Microservice: Whether to group entities by service
-3. Click "Apply" to update the visualization
+**Options** above the diagram has:
 
-### Exporting the Visualization
+- **Arrange**: a choice of automatic layouts. You can also drag the boxes;
+- **Saved layouts**: keep an arrangement under a name, and open it again later;
+- **Export**: the diagram as a PNG or SVG image.
 
-1. Click on "Options" above the diagram
-2. Select the export format (PNG, SVG, or PDF)
-3. Click "Export" to download the visualization
+**Attributes** shows or hides the fields in the boxes. **Physical** draws the tables and columns of a package instead
+of its classes. On a phone, these controls are in **Options**.
 
 ## Quality
 
@@ -352,23 +361,14 @@ value) and advice (no description, a use case without an actor, a state no trans
 
 ## Search
 
-The search feature helps you find entities, attributes, and relationships.
+Search looks through the whole model: entities, attributes, relationships, packages, and also states, operations,
+events, use cases, components, rules, cases, stereotypes and their values.
 
-### Basic Search
+Type in the search box, then narrow the results by **type**, **service** (package) or **stereotype**, or to elements
+that have a value under a given name, such as `pii`. Click a result to open it on its page.
 
-1. Enter a search term in the search box in the top navigation
-2. Press Enter or click the search icon
-3. The search results page displays matching entities, attributes, and relationships
-
-### Advanced Search
-
-1. Click on "Advanced" next to the search box
-2. Specify search criteria:
-   - Search in: Where to search (entities, attributes, relationships)
-   - Service: Limit search to a specific service
-   - Type: Limit search to a specific type (string, number, etc.)
-   - Required: Limit search to required/optional fields
-3. Click "Search" to execute the advanced search
+The state of the search index is in the bar at the bottom. Without an index (Node before 22.5), search still works, but
+more slowly.
 
 ## Hiding and styling model elements
 
@@ -383,6 +383,29 @@ Two non-destructive view features keep large models readable — nothing is dele
 - A style can use another UML symbol, or a shape of your own from **Element Styles** or a UML profile.
 - Open **Element Styles** (`/element-styles`) to define named styles (colors, border, shape, icon, badge, emphasis) and rules that bind them to a **stereotype**, a detected **role** (aggregate root, relation/junction table, reference/lookup, remote reference), or a name pattern.
 - Styled elements stand out in the diagrams (e.g. aggregate roots emphasized) and carry a colored badge in the entity list. The AI assistant can also define styles and apply them on request. See `element-style.md`.
+
+## Import, export and reverse-engineering
+
+**Settings → Import and export** takes in a SQL script, a live database (Oracle, PostgreSQL, MySQL, SQL Server) or a
+JSON Schema. A schema import shows what would change before you confirm, and keeps your descriptions. It exports a
+package as JSON Schema or Markdown.
+
+**Changes → Compare with a database** shows where the model and a real schema differ.
+
+**Settings → Reverse-engineer** derives a model from the source code of an application, from its Liquibase changelog
+and Java classes. See [reverse-engineering](reverse-engineering-ui.md).
+
+## AI assistant
+
+The assistant answers questions about the model and changes it when you ask: entities, relationships, rules, state
+machines, use cases, styles. Set the provider and key once in **Settings**. Type `/` for ready-made requests.
+
+It follows the `CLAUDE.md` and `AGENTS.md` files of your project, and the skills in its `.claude/skills/` folder.
+
+Other AI tools can work on the same model:
+
+- **Claude Code**, with the [authoring skill](../README.md#claude-code-skill), edits the files directly;
+- **Claude Desktop, Cursor** and others use the [MCP server](../README.md#mcp-server-dico-mcp).
 
 ## Running Generated SQL
 
@@ -409,8 +432,8 @@ without leaving the app.
 ### Credentials
 
 Your database credentials are kept **in memory for your session only**, scoped to
-the package, and expire after about 30 minutes of inactivity. They are never saved
-to disk, never logged, and the password is never returned in any response. Use the
+the package, and expire after about 30 minutes of inactivity. The password is saved to disk only if
+you tick **Remember password on this machine**, and then [encrypted](sql-password-storage.md). It is never logged, and never returned in any response. Use the
 account's read-only role.
 
 ### Errors go back to the assistant
@@ -421,92 +444,22 @@ wrong and replies with a corrected query — which carries its own **▶ Run** b
 so you can run the fix in one click. Repeat as needed; each failure is handed back
 to the assistant conversationally.
 
-## API Reference
-
-The system provides a RESTful API for programmatic access to data dictionaries.
-
-### Authentication
-
-All API requests require authentication using a JWT token.
-
-To obtain a token:
-
-```
-POST /api/auth/login
-{
-  "username": "your-username",
-  "password": "your-password"
-}
-```
-
-Include the token in subsequent requests:
-
-```
-Authorization: Bearer your-token
-```
-
-### API Endpoints
-
-#### Services
-
-- `GET /api/services`: Get all services
-- `GET /api/services/:service`: Get service details
-- `GET /api/services/:service/entities`: Get all entities for a service
-
-#### Entities
-
-- `GET /api/services/:service/entities/:entity`: Get entity details
-- `POST /api/services/:service/entities`: Create a new entity
-- `PUT /api/services/:service/entities/:entity`: Update an entity
-- `DELETE /api/services/:service/entities/:entity`: Delete an entity
-
-#### State Machines
-
-- `GET /api/entities/:uuid/state-machines`: List an entity's state machines
-- `GET /api/state-machines/:uuid`: Get a state machine
-- `POST /api/state-machines`: Create a state machine (editor or administrator)
-- `PUT /api/state-machines/:uuid`: Update a state machine (editor or administrator)
-- `DELETE /api/state-machines/:uuid`: Delete a state machine (administrator only)
-
-#### Version Control
-
-- `POST /api/save`: Save all changes as a new version
-- `POST /api/diff/logical`: Compare two versions
-- `POST /api/merge/preview`, `POST /api/merge`: Merge a workspace into the current one
-- `POST /api/revert/preview`, `POST /api/revert`: Undo one saved version
-
-#### Search
-
-- `GET /api/search?q=query`: Search for entities, attributes, and relationships
-
-For detailed API documentation, refer to the Swagger documentation at `/api-docs`.
-
 ## Troubleshooting
 
-### Common Issues
+**A change is refused.** The message says why, and nothing was written. Usually something else in the model depends on
+what you change, such as an interface that a class still implements.
 
-#### Login Issues
+**A file can't be read.** It is named at the top of the app, and nothing can be saved until it is fixed. To list all
+problems of a project at once:
 
-- Ensure you are using the correct username and password
-- Check if your account is active
-- Clear browser cookies and try again
+```bash
+npx @hamak/smart-data-dico --validate ./my-project
+```
 
-#### Entity Not Saving
+**Changes or History is empty.** The project folder has to be a Git repository, with at least one saved version.
 
-- Check if all required fields are filled
-- Ensure you have the necessary permissions
-- Check for validation errors in the form
+**A button is missing or refused.** Your role may not allow it: see [Getting started](#getting-started).
 
-#### Visualization Not Loading
+**An entity isn't in a list or diagram.** It may be hidden. Turn on **Show hidden** in the table of entities.
 
-- Check your browser console for errors
-- Try refreshing the page
-- Ensure your browser supports SVG and Canvas
-
-### Getting Help
-
-If you encounter issues not covered in this guide:
-
-1. Check the FAQ section in the application
-2. Contact your system administrator
-3. Submit a support ticket through the "Help" menu
+To use the model from another program, see the [API reference](api-reference.md).

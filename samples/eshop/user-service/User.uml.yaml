@@ -5,46 +5,7 @@ packagedElements:
     name: User
     description: User entity representing a system user
     appliedStereotypes:
-      dico::Preserved:
-        id: user-1
-        microservice: user-service
-        version: 1.0.0
-        relationships:
-          - name: profile
-            description: User's profile information
-            type: hasOne
-            target: user-service.Profile
-            inverseName: user
-            required: false
-            uuid: d80a1f17-a03b-4bb9-9848-be18fb0010e7
-          - name: orders
-            description: Orders placed by the user
-            type: hasMany
-            target: order-service.Order
-            inverseName: user
-            required: false
-            uuid: 3273b6ae-3b14-4584-8d19-60af2f92265a
-          - name: reviews
-            description: Product reviews written by the user
-            type: hasMany
-            target: product-service.Review
-            inverseName: user
-            required: false
-            uuid: f5533a49-040c-4f9a-8537-419ce661e8b6
-          - name: reviewReplies
-            description: Review replies written by the user
-            type: hasMany
-            target: product-service.ReviewReply
-            inverseName: user
-            required: false
-            uuid: fd708582-7eb8-4121-86f3-91481b0af665
-          - name: wishlistItems
-            description: Products in the user's wishlist
-            type: hasMany
-            target: user-service.Wishlist
-            inverseName: user
-            required: false
-            uuid: d3d1e887-55ce-40c8-8668-8c9284a148bc
+      project::AggregateRoot: { bounded-context: Accounts, invariants: user-active-requires-email-verified }
     ownedAttributes:
       - id: 3a80a002-2e03-4e32-a6dd-514afbf59f31
         name: id
@@ -92,7 +53,7 @@ packagedElements:
         multiplicity: 1
         appliedStereotypes:
           validation::Text: { minLength: 8 }
-          custom::PropertyData: { sensitive: true }
+          project::Pii: { pii-category: sensitive }
       - id: c8adc594-331c-422c-848c-94b460bc759a
         name: role
         description: User's role in the system

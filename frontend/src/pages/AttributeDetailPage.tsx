@@ -50,6 +50,12 @@ import {
   TypeChip,
 } from '../components/ui';
 import Breadcrumbs from '../components/Breadcrumbs';
+import ElementStereotypes from '../components/definition/ElementStereotypes';
+import { ReadingNote, StoredStereotypes } from '../components/definition/StoredValues';
+import { useCanEdit } from '../hooks/useCanEdit';
+import { useStereotypeList } from '../hooks/useStereotypeList';
+import { useUmlClassifier } from '../hooks/useUmlClassifier';
+import { appliedOf, titleOf } from '../utils/classifierForm';
 
 const AttributeDetailPage = () => {
   const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
@@ -63,14 +69,23 @@ const AttributeDetailPage = () => {
   const [rules, setRules] = useState<Rule[]>([]);
   const { allColumns: metaColumns } = useStereotypeMetadata('attribute');
 
+  // The same attribute in the UML model, read again after each save.
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList(entity);
+  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(service, entity?.name, entity);
+  const canEdit = useCanEdit();
+  const [stale, setStale] = useState(false);
+
   const load = useCallback(async (showLoader = true) => {
     if (!service || !entityName) return;
     try {
       if (showLoader) setLoading(true);
       const res = await servicesApi.getEntitySchema(service, entityName);
       setEntity(res.data);
+      setStale(false);
     } catch {
-      setError('Failed to load attribute.');
+      // After a save the page stays, with what it has.
+      if (showLoader) setError('Failed to load attribute.');
+      else setStale(true);
     } finally {
       setLoading(false);
     }
@@ -154,6 +169,8 @@ const AttributeDetailPage = () => {
     r.targets?.some(t => t.kind === 'attribute' && t.uuid === attribute.uuid),
   );
 
+  const inUml = stereotypeList?.canEdit ? uml?.classifier.ownedAttributes?.find(a => a.id === attribute.uuid) : undefined;
+
   // Physical metadata keys (anything whose name starts with `physical.`).
   const physicalKeys = (attribute.metadata || []).filter(m => m.name.startsWith('physical.'));
   const governanceMeta = metaColumns.filter(c =>
@@ -194,7 +211,12 @@ const AttributeDetailPage = () => {
       />
 
       {/* Key-facts strip */}
-      <KeyFacts attribute={attribute} />
+      <KeyFacts
+        attribute={attribute}
+        stereotypes={inUml && Object.keys(appliedOf(inUml)).map(key => stereotypeList!.stereotypes.find(s => s.key === key)).flatMap(s => (s && !s.isFree ? [titleOf(s)] : []))}
+      />
+
+      {(stale || (inUml && umlFailed)) && <ReadingNote what="The attribute" failed stale />}
 
       {/* Sections */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -202,6 +224,15 @@ const AttributeDetailPage = () => {
           value={attribute.description || ''}
           onSave={(description) => saveAttribute(a => ({ ...a, description }))}
         />
+        {(stereotypeList?.canEdit || listFailed) && (
+          <Section title="Stereotypes" subtitle="Limits on its values, how it is stored, and what your profiles add">
+            {!inUml ? <ReadingNote what="The stereotypes" failed={listFailed || umlFailed || !!uml} />
+              : !canEdit ? <StoredStereotypes element={inUml} list={stereotypeList!} />
+                : <ElementStereotypes key={attribute.uuid} element={inUml} metaclass="Property" list={stereotypeList!} onSaved={async () => { await Promise.all([refreshUml(), load(false)]); }} />}
+          </Section>
+        )}
+        {/* The same values in a project of the earlier format. */}
+        {stereotypeList && !stereotypeList.canEdit && (<>
         <ConstraintsSection
           attribute={attribute}
           onSave={(validation) => saveAttribute(a => ({ ...a, validation }))}
@@ -231,6 +262,7 @@ const AttributeDetailPage = () => {
           metadata={attribute.metadata}
           onSave={(next) => saveAttribute(a => ({ ...a, metadata: next }))}
         />
+        </>)}
         <LineageSection attribute={attribute} entity={entity} />
         <UsedBySection
           service={service}
@@ -257,7 +289,7 @@ function parseParams(path: string): { service?: string; entityName?: string; att
 
 // ──────────────── Key facts strip ────────────────
 
-const KeyFacts = ({ attribute }: { attribute: Attribute }) => {
+const KeyFacts = ({ attribute, stereotypes }: { attribute: Attribute; /** In the UML format: what it is marked as. */ stereotypes?: string[] }) => {
   const pii = (() => {
     const v = getMetadataValue(attribute, 'pii');
     if (!v) return null;
@@ -286,6 +318,13 @@ const KeyFacts = ({ attribute }: { attribute: Attribute }) => {
           ? <Chip tone="accent" soft>yes</Chip>
           : <span style={{ color: 'var(--text-subtle)' }}>—</span>}
       </Fact>
+      {stereotypes ? (
+        <Fact label="Stereotypes">
+          {stereotypes.length > 0
+            ? <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>{stereotypes.map(s => <Chip key={s} tone="neutral">{s}</Chip>)}</span>
+            : <span style={{ color: 'var(--text-subtle)' }}>—</span>}
+        </Fact>
+      ) : (<>
       <Fact label="PII">
         <PiiChip value={pii} />
       </Fact>
@@ -299,7 +338,8 @@ const KeyFacts = ({ attribute }: { attribute: Attribute }) => {
           ? <Chip tone="success" soft>yes</Chip>
           : <span style={{ color: 'var(--text-subtle)' }}>—</span>}
       </Fact>
-      <Fact label="Physical sync">
+      </>)}
+      <Fact label={stereotypes ? 'Database type' : 'Physical sync'}>
         {physicalType
           ? <span className="mono" style={{ color: 'var(--text-muted)' }}>{String(physicalType)}</span>
           : <span style={{ color: 'var(--text-subtle)' }}>—</span>}

@@ -1,18 +1,25 @@
-# Data Dictionary Management System - API Reference
+# API reference
 
-This document provides detailed information about the RESTful API endpoints available in the Data Dictionary Management System.
+The routes of the Smart Data Dictionary backend that other programs are most likely to need. Every route is in the
+Swagger page at `/api-docs` while the backend runs from source.
+
+**Two views of one model.** `/api/uml/…` gives the model as UML. The other routes use entities, attributes and
+relationships as in the [earlier format](format-reference.md), whichever format the project is stored in. A project in
+the [UML format](uml-format.md) accepts both, and a change that it can't hold exactly is refused with the reason.
 
 ## Base URL
 
 All API endpoints are relative to the base URL:
 
 ```
-https://your-domain.com/api
+http://localhost:3001/api
 ```
 
 ## Authentication
 
-Most API endpoints require authentication. The API uses JWT (JSON Web Token) for authentication.
+In the `local` profile, the default, no login is needed and everything is allowed. In `team` and `server`, every request
+that writes needs a token, and so do the AI, file (`/fs`) and Git (`/api/git`) routes. A viewer reads, an editor also
+creates and changes, an administrator also deletes.
 
 ### Obtaining a Token
 
@@ -59,281 +66,83 @@ Common status codes:
 - `401 Unauthorized`: Authentication is required or failed
 - `403 Forbidden`: The authenticated user doesn't have permission
 - `404 Not Found`: The requested resource was not found
+- `409 Conflict`: The project can't take the change as it is now, for example because it is in the earlier format
 - `500 Internal Server Error`: An error occurred on the server
 
-Error responses include a JSON body with details:
+Error responses say what went wrong, for people to read. `errors` lists the problems of what was sent:
 
 ```json
-{
-  "message": "Error message",
-  "error": "Detailed error information (only in development mode)"
-}
+{ "message": "Invalid entity", "errors": ["…"] }
 ```
+
+Answers have the result in `data`.
 
 ## API Endpoints
 
-### Services
+### Packages and entities
 
-#### Get All Services
-
-Retrieves a list of all services (microservices).
+`service` in these routes is the name of a package.
 
 ```http
-GET /services
-```
-
-**Response**:
-
-```json
-[
-  {
-    "id": "user-service",
-    "name": "User Service",
-    "entityCount": 2
-  },
-  {
-    "id": "product-service",
-    "name": "Product Service",
-    "entityCount": 1
-  }
-]
-```
-
-#### Get Service Entities
-
-Retrieves all entities for a specific service.
-
-```http
-GET /services/{service}/entities
-```
-
-**Parameters**:
-- `service`: The service ID
-
-**Response**:
-
-```json
-[
-  {
-    "id": "User",
-    "name": "User",
-    "description": "User entity"
-  },
-  {
-    "id": "Profile",
-    "name": "Profile",
-    "description": "User profile entity"
-  }
-]
-```
-
-### Entities
-
-#### Get Entity Schema
-
-Retrieves the schema for a specific entity.
-
-```http
+GET /services                                    # names of the packages
+GET /services/{service}/entities                 # add ?includeHidden=true for hidden ones
 GET /services/{service}/entities/{entity}
+POST /services/{service}/entities                # editor or administrator
+PUT /services/{service}/entities/{entity}        # editor or administrator
+DELETE /services/{service}/entities/{entity}     # administrator
 ```
-
-**Parameters**:
-- `service`: The service ID
-- `entity`: The entity ID
-
-**Response**:
 
 ```json
 {
-  "id": "User",
-  "name": "User",
-  "description": "User entity",
-  "microservice": "user-service",
-  "version": "1.0.0",
-  "attributes": [
-    {
-      "name": "id",
-      "description": "User ID",
-      "type": "string",
-      "required": true
-    },
-    {
-      "name": "email",
-      "description": "User email",
-      "type": "string",
-      "format": "email",
-      "required": true
-    }
-  ],
-  "relationships": [
-    {
-      "name": "profile",
-      "description": "User profile",
-      "type": "hasOne",
-      "target": "Profile",
-      "required": false
-    }
-  ]
-}
-```
-
-#### Create Entity
-
-Creates a new entity.
-
-```http
-POST /services/{service}/entities
-Content-Type: application/json
-Authorization: Bearer your-token
-
-{
-  "id": "NewEntity",
-  "name": "New Entity",
-  "description": "A new entity",
-  "microservice": "service-name",
-  "version": "1.0.0",
-  "attributes": [
-    {
-      "name": "id",
-      "description": "Entity ID",
-      "type": "string",
-      "required": true
-    }
-  ]
-}
-```
-
-**Parameters**:
-- `service`: The service ID
-
-**Response**:
-
-```json
-{
-  "message": "Entity created successfully",
-  "entity": {
-    "id": "NewEntity",
-    "name": "New Entity",
-    "description": "A new entity",
-    "microservice": "service-name",
-    "version": "1.0.0"
+  "message": "Success",
+  "data": {
+    "uuid": "96a3ac78-d30b-4bf5-bb61-bf3174212f6c",
+    "name": "Order",
+    "description": "Order entity representing a customer purchase",
+    "stereotype": "aggregate-root",
+    "metadata": [
+      { "name": "bounded-context", "value": "Ordering" },
+      { "name": "physical.tableName", "value": "orders" }
+    ],
+    "attributes": [
+      { "uuid": "d1a14e8a-745d-4997-8b7a-dc4fa49025d9", "name": "id", "type": "string", "required": true, "primaryKey": true }
+    ]
   }
 }
 ```
 
-#### Update Entity
+`POST` and `PUT` take the whole entity in the same shape. `uuid` is needed on the entity and on each attribute;
+generate new ones. `stereotype`, `metadata` and the UML fields (`kind`, `extends`, `implements`, `literals`) are
+described in the [format reference](format-reference.md). To change only those of a class in the UML format, use
+[`PATCH /uml/classifier`](#change-a-class).
 
-Updates an existing entity.
-
-```http
-PUT /services/{service}/entities/{entity}
-Content-Type: application/json
-Authorization: Bearer your-token
-
-{
-  "id": "ExistingEntity",
-  "name": "Updated Entity",
-  "description": "An updated entity",
-  "microservice": "service-name",
-  "version": "1.0.1",
-  "attributes": [
-    {
-      "name": "id",
-      "description": "Entity ID",
-      "type": "string",
-      "required": true
-    },
-    {
-      "name": "name",
-      "description": "Entity name",
-      "type": "string",
-      "required": true
-    }
-  ]
-}
-```
-
-**Parameters**:
-- `service`: The service ID
-- `entity`: The entity ID
-
-**Response**:
-
-```json
-{
-  "message": "Entity updated successfully",
-  "entity": {
-    "id": "ExistingEntity",
-    "name": "Updated Entity",
-    "description": "An updated entity",
-    "microservice": "service-name",
-    "version": "1.0.1"
-  }
-}
-```
-
-#### Delete Entity
-
-Deletes an entity.
-
-```http
-DELETE /services/{service}/entities/{entity}
-Authorization: Bearer your-token
-```
-
-**Parameters**:
-- `service`: The service ID
-- `entity`: The entity ID
-
-**Response**:
-
-```json
-{
-  "message": "Entity deleted successfully"
-}
-```
+Packages have their own routes under `/packages`, and relationships under `/packages/{package}/relationships`.
 
 ### Search
-
-#### Search Entities
-
-Searches for entities, attributes, and relationships.
 
 ```http
 GET /search?q={query}
 ```
 
-**Parameters**:
-- `q`: The search query
-
-**Optional Parameters**:
-- `service`: Filter by service
-- `type`: Filter by type (entity, attribute, relationship)
-
-**Response**:
+Optional: `type` (`entity`, `attribute`, `package`, `relationship`…), `service`, `stereotype`, and `hasMetadata` with
+the name of a value, such as `pii`.
 
 ```json
-[
-  {
-    "type": "entity",
-    "entityName": "User",
-    "microservice": "user-service",
-    "name": "User",
-    "description": "User entity",
-    "path": "/services/user-service/entities/User",
-    "matchContext": "User entity for authentication"
-  },
-  {
-    "type": "attribute",
-    "entityName": "User",
-    "microservice": "user-service",
-    "name": "email",
-    "description": "User email address",
-    "path": "/services/user-service/entities/User",
-    "matchContext": "email: User email address"
-  }
-]
+{
+  "message": "Success",
+  "data": [
+    {
+      "type": "entity", "service": "order-service", "entityName": "Order", "name": "Order",
+      "description": "Order entity representing a customer purchase",
+      "matchContext": "[Order] entity representing a customer purchase",
+      "route": "/packages/order-service/entities/Order"
+    }
+  ]
+}
 ```
+
+`route` is the page of the app that shows the result. It is missing when the index doesn't answer: with `stereotype`
+or `hasMetadata`, or on a Node version without the index.
 
 ### Version Control
 
@@ -464,8 +273,8 @@ an administrator. `/revert` undoes that one version with a new one; later versio
 
 ### State Machines
 
-State machines are entity-owned, modeling-only lifecycle definitions. The application stores them
-in package YAML under `stateMachines:`; it does not execute transitions or evaluate guards.
+State machines are entity-owned, modeling-only lifecycle definitions. In a UML project they are in the
+`ownedBehaviors` of the class; in the earlier format, under `stateMachines:`. The application does not execute transitions or evaluate guards.
 
 #### State-machine shape
 
@@ -565,7 +374,8 @@ Authorization: Bearer your-token
 
 Requires the administrator role. Returns `404` when absent.
 
-The validation above applies to API writes. Direct YAML loading only detects duplicate machine
+The validation above applies to API writes. For files edited by hand, `validate:dico` checks states, transitions and
+operations in a UML project. In the earlier format, direct YAML loading only detects duplicate machine
 UUIDs and duplicate `(ownerRef, name)` pairs; it does not perform the same reference and structural
 validation, and ignores entries missing `uuid`, `name`, or `ownerRef`.
 
@@ -600,6 +410,55 @@ what refers to it (`data.specializations`, `data.usedBy`).
 
 Both answer `404` when the package or classifier doesn't exist.
 
+#### Change a class
+
+What a class, interface, data type or enumeration is, and the values of its stereotypes. Only the keys sent change.
+Editor or administrator.
+
+```http
+PATCH /uml/classifier/{id}
+
+{
+  "isAbstract": true,
+  "generalizations": ["<id>"],
+  "appliedStereotypes": {
+    "persistence::Table": { "schema": "sales", "name": null },
+    "project::ReferenceData": null
+  }
+}
+```
+
+| Key | Value |
+|---|---|
+| `metaclass` | `Class`, `Interface`, `DataType` or `Enumeration` |
+| `isAbstract` | `true` or `false` |
+| `generalizations`, `interfaceRealizations` | the whole list, by id |
+| `ownedLiterals` | the whole list, each with a `name` |
+| `appliedStereotypes` | by stereotype, the values to set. `null` removes a value, or the whole stereotype |
+
+#### Change the stereotypes of an attribute or association
+
+```http
+PATCH /uml/element/{id}
+
+{ "appliedStereotypes": { "persistence::Column": { "name": "order_status" } } }
+```
+
+Takes `appliedStereotypes` only. Both answer `{ "data": { "id" } }`, `400` with the reason when a value doesn't fit
+(`Column: nullable must be yes or no.`), `404` when the element is gone, and `409` for a project in the earlier format.
+
+#### List what can be applied
+
+```http
+GET /uml/stereotypes
+```
+
+`data.stereotypes` has every stereotype of the built-in and project profiles: its `key` (`persistence::Table`), the
+`metaclasses` it is for, and its `properties` with type, multiplicity and, when limited, `values`. `data.canEdit` is
+false for a project in the earlier format.
+
+#### Actors, use cases, components and nodes
+
 ```http
 GET /uml/system
 POST /uml/system
@@ -620,49 +479,6 @@ others by id, and `linked` lists those it is linked to:
 A change the model can't hold is refused with the reason in `message`, and nothing is written. `DELETE`
 also removes what refers to the element. Both are for editors and administrators.
 
-### Graph Data
-
-#### Get Graph Data
-
-Retrieves graph data for visualization.
-
-```http
-GET /graph/{service}
-```
-
-**Parameters**:
-- `service`: The service ID
-
-**Response**:
-
-```json
-{
-  "nodes": [
-    {
-      "id": "User",
-      "label": "User",
-      "type": "entity",
-      "microservice": "user-service"
-    },
-    {
-      "id": "Profile",
-      "label": "Profile",
-      "type": "entity",
-      "microservice": "user-service"
-    }
-  ],
-  "edges": [
-    {
-      "id": "User-Profile",
-      "source": "User",
-      "target": "Profile",
-      "label": "hasOne",
-      "type": "hasOne"
-    }
-  ]
-}
-```
-
 ### SQL Execution
 
 Runs AI-generated SQL against a package's **physical database**, read-only. Used by
@@ -680,7 +496,8 @@ the **▶ Run** button on ```sql blocks in the AI chat panel.
 - Only a single read-only `SELECT` / `WITH` statement is accepted; anything else is
   rejected before the database is touched.
 - Database credentials are cached **in memory only, per package, with a sliding
-  ~30-minute TTL**. They are never written to disk, never logged, and the password is
+  ~30-minute TTL**. They are never logged. The password is written to disk only with
+  `"remember": true`, encrypted (see [sql-password-storage.md](sql-password-storage.md)), and is
   **redacted from every response**.
 - Results stream from a server-side cursor: the query is opened once and rows are
   fetched in chunks on demand (it is not re-run per page).
@@ -748,69 +565,3 @@ POST /api/sql/fetch   // { "resultId": "r-ab12", "chunk": 100 } → { data: { ro
 POST /api/sql/close   // { "resultId": "r-ab12" } → closes the cursor
 ```
 
-## Rate Limiting
-
-The API implements rate limiting to prevent abuse. The current limits are:
-
-- 100 requests per minute for authenticated users
-- 20 requests per minute for unauthenticated users
-
-When a rate limit is exceeded, the API returns a `429 Too Many Requests` status code.
-
-## Pagination
-
-Endpoints that return lists of items support pagination using the following query parameters:
-
-- `limit`: Maximum number of items to return (default: 20, max: 100)
-- `offset`: Number of items to skip (default: 0)
-
-Example:
-
-```http
-GET /services?limit=10&offset=20
-```
-
-The response includes pagination metadata:
-
-```json
-{
-  "data": [...],
-  "pagination": {
-    "total": 45,
-    "limit": 10,
-    "offset": 20,
-    "next": "/services?limit=10&offset=30",
-    "prev": "/services?limit=10&offset=10"
-  }
-}
-```
-
-## Filtering
-
-Some endpoints support filtering using query parameters. The specific filters available depend on the endpoint.
-
-Example:
-
-```http
-GET /services/{service}/entities?type=string&required=true
-```
-
-## Sorting
-
-Some endpoints support sorting using the `sort` query parameter. The value should be the field to sort by, with an optional `-` prefix for descending order.
-
-Example:
-
-```http
-GET /services/{service}/entities?sort=-name
-```
-
-## Versioning
-
-The API is versioned using URL path versioning. The current version is v1.
-
-```
-https://your-domain.com/api/v1/services
-```
-
-If no version is specified, the latest version is used.

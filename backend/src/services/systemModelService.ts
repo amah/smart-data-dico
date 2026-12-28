@@ -4,12 +4,11 @@
  * one can't hold them.
  */
 import { randomUUID } from 'crypto';
-import { BackendError } from '../storage/contract/errors.js';
 import { NameIndex, ofMetaclass, packageScope } from '../uml/names.js';
 import { type LinkedAssociation, type LinkedSystemElement } from '../uml/reader.js';
-import { followRenames, isSystemLink, linked, mapReferences, NODES, PLAIN_KEYS, REFERENCES } from '../uml/system.js';
+import { isSystemLink, linked, mapReferences, NODES, PLAIN_KEYS, REFERENCES } from '../uml/system.js';
 import { isSystemElement, SYSTEM_METACLASSES, type SystemMetaclass, type UmlAssociation, type UmlExtend, type UmlModel, type UmlSystemElement } from '../uml/types.js';
-import { changeUmlModel, errorsIn, umlBackend } from './umlEditService.js';
+import { editUmlModel, ModelEditError, umlBackend } from './umlEditService.js';
 import { readUmlModel } from './umlModelService.js';
 
 export interface SystemModel {
@@ -33,9 +32,7 @@ export interface SystemElementInput {
   linked?: string[];
 }
 
-export class SystemModelError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
+export { ModelEditError as SystemModelError };
 
 export async function readSystemModel(): Promise<SystemModel> {
   const reader = await readUmlModel();
@@ -54,18 +51,18 @@ export async function readSystemModel(): Promise<SystemModel> {
 export async function saveSystemElement(input: SystemElementInput): Promise<string> {
   const id = input.id ?? randomUUID();
   const wanted = elementFrom(input, id);
-  await change((model) => {
+  await editUmlModel((model) => {
     const home = model.packages.find((p) => p.path === input.package);
-    if (!home) throw new SystemModelError(`There is no package ${input.package}. The project has ${model.packages.map((p) => p.path).join(', ') || 'none yet'}.`, 404);
+    if (!home) throw new ModelEditError(`There is no package ${input.package}. The project has ${model.packages.map((p) => p.path).join(', ') || 'none yet'}.`, 404);
     const at = home.packagedElements.findIndex((e) => e.id === id);
     const before = home.packagedElements[at];
-    if (input.id && !before) throw new SystemModelError('It is no longer in the model. Somebody may have removed it.', 404);
+    if (input.id && !before) throw new ModelEditError('It is no longer in the model. Somebody may have removed it.', 404);
     if (before && before.metaclass !== wanted.metaclass) {
       const isNode = (m: string | undefined) => (NODES as readonly unknown[]).includes(m);
-      if (!isNode(before.metaclass) || !isNode(wanted.metaclass)) throw new SystemModelError(`A ${before.metaclass} can't become a ${wanted.metaclass}.`, 400);
+      if (!isNode(before.metaclass) || !isNode(wanted.metaclass)) throw new ModelEditError(`A ${before.metaclass} can't become a ${wanted.metaclass}.`, 400);
     }
     if (home.packagedElements.some((e) => e.id !== id && e.metaclass === wanted.metaclass && e.name === wanted.name)) {
-      throw new SystemModelError(`${input.package} already has one called ${wanted.name}. Choose another name.`, 409);
+      throw new ModelEditError(`${input.package} already has one called ${wanted.name}. Choose another name.`, 409);
     }
     if (before) {
       // Stereotypes, and anything else this form doesn't have, stay.
@@ -81,10 +78,10 @@ export async function saveSystemElement(input: SystemElementInput): Promise<stri
 
 /** Removes the element, its links, and it from what refers to it. */
 export async function deleteSystemElement(id: string): Promise<void> {
-  await change((model) => {
+  await editUmlModel((model) => {
     const index = NameIndex.of(model);
     const target = index.all.find((n) => n.element.id === id && isSystemElement(n));
-    if (!target) throw new SystemModelError('It is no longer in the model. Somebody may have removed it already.', 404);
+    if (!target) throw new ModelEditError('It is no longer in the model. Somebody may have removed it already.', 404);
     const gone = '';
     for (const p of model.packages) {
       const scope = packageScope(p.path);
@@ -106,31 +103,6 @@ export async function deleteSystemElement(id: string): Promise<void> {
   });
 }
 
-async function change(edit: (model: UmlModel) => UmlModel): Promise<void> {
-  const backend = await umlBackend();
-  if (!backend) throw new SystemModelError('The earlier file format has no room for this. Convert the project to UML first, in the project menu.', 409);
-  let refused: SystemModelError | undefined;
-  try {
-    await changeUmlModel(backend, (model) => {
-      try {
-        const known = new Set(errorsIn(model));
-        const before = structuredClone(model);
-        const next = followRenames(before, edit(model));
-        const added = errorsIn(next).filter((e) => !known.has(e));
-        if (added.length > 0) throw new SystemModelError(`This can't be saved: ${added.slice(0, 3).join('; ')}.`, 400);
-        return next;
-      } catch (e) {
-        if (e instanceof SystemModelError) refused = e;
-        throw e;
-      }
-    });
-  } catch (e) {
-    if (refused) throw refused;
-    if (e instanceof BackendError) throw new SystemModelError(e.message, e.code === 'invalid-argument' ? 400 : 409);
-    throw e;
-  }
-}
-
 const editable = (metaclass: SystemMetaclass): string[] =>
   ['metaclass', 'id', 'name', 'description', 'extends', ...Object.keys(REFERENCES[metaclass]), ...PLAIN_KEYS[metaclass]];
 
@@ -138,7 +110,7 @@ const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !=
 
 /** Checks what came from the browser. The ids in it become names once it is in the model. */
 function elementFrom(input: SystemElementInput, id: string): UmlSystemElement {
-  const bad = (message: string) => new SystemModelError(message, 400);
+  const bad = (message: string) => new ModelEditError(message, 400);
   const { metaclass } = input;
   if (!(SYSTEM_METACLASSES as readonly unknown[]).includes(metaclass)) throw bad(`The kind must be one of ${SYSTEM_METACLASSES.join(', ')}.`);
   if (!isText(input.name)) throw bad('It needs a name.');
@@ -174,7 +146,7 @@ function withNames(model: UmlModel, element: UmlSystemElement): UmlModel {
   for (const p of model.packages) {
     const scope = packageScope(p.path);
     p.packagedElements = p.packagedElements.map((e) => (e.id !== element.id ? e : mapReferences(e as UmlSystemElement, (ref, wanted) => {
-      if (!index.resolve(ref, scope, wanted)) throw new SystemModelError('Something it refers to is no longer in the model. Open it again and choose from the lists.', 400);
+      if (!index.resolve(ref, scope, wanted)) throw new ModelEditError('Something it refers to is no longer in the model. Open it again and choose from the lists.', 400);
       return index.refForId(ref.slice(1), scope, wanted);
     }) as unknown as UmlSystemElement));
   }
@@ -202,7 +174,7 @@ function withLinks(model: UmlModel, element: UmlSystemElement, home: string, oth
   const scope = packageScope(home);
   const pkg = model.packages.find((p) => p.path === home)!;
   for (const id of missing) {
-    if (!index.resolve(`#${id}`, scope, wanted)) throw new SystemModelError('Something it is linked to is no longer in the model. Open it again and choose from the lists.', 400);
+    if (!index.resolve(`#${id}`, scope, wanted)) throw new ModelEditError('Something it is linked to is no longer in the model. Open it again and choose from the lists.', 400);
     const ends = [element.id!, id].map((x) => ({ type: index.refForId(x, scope, linked({ metaclass: isNode ? 'CommunicationPath' : 'Association' } as UmlAssociation)) }));
     if (element.metaclass === 'UseCase') ends.reverse(); // the actor first
     pkg.packagedElements.push({ metaclass: isNode ? 'CommunicationPath' : 'Association', id: randomUUID(), memberEnds: ends as UmlAssociation['memberEnds'] });

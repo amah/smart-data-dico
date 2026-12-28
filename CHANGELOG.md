@@ -5,6 +5,50 @@ All notable changes to **@hamak/smart-data-dico** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **UML as the format of the model.** New projects are stored as UML 2.5.1 in
+  YAML: classes, associations, data types, operations, signals and state
+  machines. Projects in the earlier format still open and can be converted,
+  from the project menu or with `npm run convert:uml`; a backup is kept.
+- **Profiles.** Custom data belongs to stereotypes with typed properties, from
+  the built-in persistence, validation, governance and DDD profiles or from
+  the project's own in `.dico/profiles/`. An element can have several, and a
+  stereotype can be kept out of diagrams.
+- **More UML diagrams.** Packages, use cases, components, deployment, state
+  machines, activities, sequences and communication. Actors, use cases,
+  components, artifacts and nodes can be edited in the app, by the AI chat and
+  through the MCP server.
+- **Diagrams and Tables as the two ways to explore a model**, with a switch
+  between them, favorites and recent items.
+- **Comparison of versions** as a tree or a diagram of what changed in the
+  model, for every kind of element, with what may break marked.
+- **Editing on the UML model.** Kind, supertypes, literals and stereotypes of a
+  class, and the stereotypes of attributes and associations, with a block of
+  fields for each stereotype (`PATCH /api/uml/classifier/:id`,
+  `PATCH /api/uml/element/:id`, `GET /api/uml/stereotypes`).
+- **`governance::ProcessStage`** says when a rule enforced by a process is
+  checked.
+
+### Changed
+- **Access rules in the `team` and `server` profiles.** Every request that
+  writes needs a login, and so do the AI, file (`/fs`) and Git (`/api/git`)
+  routes. Scripts that call them must send a token.
+- **The ORM tab is a read-only overview** in UML projects, with links to where
+  each value is edited.
+- **Cases** start from root entities and their parts; linked entities are added
+  one by one.
+- **The authoring skill** covers the UML format, with a separate page for the
+  earlier one. Reinstall it with `npm run install:skill`.
+
+### Fixed
+- **Documentation of things that don't exist**: rate limits, paging and
+  versioning of the API, Auth0 settings, running the MCP server from the npm
+  package, and a commit after each edit.
+- **Keyboard focus** is visible on every form field, and a list to add
+  something from no longer adds the first entry on an arrow key.
+
 ## [1.26.1] — 2026-09-06
 
 ### Changed

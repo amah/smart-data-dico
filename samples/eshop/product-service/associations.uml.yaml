@@ -10,7 +10,7 @@ packagedElements:
     id: 1995b378-9a5f-46cb-89ac-fc1d416d245d
     description: Category can have a parent category
     memberEnds:
-      - { name: parent, type: Category, multiplicity: 1 }
+      - { name: parent, type: Category, multiplicity: 0..1 }
       - { name: children, type: Category, multiplicity: "*" }
   - metaclass: Association
     id: 6cb68d7d-bb29-4b28-a916-e8874e15abbc

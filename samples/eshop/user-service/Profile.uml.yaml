@@ -4,20 +4,6 @@ packagedElements:
     id: 7e076ecf-e514-46e0-b08c-0d083632e99f
     name: Profile
     description: User profile containing additional user information
-    appliedStereotypes:
-      dico::Preserved:
-        id: profile-1
-        microservice: user-service
-        version: 1.0.0
-        relationships:
-          - name: user
-            description: User that owns this profile
-            type: belongsTo
-            target: user-service.User
-            inverseName: profile
-            required: true
-            foreignKey: userId
-            uuid: 2d668133-04b2-4ef7-9893-6bc7664cae3c
     ownedAttributes:
       - id: c3bf9f61-dfa3-4a8e-9c36-7f6551487e24
         name: id

@@ -1,4 +1,4 @@
-import type { ClassifierDetail, DiagramModel, PackageOverview } from '../types/uml';
+import type { ClassifierDetail, ClassifierPatch, StereotypeList, StereotypePatch, DiagramModel, PackageOverview } from '../types/uml';
 import type { BehaviorList } from '../types/behaviors';
 import type { SystemElementInput, SystemModel } from '../types/system';
 import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
@@ -52,6 +52,12 @@ export const umlApi = {
   /** Adds the element, or replaces the one with its id. Gives the id. */
   saveSystemElement: async (element: SystemElementInput): Promise<string> => (await api.post('/uml/system', element)).data.data.id,
   deleteSystemElement: async (id: string): Promise<void> => { await api.delete(`/uml/system/${encodeURIComponent(id)}`); },
+  /** What can be applied to an element. */
+  getStereotypes: async (): Promise<StereotypeList> => (await api.get('/uml/stereotypes')).data.data,
+  /** Changes only what is in the patch. */
+  saveClassifier: async (id: string, patch: ClassifierPatch): Promise<void> => { await api.patch(`/uml/classifier/${encodeURIComponent(id)}`, patch); },
+  /** Changes the stereotypes of an attribute or an association. */
+  saveStereotypes: async (id: string, appliedStereotypes: StereotypePatch): Promise<void> => { await api.patch(`/uml/element/${encodeURIComponent(id)}`, { appliedStereotypes }); },
   getClassifier: async (packagePath: string, name: string): Promise<ClassifierDetail> =>
     (await api.get('/uml/classifier', { params: { package: packagePath, name } })).data.data,
 };

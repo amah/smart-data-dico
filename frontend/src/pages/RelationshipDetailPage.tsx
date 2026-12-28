@@ -47,6 +47,11 @@ import MultiplicityInput from '../components/MultiplicityInput';
 import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import Breadcrumbs from '../components/Breadcrumbs';
 import OrmMappingSection from '../components/OrmMappingSection';
+import ElementStereotypes from '../components/definition/ElementStereotypes';
+import { ReadingNote, StoredStereotypes } from '../components/definition/StoredValues';
+import { useCanEdit } from '../hooks/useCanEdit';
+import { useStereotypeList } from '../hooks/useStereotypeList';
+import { useUmlClassifier } from '../hooks/useUmlClassifier';
 
 interface EntityLookupEntry {
   name: string;
@@ -69,14 +74,24 @@ const RelationshipDetailPage = () => {
   const [cases, setCases] = useState<Case[]>([]);
   const { allColumns: metaColumns } = useStereotypeMetadata('relationship');
 
-  const load = useCallback(async () => {
+  // The same association in the UML model, read again after each save.
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList(rels);
+  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(service, entityName, rels);
+  const canEdit = useCanEdit();
+  const [stale, setStale] = useState(false);
+  const inUml = stereotypeList?.canEdit ? uml?.associations.find(a => a.id === uuid) : undefined;
+
+  const load = useCallback(async (showLoader = true) => {
     if (!service) return;
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
       const list = await relationshipApi.getPackageRelationships(service);
       setRels(list);
+      setStale(false);
     } catch {
-      setError('Failed to load relationships.');
+      // After a save the page stays, with what it has.
+      if (showLoader) setError('Failed to load relationships.');
+      else setStale(true);
     } finally {
       setLoading(false);
     }
@@ -122,7 +137,7 @@ const RelationshipDetailPage = () => {
     if (!service || !rel) return;
     const updated = updater(rel);
     await relationshipApi.updateRelationship(service, rel.uuid, updated);
-    await load();
+    await load(false);
   }, [service, rel, load]);
 
   if (loading) {
@@ -235,13 +250,23 @@ const RelationshipDetailPage = () => {
         />
       </div>
 
+      {(stale || (inUml && umlFailed)) && <ReadingNote what="The relationship" failed stale />}
+
       {/* Sections */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <SemanticsSection
           rel={rel}
           onSave={(patch) => saveRelationship(r => ({ ...r, ...patch }))}
         />
-        <CascadeSection
+        {(stereotypeList?.canEdit || listFailed) && (
+          <Section title="Stereotypes" subtitle="How it is stored, and what your profiles add">
+            {!inUml ? <ReadingNote what="The stereotypes" failed={listFailed || umlFailed || !!uml} />
+              : !canEdit ? <StoredStereotypes element={inUml} list={stereotypeList!} />
+                : <ElementStereotypes key={rel.uuid} element={inUml} metaclass="Association" list={stereotypeList!} onSaved={async () => { await Promise.all([refreshUml(), load(false)]); }} />}
+          </Section>
+        )}
+        {/* The same values in a project of the earlier format. */}
+        {stereotypeList && !stereotypeList.canEdit && <CascadeSection
           rel={rel}
           onSave={(patch) => saveRelationship(r => ({
             ...r,
@@ -250,20 +275,24 @@ const RelationshipDetailPage = () => {
               r.metadata,
             ),
           }))}
-        />
+        />}
         <OppositeSideSection
           opposite={oppositeRel}
           entityMap={entityMap}
           service={service}
           currentEntity={entityName}
         />
-        <PhysicalSection rel={rel} />
-        <OrmMappingSection
-          scope="relationship"
-          defaultEditing
-          metadata={rel.metadata}
-          onSave={(next) => saveRelationship(r => ({ ...r, metadata: next }))}
-        />
+        {stereotypeList && !stereotypeList.canEdit && (
+          <>
+            <PhysicalSection rel={rel} />
+            <OrmMappingSection
+              scope="relationship"
+              defaultEditing
+              metadata={rel.metadata}
+              onSave={(next) => saveRelationship(r => ({ ...r, metadata: next }))}
+            />
+          </>
+        )}
         <InvariantsSection invariants={invariants} />
         <CasesSection cases={matchingCases} />
         <UsageSection
@@ -272,7 +301,7 @@ const RelationshipDetailPage = () => {
           toInfo={toInfo}
           service={service}
           currentEntity={entityName}
-          columns={metaColumns}
+          columns={inUml ? [] : metaColumns}
         />
         <ActivitySection rel={rel} />
       </div>
