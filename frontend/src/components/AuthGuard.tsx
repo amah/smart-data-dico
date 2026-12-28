@@ -26,8 +26,7 @@ const AuthGuard = ({ children, roles }: AuthGuardProps) => {
         }
 
         // Get current user data
-        const response = await authApi.getCurrentUser();
-        setUser(response.data);
+        setUser(await authApi.getCurrentUser());
         setIsAuthenticated(true);
       } catch (err) {
         console.error('Authentication check failed:', err);

@@ -21,6 +21,9 @@ In the `local` profile, the default, no login is needed and everything is allowe
 that writes needs a token, and so do the AI, file (`/fs`) and Git (`/api/git`) routes. A viewer reads, an editor also
 creates and changes, an administrator also deletes.
 
+Accounts are added on the server, see [Accounts](deployment.md#accounts). `POST /auth/password` with `currentPassword` and
+`newPassword` changes your own password and gives a new token.
+
 ### Obtaining a Token
 
 ```http

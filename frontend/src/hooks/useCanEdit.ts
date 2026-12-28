@@ -8,7 +8,7 @@ let known: { token: string | null; role: Promise<User['role'] | undefined> } | u
 function currentRole(): Promise<User['role'] | undefined> {
   const token = localStorage.getItem('auth_token');
   if (known?.token !== token) {
-    const role = authApi.getCurrentUser().then((r: { data?: User }) => r.data?.role).catch(() => { known = undefined; return undefined; });
+    const role = authApi.getCurrentUser().then((user) => user.role).catch(() => { known = undefined; return undefined; });
     known = { token, role };
   }
   return known!.role;

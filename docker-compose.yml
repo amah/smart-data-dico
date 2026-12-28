@@ -13,10 +13,19 @@ services:
       # trial run you can point it at a copy of `samples/eshop/`, but the
       # folder must live outside the image.
       - ./data-dictionaries:/app/data-dictionaries
+      # Accounts, AI settings and conversations, kept when the container is replaced.
+      - dico-app:/root/.dico-app
     environment:
       - NODE_ENV=production
       - PORT=3001
       - PROFILE=team
-      - JWT_SECRET=change-me-in-production
+      # Put both in a `.env` file next to this one, and don't commit it.
+      # Signs the logins: at least 32 random characters (openssl rand -hex 32).
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a random value, see docs/deployment.md}
+      # Password of the first account, admin. Only used while there are no accounts.
+      - DICO_ADMIN_PASSWORD=${DICO_ADMIN_PASSWORD:-}
       - GIT_AUTO_COMMIT=true
     restart: unless-stopped
+
+volumes:
+  dico-app:

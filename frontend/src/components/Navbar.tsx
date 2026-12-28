@@ -486,7 +486,6 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
                 <>
                   <li><button onClick={() => setShowAbout(true)}>About</button></li>
                   <li className="border-t border-base-300 mt-1 pt-1"><Link to="/login">Login</Link></li>
-                  <li><Link to="/register">Register</Link></li>
                 </>
               )}
             </ul>

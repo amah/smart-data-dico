@@ -12,6 +12,7 @@ import { createYamlFileInfoEnricher } from './adapters/YamlFileInfoEnricher.js';
 import { registerStorageBackend } from './storage/contract/registerStorageBackend.js';
 import { UmlStorageBackend } from './storage/uml/UmlStorageBackend.js';
 import { mcpClientRegistry } from './services/mcpClientRegistry.js';
+import { prepareAccounts } from './services/accountService.js';
 import { accessRules } from './middleware/accessRules.js';
 import { createAiChatBodyParser } from './middleware/aiChatBodyParser.js';
 export { registerStorageBackend };
@@ -307,7 +308,14 @@ const isMainModule = process.argv[1] && (
   process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js') || process.argv[1].endsWith('server.mjs')
 );
 
-if (isMainModule) {
+async function start() {
+  try {
+    const notice = await prepareAccounts();
+    if (notice) logger.warn(notice);
+  } catch (e) {
+    logger.error(`The server doesn't start: ${e instanceof Error ? e.message : e}`);
+    process.exit(1);
+  }
   const httpServer = app.listen(port, () => {
     logger.info(`Server running on port ${port}`);
     logger.info(`API documentation available at http://localhost:${port}/api-docs`);
@@ -333,5 +341,7 @@ if (isMainModule) {
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
+
+if (isMainModule) void start();
 
 export default app;

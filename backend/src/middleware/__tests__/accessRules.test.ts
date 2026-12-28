@@ -1,14 +1,18 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { accessRules } from '../accessRules.js';
 
 jest.mock('../../utils/logger');
+// What a token stands for is tested with the accounts.
+jest.mock('../../services/accountService', () => ({
+  isLocalProfile: () => process.env.PROFILE === 'local',
+  userOfToken: (role: string) => ({ id: role, username: role, role }),
+}));
 
 const app = express();
 app.use(accessRules);
 app.all('*', (_req, res) => res.json({ reached: true }));
-const as = (role: string) => `Bearer ${jwt.sign({ id: role, username: role, role }, process.env.JWT_SECRET || 'your-secret-key')}`;
+const as = (role: string) => `Bearer ${role}`;
 
 const before = process.env.PROFILE;
 beforeEach(() => { process.env.PROFILE = 'team'; });
@@ -17,6 +21,7 @@ afterAll(() => { if (before === undefined) delete process.env.PROFILE; else proc
 // Status without a login, as viewer, as editor and as admin.
 it.each([
   ['post', '/api/auth/login', [200, 200, 200, 200]],
+  ['post', '/api/auth/password', [401, 200, 200, 200]],
   ['get', '/api/status', [200, 200, 200, 200]],
   ['get', '/api/services', [200, 200, 200, 200]],
   ['post', '/api/ai/chat', [401, 200, 200, 200]],

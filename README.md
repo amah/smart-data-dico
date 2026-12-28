@@ -315,21 +315,23 @@ for the full list.
 ### Option D — Docker
 
 ```bash
+# .env, next to docker-compose.yml: JWT_SECRET=<openssl rand -hex 32> and DICO_ADMIN_PASSWORD=<12 characters or more>
 docker-compose up
 # App available at http://localhost:3001
 ```
 
 The image ships with **no bundled sample data** — `docker-compose.yml` mounts `./data-dictionaries` from the host into the container. Either place your own project there, or copy `samples/eshop/` into `./data-dictionaries/` before starting.
 
-### Dev Credentials (mock auth, dev mode only)
+### Accounts
 
-| User | Password | Role |
-|------|----------|------|
-| admin | admin123 | ADMIN (full access) |
-| editor | editor123 | EDITOR (create/edit) |
-| viewer | viewer123 | VIEWER (read-only) |
+On your own computer (`PROFILE=local`, the default) there is no login. A shared server (`team` or `server`) has no
+account until you add one, and doesn't start without a `JWT_SECRET` of at least 32 characters:
 
-A `Bearer mock-token-for-testing` header also works for API testing.
+```bash
+smart-data-dico account add ana --role admin     # or editor, viewer; asks for the password
+```
+
+See [Accounts](docs/deployment.md#accounts), also for Docker.
 
 ### Configuration Profiles
 

@@ -36,8 +36,6 @@ import CommitHistory from './components/CommitHistory';
 
 // Authentication Components
 import Login from './components/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
 import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 import DerivedTypesPage from './pages/DerivedTypesPage';
@@ -62,14 +60,12 @@ function LegacyPerspectiveRedirect() {
 }
 
 function App() {
-  const { mode } = useAppMode();
+  const { mode, isLoading } = useAppMode();
 
   return (
     <Routes>
       {/* Public Routes — redirect to home in desktop mode */}
-      <Route path="/login" element={mode === 'desktop' ? <Navigate to="/" replace /> : <Login />} />
-      <Route path="/register" element={mode === 'desktop' ? <Navigate to="/" replace /> : <Register />} />
-      <Route path="/forgot-password" element={mode === 'desktop' ? <Navigate to="/" replace /> : <ForgotPassword />} />
+      <Route path="/login" element={isLoading ? null : mode === 'desktop' ? <Navigate to="/" replace /> : <Login />} />
       
       {/* Protected Routes */}
       <Route path="/" element={<ShellLayout />}>
