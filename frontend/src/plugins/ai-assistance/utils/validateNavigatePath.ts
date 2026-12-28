@@ -25,8 +25,6 @@ import { matchPath } from 'react-router-dom';
  */
 export const ROUTE_PATTERNS: readonly string[] = [
   '/login',
-  '/register',
-  '/forgot-password',
   '/',
   '/create',
   '/dictionaries',

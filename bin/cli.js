@@ -36,8 +36,38 @@ try {
   packageVersion = '';
 }
 
+/** Runs one of the backend's command line tools, bundled or from source, and exits with its code. */
+function runTool(bundle, source, toolArgs) {
+  const bundled = join(PKG_ROOT, 'backend', 'dist', bundle);
+  const fromSource = join(PKG_ROOT, 'backend', 'src', 'scripts', source);
+
+  let bin, binArgs;
+  if (existsSync(bundled)) {
+    bin = process.execPath; // node — bundle has all deps inlined
+    binArgs = [bundled, ...toolArgs];
+  } else if (existsSync(fromSource)) {
+    const tsx = [
+      join(PKG_ROOT, 'node_modules', '.bin', 'tsx'),
+      join(PKG_ROOT, 'backend', 'node_modules', '.bin', 'tsx'),
+    ].find(p => existsSync(p));
+    bin = tsx || 'npx';
+    binArgs = tsx ? [fromSource, ...toolArgs] : ['tsx', fromSource, ...toolArgs];
+  } else {
+    console.error(`Error: ${bundle} not found (neither bundled nor source).`);
+    process.exit(1);
+  }
+
+  const r = spawnSync(bin, binArgs, { cwd: PKG_ROOT, stdio: 'inherit', env: process.env });
+  if (r.error) {
+    console.error(`Failed to run ${bundle}:`, r.error.message);
+    process.exit(1);
+  }
+  process.exit(r.status ?? 1);
+}
+
 // Parse CLI arguments
 const args = process.argv.slice(2);
+if (args[0] === 'account') runTool('accounts.mjs', 'accounts.ts', args.slice(1));
 const flags = {};
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--port' && args[i + 1]) { flags.port = args[++i]; }
@@ -56,6 +86,7 @@ if (flags.help) {
 
   Usage:
     smart-data-dico [options]
+    smart-data-dico account add|password|role|remove|list
     npx @hamak/smart-data-dico [options]
 
   Options:
@@ -65,6 +96,13 @@ if (flags.help) {
                         Defaults to the data dir. Exit code 1 on errors.
     --no-open           Don't open browser automatically
     -h, --help          Show this help
+
+  Accounts (for PROFILE=team or server; run as the user who runs the server):
+    account add <name> --role admin|editor|viewer
+    account password <name>
+    account role <name> admin|editor|viewer
+    account remove <name>
+    account list
 
   Examples:
     smart-data-dico
@@ -77,38 +115,13 @@ if (flags.help) {
 }
 
 // --validate: run the standalone project validator and exit (no server).
-// Mirrors the server's bundled/source dual-mode resolution below.
 if (flags.validate !== undefined) {
   const folder = resolve(
     typeof flags.validate === 'string'
       ? flags.validate
       : (flags.dataDir || process.env.DATA_DIR || './data-dictionaries'),
   );
-  const bundledValidator = join(PKG_ROOT, 'backend', 'dist', 'validate.mjs');
-  const sourceValidator = join(PKG_ROOT, 'backend', 'src', 'scripts', 'validateDico.ts');
-
-  let vbin, vargs;
-  if (existsSync(bundledValidator)) {
-    vbin = process.execPath; // node — bundle has all deps inlined
-    vargs = [bundledValidator, '--data-dir', folder];
-  } else if (existsSync(sourceValidator)) {
-    const tsx = [
-      join(PKG_ROOT, 'node_modules', '.bin', 'tsx'),
-      join(PKG_ROOT, 'backend', 'node_modules', '.bin', 'tsx'),
-    ].find(p => existsSync(p));
-    vbin = tsx || 'npx';
-    vargs = tsx ? [sourceValidator, '--data-dir', folder] : ['tsx', sourceValidator, '--data-dir', folder];
-  } else {
-    console.error('Error: validator not found (neither bundled nor source).');
-    process.exit(1);
-  }
-
-  const r = spawnSync(vbin, vargs, { cwd: PKG_ROOT, stdio: 'inherit', env: process.env });
-  if (r.error) {
-    console.error('Failed to run validator:', r.error.message);
-    process.exit(1);
-  }
-  process.exit(r.status ?? 0);
+  runTool('validate.mjs', 'validateDico.ts', ['--data-dir', folder]);
 }
 
 const port = flags.port || process.env.PORT || '3001';

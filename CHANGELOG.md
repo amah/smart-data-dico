@@ -31,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`governance::ProcessStage`** says when a rule enforced by a process is
   checked.
 
+### Security
+- **Accounts for the `team` and `server` profiles.** The built-in accounts with
+  known passwords and the default `JWT_SECRET` are gone. A server doesn't start
+  without a secret of at least 32 characters, and accounts are added with
+  `smart-data-dico account` or, for the first, `DICO_ADMIN_PASSWORD`. **Do both
+  before upgrading a server**; see `docs/deployment.md`.
+- The Profile page really changes the password. The Register and Forgot
+  password pages, which only pretended to work, are gone.
+- The app knows the role of who is logged in, so pages for editors are closed
+  to viewers.
+
 ### Changed
 - **Access rules in the `team` and `server` profiles.** Every request that
   writes needs a login, and so do the AI, file (`/fs`) and Git (`/api/git`)

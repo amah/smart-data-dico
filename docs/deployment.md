@@ -68,6 +68,7 @@ project is in the home folder:
 ~/.dico-app/
 ├── dico-app.json                      # AI settings, preferences, database connections
 └── storage/
+    ├── accounts.json                  # Who may log in, on a server
     ├── bookmarks/                     # Favorites and recent items, a file per project and user
     ├── prompts/                       # Saved prompts
     └── conversations/                 # AI chat history
@@ -92,14 +93,42 @@ Server mode is designed for teams sharing a data dictionary over a network. Auth
 # Docker
 docker run -p 3001:3001 \
   -e PROFILE=team \
-  -e JWT_SECRET=your-secret \
+  -e JWT_SECRET="$(cat jwt-secret.txt)" \
+  -e DICO_ADMIN_PASSWORD="$(cat admin-password.txt)" \
   -e DATA_DIR=/data/dictionaries \
   -v ./data:/data \
+  -v dico-app:/root/.dico-app \
   hamak/smart-data-dico
 
-# Docker Compose (recommended)
+# Docker Compose (recommended). It reads JWT_SECRET and DICO_ADMIN_PASSWORD from a .env file next to it
 docker-compose up -d
 ```
+
+Make the secret once with `openssl rand -hex 32` and keep it: a new one ends every login.
+
+### Accounts
+
+A server starts without any account. For the first one, either set `DICO_ADMIN_PASSWORD`, which adds the administrator
+`admin` when there are no accounts and is ignored afterwards, or use the command:
+
+```bash
+smart-data-dico account add <name> --role admin|editor|viewer
+smart-data-dico account password <name>     # for a forgotten password
+smart-data-dico account role <name> <role>
+smart-data-dico account remove <name>
+smart-data-dico account list
+```
+
+- Run it as the system user that runs the server. In Docker: `docker exec -it <container> node dist/scripts/accounts.js add <name> --role editor`. From source: `npm run account -- add …` in `backend/`
+- It asks for the password, or reads it from the standard input. A password has at least 12 characters
+- Changes count at once. Removing an account or changing its password ends its open logins
+- People change their own password on the Profile page. After ten wrong passwords a name is refused for five minutes, from that address
+- Only a salted hash of each password is kept, in `~/.dico-app/storage/accounts.json`
+- Use HTTPS in front of the server: it receives passwords and tokens as they are
+
+**Upgrading:** the built-in accounts `admin`, `editor` and `viewer` are gone, and so is the default `JWT_SECRET`. Set the
+secret and add accounts before you start the new version. Everybody logs in again. Favorites and saved database
+passwords belong to the earlier accounts and aren't carried over.
 
 ### Characteristics
 
@@ -117,7 +146,8 @@ docker-compose up -d
 | `PORT` | 3001 | Server port |
 | `DATA_DIR` | `./data-dictionaries` | Shared project folder |
 | `PROFILE` | - | `team` or `server` |
-| `JWT_SECRET` | - | **Required**: Secret for JWT signing |
+| `JWT_SECRET` | - | **Required**, at least 32 characters: signs the logins. The server doesn't start without it |
+| `DICO_ADMIN_PASSWORD` | - | Password of the first account, `admin`. Only used while there are no accounts |
 | `TOKEN_EXPIRATION` | `24h` | How long a login lasts |
 | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | - | AI provider key (shared for all users) |
 | `AI_PROVIDER` | the one whose key is set | `anthropic`, `openai` or `openai-compatible` |

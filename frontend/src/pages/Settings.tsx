@@ -165,8 +165,7 @@ const Settings = () => {
     const fetchUserSettings = async () => {
       try {
         setLoading(true);
-        const response = await authApi.getCurrentUser();
-        setUser(response.data);
+        setUser(await authApi.getCurrentUser());
         
         // In a real application, you would fetch user settings from the API
         // For now, we'll just use default values

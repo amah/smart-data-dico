@@ -5,6 +5,8 @@ interface AppStatus {
   profile: string;
   auth: 'none' | 'jwt';
   version: string;
+  /** The server hasn't said yet; the other values are those of a desktop. */
+  isLoading?: boolean;
 }
 
 const defaultStatus: AppStatus = {
@@ -17,7 +19,7 @@ const defaultStatus: AppStatus = {
 let cachedStatus: AppStatus | null = null;
 
 export function useAppMode(): AppStatus {
-  const [status, setStatus] = useState<AppStatus>(cachedStatus || defaultStatus);
+  const [status, setStatus] = useState<AppStatus>(cachedStatus || { ...defaultStatus, isLoading: true });
 
   useEffect(() => {
     if (cachedStatus) return;
@@ -37,9 +39,12 @@ export function useAppMode(): AppStatus {
         if (s.mode === 'desktop') {
           localStorage.setItem('auth_token', 'mock-token-for-testing');
           localStorage.setItem('auth_user', JSON.stringify({ id: '1', username: 'admin', role: 'admin' }));
+        } else if (localStorage.getItem('auth_token') === 'mock-token-for-testing') {
+          // Left by a desktop app at the same address: not a login here.
+          localStorage.removeItem('auth_token');
         }
       })
-      .catch(() => {});
+      .catch(() => setStatus(defaultStatus));
   }, []);
 
   return status;

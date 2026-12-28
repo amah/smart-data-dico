@@ -1,10 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import { logger } from '../utils/logger.js';
+import { isLocalProfile, userOfToken } from '../services/accountService.js';
 import { User } from './auth.js';
-
-// JWT secret key - should be in environment variables in production
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 
 /**
  * JWT authentication middleware
@@ -15,8 +12,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
  */
 export const verifyToken = (req: Request, res: Response, next: NextFunction) => {
   // Desktop mode: skip auth entirely in local profile
-  const isLocalProfile = (process.env.PROFILE || 'local') === 'local';
-  if (isLocalProfile) {
+  if (isLocalProfile()) {
     // Set a mock user for development
     (req as any).user = {
       id: 'dev-user',
@@ -41,15 +37,10 @@ export const verifyToken = (req: Request, res: Response, next: NextFunction) => 
   const token = authHeader.split(' ')[1];
   
   try {
-    // Verify token
-    const decoded = jwt.verify(token, JWT_SECRET as jwt.Secret) as User;
-    
-    // Add user to request object
-    (req as any).user = decoded;
-    
+    (req as any).user = userOfToken(token);
     next();
   } catch (error: any) {
-    logger.error(`JWT verification error: ${error.message}`);
+    logger.warn(`JWT verification error: ${error.message}`);
     
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({ 

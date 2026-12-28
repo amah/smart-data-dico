@@ -85,3 +85,11 @@ await build({
   outfile: join(root, 'backend', 'dist', 'validate.mjs'),
 });
 console.log('✓ Validator bundled to backend/dist/validate.mjs');
+
+// 3) The accounts of a server — spawned by `bin/cli.js account …`.
+await build({
+  ...common,
+  entryPoints: [join(root, 'backend', 'src', 'scripts', 'accounts.ts')],
+  outfile: join(root, 'backend', 'dist', 'accounts.mjs'),
+});
+console.log('✓ Accounts command bundled to backend/dist/accounts.mjs');

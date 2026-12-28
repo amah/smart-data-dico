@@ -28,7 +28,7 @@ Follow existing layers: routes -> controllers -> services -> storage/models. Pre
 
 YAML loading is content-driven: any package `.yaml` may contain `entities`, `relationships`, `rules`, `cases`, `actions`, `stateMachines`, or `events` (`perspectives` is a deprecated alias of `cases`); filenames are conventions. Preserve UUIDs and keep `attribute.validation`, `entity.constraints[]`, and first-class business `Rule` objects distinct.
 
-SQL execution must remain read-only. Never persist or log database passwords outside the secret-store mechanism. Development authentication supports `Bearer mock-token-for-testing`; do not commit real credentials.
+SQL execution must remain read-only. Never persist or log database passwords outside the secret-store mechanism. The `local` profile has no login; accounts of a server are added with the `account` command. Never add a built-in account or a default secret, and do not commit real credentials.
 
 ## Testing Guidelines
 

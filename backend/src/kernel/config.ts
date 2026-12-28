@@ -46,12 +46,6 @@ export const config = {
   /** Deployment profile: local | team | server */
   profile: (process.env.PROFILE || 'local') as 'local' | 'team' | 'server',
 
-  /** JWT configuration */
-  jwt: {
-    secret: process.env.JWT_SECRET || 'dev-secret-key',
-    expiresIn: process.env.JWT_EXPIRES_IN || '24h',
-  },
-
   /** Git configuration */
   git: {
     /** Whether to auto-commit on entity changes */

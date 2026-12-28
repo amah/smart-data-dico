@@ -145,10 +145,20 @@ export function setConfigSection(section: string, value: any): void {
 /** A JSON file of the app itself, by its path from the storage folder. Undefined when there is none, or it can't be read. */
 export function readAppFile<T>(name: string): T | undefined {
   try {
+    return loadAppFile<T>(name);
+  } catch (e) {
+    logger.warn(`${name} can't be read and starts empty: ${e}`);
+    return undefined;
+  }
+}
+
+/** The same, for a file that must not be taken for empty: throws when it is there and can't be read. */
+export function loadAppFile<T>(name: string): T | undefined {
+  try {
     return JSON.parse(fs.readFileSync(path.join(STORAGE_DIR, name), 'utf8')) as T;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') logger.warn(`${name} can't be read and starts empty: ${e}`);
-    return undefined;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new Error(`${path.join(STORAGE_DIR, name)} can't be read: ${e instanceof Error ? e.message : e}`);
   }
 }
 

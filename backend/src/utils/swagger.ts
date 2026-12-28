@@ -29,10 +29,10 @@ const options: swaggerJsdoc.Options = {
     ],
     components: {
       securitySchemes: {
-        basicAuth: {
+        bearerAuth: {
           type: 'http',
-          scheme: 'basic',
-          description: 'Basic authentication with username and password',
+          scheme: 'bearer',
+          description: 'The token from POST /api/auth/login. The local profile needs none',
         },
       },
       schemas: {

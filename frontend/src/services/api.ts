@@ -7,7 +7,7 @@ import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import axios from 'axios';
 
 import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, Event } from '../types';
-import { Package } from '../types';
+import { Package, User } from '../types';
 
 // Create an axios instance with default config
 const api = axios.create({
@@ -304,9 +304,15 @@ export const authApi = {
   },
 
   // Get current user
-  getCurrentUser: async () => {
+  getCurrentUser: async (): Promise<User> => {
     const response = await api.get('/auth/me');
-    return response.data;
+    return response.data.user;
+  },
+
+  /** Ends the other logins of the account; this one goes on with a new token. */
+  changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {
+    const response = await api.post('/auth/password', { currentPassword, newPassword });
+    localStorage.setItem('auth_token', response.data.token);
   },
 
   // Check if user is authenticated
