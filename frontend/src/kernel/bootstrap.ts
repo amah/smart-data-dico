@@ -5,6 +5,7 @@
  * The host manages plugin lifecycle and dependency injection.
  */
 
+import { ANSWERS, answersReducer } from '../model/access';
 import { Host } from '@hamak/microkernel-impl';
 import { STORE_MANAGER_TOKEN, REDUCER_REGISTRY_TOKEN } from '@hamak/ui-store/api';
 import { createAppStorePlugin, createAppStoreFsPlugin } from '../plugins/store';
@@ -77,6 +78,7 @@ export function registerPlugins() {
       // Register domain reducers
       const reducerRegistry = ctx.resolve(REDUCER_REGISTRY_TOKEN);
       if (reducerRegistry) {
+        reducerRegistry.register(ANSWERS, answersReducer);
         reducerRegistry.register('auth', authReducer);
         reducerRegistry.register('services', servicesReducer);
         reducerRegistry.register('entity', entityReducer);

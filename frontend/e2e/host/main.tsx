@@ -7,6 +7,8 @@ import App from '../../src/App';
 import { bootstrapApplication, getStore } from '../../src/kernel/bootstrap';
 import { AppLook, type Theme } from '../../src/look';
 import { AppBase } from '../../src/navigation';
+import { reduxAnswers, startModel } from '../../src/model/access';
+import { serverSource } from '../../src/model/server';
 import '../../src/host.css';
 
 function HostPage() {
@@ -35,6 +37,7 @@ function HostPage() {
 }
 
 await bootstrapApplication();
+startModel(serverSource, reduxAnswers(getStore()));
 ReactDOM.createRoot(document.getElementById('host')!).render(
   <Provider store={getStore()}><BrowserRouter><HostPage /></BrowserRouter></Provider>,
 );
