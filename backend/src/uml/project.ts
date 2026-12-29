@@ -18,6 +18,12 @@ import { isUmlFile, parseUmlDoc, readUmlDocs, umlDocs, UML_VERSION, writeDoc } f
 interface UmlFile { text: string; doc: Raw }
 export const CONFIG = 'dico.config.json';
 
+/** The files of a new, empty project. `bin/cli.js` and `desktop/src/dataDir.ts` write the same. */
+export const newProject = (name: string): Map<string, string> => new Map([
+  [CONFIG, `${JSON.stringify({ version: 1, format: 'uml' }, null, 2)}\n`],
+  ['model.uml.yaml', `model: ${JSON.stringify(name)}\numl: ${UML_VERSION}\n`],
+]);
+
 /** The edit can't be written in the UML format without changing its meaning. */
 export class UmlEditError extends Error {
   readonly name = 'UmlEditError';

@@ -1,0 +1,16 @@
+{
+  "extends": "../../backend/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../backend/src",
+    "outDir": "dist/types",
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "sourceMap": false,
+    "stripInternal": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "typeRoots": ["../../backend/node_modules/@types"]
+  },
+  "files": ["../../backend/src/uml/index.ts"],
+  "include": []
+}

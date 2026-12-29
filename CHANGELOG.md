@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`@hamak/smart-data-dico-uml`**, a package that reads, checks and writes the UML files without
+  the app. Not published yet.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
   Its styles (`host.css`) change nothing around it.

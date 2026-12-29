@@ -1,5 +1,5 @@
 import type { MetadataDefinition } from '../models/EntitySchema.js';
-import { validateElementStyles, validateShapes } from '../services/dicoConfigService.js';
+import { validateElementStyles, validateShapes } from '../models/dicoConfig.js';
 import { metadataTypeRegistry } from '../services/metadata/index.js';
 import type { Profile, ProfileProblem, ProfileStereotype, ResolvedStereotype } from './types.js';
 import { getMetaclass, isKindOf, UML } from './umlCore.js';
