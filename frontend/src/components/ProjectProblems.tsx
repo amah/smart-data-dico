@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from '../navigation';
 import { projectApi } from '../services/api';
 
 /** Files of the project that can't be read. The app shows the rest, and saves nothing until they are fixed. */

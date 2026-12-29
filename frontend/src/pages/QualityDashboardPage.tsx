@@ -4,7 +4,7 @@
  * that is wrong or missing. `?package=` keeps to one package in both.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from '../navigation';
 import { useCommand } from '../kernel/useCommand';
 import PackageFilter, { usePackageParam } from '../components/PackageFilter';
 import TableHeader from '../components/TableHeader';

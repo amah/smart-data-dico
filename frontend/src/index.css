@@ -21,6 +21,14 @@ body {
   min-height: 100vh;
 }
 
+/* The part of a host's page that the app is in (see look.tsx). */
+.sdd-look {
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
 /*
  * Sticky table helpers (#101). DaisyUI's .table-zebra applies an alternating
  * background on every other tbody row via --b2; the pinned first column

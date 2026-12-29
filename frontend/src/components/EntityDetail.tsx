@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { flatPackages } from '../utils/packages';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from '../navigation';
 import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi, umlApi } from '../services/api';
 import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine } from '../types';
 import OrmMappingSection from './OrmMappingSection';

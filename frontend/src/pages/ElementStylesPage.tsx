@@ -14,6 +14,7 @@
  * failure; those errors are surfaced inline under the section header.
  */
 
+import { lookKey, lookRoot } from '../look';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   configApi,
@@ -485,9 +486,9 @@ const STYLE_TOKEN_VAR: Record<string, string> = {
 // per color field on every render; resolve all tokens ONCE per theme instead.
 let _tokenCache: { theme: string; map: Record<string, string> } | null = null;
 function tokenColor(token: string): string | undefined {
-  const theme = document.documentElement.getAttribute('data-theme') ?? '';
+  const theme = lookKey();
   if (!_tokenCache || _tokenCache.theme !== theme) {
-    const cs = getComputedStyle(document.documentElement);
+    const cs = getComputedStyle(lookRoot());
     const map: Record<string, string> = {};
     for (const [name, cssVar] of Object.entries(STYLE_TOKEN_VAR)) {
       const raw = cs.getPropertyValue(cssVar).trim();

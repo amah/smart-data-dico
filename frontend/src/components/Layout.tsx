@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet } from '../navigation';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import Sidebar from './Sidebar';

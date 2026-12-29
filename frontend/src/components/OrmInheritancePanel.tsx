@@ -3,7 +3,7 @@
  * `extends` (or the older `orm.extends` metadata): the ancestor chain (this → … → root) and the
  * direct subclasses. Read-only; no model concept beyond the metadata reference.
  */
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { Chip, Icon } from './ui';
 import type { Entity } from '../types';
 import { generalizationsOf } from '../utils/uml';

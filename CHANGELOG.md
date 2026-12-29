@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The pages can run inside another application**, at an address of its choice
+  and with its theme and colors (`AppBase` and `AppLook`).
 - **UML as the format of the model.** New projects are stored as UML 2.5.1 in
   YAML: classes, associations, data types, operations, signals and state
   machines. Projects in the earlier format still open and can be converted,
@@ -60,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
+- **Text of a self-link** no longer covers the text of the line beside it, and
+  the AI assistant can open every page: it didn't know the newer ones.
 - **Links from an element to itself** show in every diagram, such as a category
   with its parent or a transition back to the same state. Boxes hid them.
 - **Documentation of things that don't exist**: rate limits, paging and

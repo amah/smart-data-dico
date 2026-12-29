@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '../../../../navigation';
 import TableHeader from '../../../../components/TableHeader';
 import { Button, DataTable, EmptyState, TOOL_BUTTON, type ColumnDef } from '../../../../components/ui';
 import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';

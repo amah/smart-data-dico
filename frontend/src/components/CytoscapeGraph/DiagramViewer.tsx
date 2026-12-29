@@ -5,7 +5,7 @@
  * `?of=` is the activity, sequence or state machine shown.
  */
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../../navigation';
 import CytoscapeGraph from './CytoscapeGraph';
 import DiagramBoundary from './DiagramBoundary';
 import DiagramViewSelect from './DiagramViewSelect';

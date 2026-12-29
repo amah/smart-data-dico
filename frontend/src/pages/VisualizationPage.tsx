@@ -8,7 +8,7 @@
  * those are drawn by the diagrams themselves, through HeaderTools.
  */
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from '../navigation';
 import Breadcrumbs from '../components/Breadcrumbs';
 import DiagramViewer from '../components/CytoscapeGraph/DiagramViewer';
 import { HeaderToolsPlace, PageHeader } from '../components/ui';

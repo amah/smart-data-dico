@@ -2,7 +2,7 @@
  * Switches between Diagrams and Tables, keeping the package and entity shown.
  * Beside it, the star for what the page is about. Shown in the header of every page that belongs to one of them.
  */
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../navigation';
 import { usePlace } from '../hooks/usePlace';
 import { urlIn, type Area } from '../utils/areas';
 import { targetAt } from '../utils/bookmarks';

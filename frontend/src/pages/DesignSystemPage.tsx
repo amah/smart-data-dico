@@ -11,6 +11,7 @@
  * Visit /design-system.
  */
 
+import { lookRoot, onLookChange } from '../look';
 import { useEffect, useState } from 'react';
 import {
   Chip,
@@ -232,20 +233,13 @@ const DesignSystemPage = () => {
   // [data-variant=*][data-theme=*] together; without both attributes on
   // the same element the wrapper would always render the light pair.
   const [variant, setVariant] = useState<Variant>(() => {
-    return (document.documentElement.getAttribute('data-variant') as Variant) || 'calm';
+    return (lookRoot().getAttribute('data-variant') as Variant) || 'calm';
   });
   const [theme, setTheme] = useState<string>(() =>
-    document.documentElement.getAttribute('data-theme') || 'light'
+    lookRoot().getAttribute('data-theme') || 'light'
   );
 
-  useEffect(() => {
-    const obs = new MutationObserver(() => {
-      const t = document.documentElement.getAttribute('data-theme') || 'light';
-      setTheme(t);
-    });
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => obs.disconnect();
-  }, []);
+  useEffect(() => onLookChange(() => setTheme(lookRoot().getAttribute('data-theme') || 'light')), []);
 
   // DataTable demo
   const [visibleCols, setVisibleCols] = useState(new Set(ATTR_COLUMNS.map(c => c.key)));

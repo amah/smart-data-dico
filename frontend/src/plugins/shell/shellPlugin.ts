@@ -5,6 +5,7 @@
  * Maps theme config to DaisyUI's data-theme attribute.
  */
 
+import { lookRoot } from '../../look';
 import { createShellPlugin } from '@hamak/ui-shell';
 import type { PluginModule } from '@hamak/microkernel-spi';
 
@@ -36,7 +37,7 @@ export function createAppShellPlugin(): PluginModule {
         const resolved = theme === 'system'
           ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           : theme;
-        document.documentElement.setAttribute('data-theme', resolved);
+        lookRoot().setAttribute('data-theme', resolved);
       });
     },
     async deactivate() {

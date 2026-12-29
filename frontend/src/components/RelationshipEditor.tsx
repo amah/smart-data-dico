@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from '../navigation';
 import { useForm } from 'react-hook-form';
 import { AggregationKind, Relationship, RelationshipEnd, RelationshipEndNamed, Cardinality, Stereotype } from '../types';
 import { MULTIPLICITY_HELP, aggregationOf, multiplicityOf, parseMultiplicity, setMultiplicity } from '../utils/uml';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from '../../../../navigation';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { Button, EmptyState, HeaderToolsPlace, PageHeader, TOOL_BUTTON } from '../../../../components/ui';
 import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';

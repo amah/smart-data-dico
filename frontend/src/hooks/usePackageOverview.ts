@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from '../navigation';
 import { host } from '../kernel/bootstrap';
 import { on } from '../kernel/events';
 import { umlApi } from '../services/api';

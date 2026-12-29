@@ -1,5 +1,5 @@
 /** In the details panel of a table row: the same entity in a diagram, or its own page. */
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { urlIn } from '../utils/areas';
 import { Icon } from './ui';
 

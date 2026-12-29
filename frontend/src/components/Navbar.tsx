@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '../navigation';
 import { authApi, projectApi, filesystemApi } from '../services/api';
 import GitStatusIndicator from './GitStatusIndicator';
 import SpotlightSearch from './SpotlightSearch';

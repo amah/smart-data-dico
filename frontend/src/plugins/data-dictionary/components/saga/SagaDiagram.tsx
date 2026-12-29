@@ -9,6 +9,7 @@
  * filter commands vs queries. Modeling-only — nothing is executed.
  */
 
+import { lookRoot } from '../../../../look';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
 import type { Action, Event, ActionKind } from '../../../../types';
@@ -104,7 +105,7 @@ function cssColorToHex(color: string): string | null {
   }
 }
 function resolveVar(token: string, fallback: string): string {
-  const val = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  const val = getComputedStyle(lookRoot()).getPropertyValue(token).trim();
   if (!val) return fallback;
   if (val.startsWith('#') || val.startsWith('rgb') || val.startsWith('hsl(') || val.startsWith('oklch(')) {
     return cssColorToHex(val) || fallback;

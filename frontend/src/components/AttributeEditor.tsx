@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from '../navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { Attribute, AttributeType, AttributeValidation } from '../types';
 import { servicesApi, configApi, DerivedType } from '../services/api';

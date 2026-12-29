@@ -4,6 +4,7 @@ import VersionChangePreview, { Refusal, useVersionChange } from '../components/v
 import { Button } from '../components/ui';
 import { useCommand } from '../kernel/useCommand';
 import { errorText } from '../utils/errorText';
+import { useBrowserAddress } from '../navigation';
 import { comparisonLink } from '../utils/versionLinks';
 
 const friendlyName = (branch: string) => branch.replace(/^workspace\//, '');
@@ -24,6 +25,7 @@ export default function MergePage() {
     }).catch((e) => setError(errorText(e, 'The workspaces could not be loaded.')));
   }, [run]);
 
+  const address = useBrowserAddress();
   const merge = async () => {
     if (!change.preview) return;
     setIsMerging(true);
@@ -31,7 +33,7 @@ export default function MergePage() {
     try {
       const { commit } = await run('data-dictionary.publish.merge', { source, previewed: change.preview });
       // A new page load: everything on screen was read from the files before.
-      window.location.assign(`${comparisonLink(change.preview.head, commit)}&done=merge`);
+      window.location.assign(address(`${comparisonLink(change.preview.head, commit)}&done=merge`));
     } catch (e) {
       setError(errorText(e, 'The workspace could not be merged. Nothing was changed.'));
       setIsMerging(false);

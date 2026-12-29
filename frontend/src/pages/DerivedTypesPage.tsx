@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from '../navigation';
 import { configApi, entityApi, type DerivedType, type ValueDomain, type ValueDomainKind } from '../services/api';
 import { AttributeType } from '../types';
 import {

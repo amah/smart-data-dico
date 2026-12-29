@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from '../navigation';
 import { entityApi } from '../services/api';
 import { Entity, EntityAttribute } from '../types';
 

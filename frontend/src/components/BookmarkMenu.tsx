@@ -1,6 +1,6 @@
 /** In the menu: the user's favorites, then what they looked at last. */
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../navigation';
 import { usePlace } from '../hooks/usePlace';
 import { loadBookmarks, recordVisit, removeFavorite, useBookmarks } from '../hooks/useBookmarks';
 import { useStoredState } from '../hooks/useStoredState';

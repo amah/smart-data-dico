@@ -5,7 +5,7 @@
  * somebody else, and stays when going from the list to the diagram.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../navigation';
 import ChangeDiagram from '../components/changes/ChangeDiagram';
 import ChangeTree from '../components/changes/ChangeTree';
 import { Button, EmptyState, Icon } from '../components/ui';

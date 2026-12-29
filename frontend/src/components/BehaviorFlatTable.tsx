@@ -4,7 +4,7 @@
  * package, `?q=` those that match, and `?of=` marks one of them.
  */
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from '../navigation';
 import { useBehaviors } from '../hooks/useBehaviors';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import type { ActivitySummary, BehaviorList, EventSummary, StateMachineSummary } from '../types/behaviors';

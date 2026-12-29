@@ -4,7 +4,7 @@
  * and quick to draw whatever the size of the packages.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from '../../navigation';
 import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { usePackageOverview } from '../../hooks/usePackageOverview';

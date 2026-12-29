@@ -4,7 +4,7 @@
  * on its own row.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../../navigation';
 import type { Attribute, CaseNode, Entity, MetadataEntry, ResolvedNode } from '../../../../types';
 import { useStereotypeMetadata, setMetadataValue } from '../../../../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../../../../hooks/useStereotypeMetadata';

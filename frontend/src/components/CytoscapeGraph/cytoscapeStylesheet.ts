@@ -1,3 +1,4 @@
+import { lookRoot } from '../../look';
 import type { EdgeSingular, NodeSingular, StylesheetStyle } from 'cytoscape';
 import { PLAIN_SHAPES, shapesByName, type DiagramShape, type ShapesByName } from '../../utils/diagramShapes';
 import { TAB_FONT_SIZE, TAB_PADDING } from './packageTabs';
@@ -58,7 +59,7 @@ function cssColorToHex(color: string): string | null {
 }
 
 export function resolveColor(cssVar: string, fallback: string): string {
-  const val = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
+  const val = getComputedStyle(lookRoot()).getPropertyValue(cssVar).trim();
   if (!val) return fallback;
 
   // If it's already a standard color format, convert directly
@@ -259,7 +260,8 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'source-label': 'data(sourceEndLabel)',
         'target-label': 'data(targetEndLabel)',
         'source-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('sourceEndLabel'), e.data('sourceArrow')),
-        'target-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('targetEndLabel'), e.data('targetArrow')),
+        // At the side of its box, a self-link goes past the text of the line that leaves there.
+        'target-text-offset': (e: EdgeSingular) => endLabelOffset(e.data('targetEndLabel'), e.data('targetArrow')) + (e.isLoop() ? 28 : 0),
         'font-size': 11,
         'font-family': 'ui-sans-serif, system-ui, sans-serif',
         color: fg,

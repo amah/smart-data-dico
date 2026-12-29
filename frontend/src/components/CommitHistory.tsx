@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useBrowserAddress } from '../navigation';
 import UndoVersionDialog from './versions/UndoVersionDialog';
 import { comparisonLink, EMPTY_TREE } from '../utils/versionLinks';
 import { useCommand } from '../kernel/useCommand';
@@ -37,6 +37,7 @@ const CommitHistory = () => {
   };
 
   // The oldest of all versions has nothing before it to compare with.
+  const address = useBrowserAddress();
   const isFirst = (index: number) => commits.length < limit && index === commits.length - 1;
   const linkClass = 'link inline-flex items-center min-h-6 max-sm:min-h-11';
 
@@ -49,7 +50,7 @@ const CommitHistory = () => {
           commit={undoing}
           onClose={() => setUndoing(null)}
           // A new page load: everything on screen was read from the files before.
-          onDone={(before, after) => window.location.assign(`${comparisonLink(before, after)}&done=undo`)}
+          onDone={(before, after) => window.location.assign(address(`${comparisonLink(before, after)}&done=undo`))}
         />
       )}
 

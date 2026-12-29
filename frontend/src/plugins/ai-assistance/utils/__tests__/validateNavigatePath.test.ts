@@ -9,6 +9,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import { validateNavigatePath, ROUTE_PATTERNS } from '../validateNavigatePath';
 
 describe('validateNavigatePath — happy paths', () => {
@@ -79,4 +81,11 @@ describe('validateNavigatePath — pattern hygiene', () => {
       expect(p.startsWith('/'), `non-absolute pattern: ${p}`).toBe(true);
     }
   });
+});
+
+it('knows every page of the app', () => {
+  const app = fs.readFileSync(path.resolve(__dirname, '../../../../App.tsx'), 'utf8');
+  const pages = [...app.matchAll(/^ {8}<Route path="([^"*]+)"/gm)].map(([, page]) => `/${page}`);
+  expect(pages.length).toBeGreaterThan(30);
+  expect(pages.filter((page) => !ROUTE_PATTERNS.some((p) => p === page || p.startsWith(`${page}/`)))).toEqual([]);
 });

@@ -1,7 +1,7 @@
 import { isIn } from '../utils/behaviors';
 import { flatPackages } from '../utils/packages';
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { entityApi, servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
 import { Attribute, Package, Entity, AttributeType } from '../types';
 import {

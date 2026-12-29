@@ -5,7 +5,7 @@
  * are in: from a diagram they open diagrams, otherwise pages.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../navigation';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import { usePlace } from '../hooks/usePlace';
 import { within, safeDecode } from '../utils/areas';

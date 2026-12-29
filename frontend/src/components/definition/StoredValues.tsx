@@ -1,6 +1,6 @@
 /** What is recorded about an element, to read only. */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../navigation';
 import type { StereotypeList, TypeRef, UmlClassifier, UmlElement } from '../../types/uml';
 import { appliedOf, formOf, isYesNo, titleOf } from '../../utils/classifierForm';
 import { KIND_LABELS } from '../../utils/uml';

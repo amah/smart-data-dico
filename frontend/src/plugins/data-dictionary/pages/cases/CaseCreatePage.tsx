@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from '../../../../navigation';
 import { useService } from '../../../../kernel/useService';
 import { useCommand } from '../../../../kernel/useCommand';
 import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';

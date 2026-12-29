@@ -16,7 +16,7 @@
  * the surrounding Navbar.
  */
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '../navigation';
 import Fuse from 'fuse.js';
 import { entityApi, searchApi, type SearchSuggestHit } from '../services/api';
 import { Icon } from './ui';

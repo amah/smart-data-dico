@@ -1,4 +1,4 @@
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from '../navigation';
 
 export default function LegacyRedirect() {
   const params = useParams();

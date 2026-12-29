@@ -17,6 +17,8 @@ module.exports = {
   rules: {
     // High-signal errors kept as errors
     'no-debugger': 'error',
+    // The app may have an address of its own inside a host.
+    'no-restricted-imports': ['error', { paths: [{ name: 'react-router-dom', message: 'Import from src/navigation.' }] }],
     'react-hooks/rules-of-hooks': 'error',
 
     // Downgrade or silence noisy rules for a never-linted codebase
@@ -43,6 +45,9 @@ module.exports = {
     // `prefer-const` is stylistic; keep as warn so it's visible but not blocking.
     'prefer-const': 'warn',
   },
+  overrides: [
+    { files: ['src/navigation.tsx', 'src/main.tsx', '**/__tests__/**', '**/*.test.*'], rules: { 'no-restricted-imports': 'off' } },
+  ],
   ignorePatterns: [
     'dist/',
     'node_modules/',

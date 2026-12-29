@@ -18,7 +18,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { entityApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
 import { BookmarkRow } from '../components/BookmarkMenu';

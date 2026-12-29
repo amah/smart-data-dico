@@ -4,7 +4,7 @@
  * it uses or is used by.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../navigation';
 import { useBehaviors } from '../../hooks/useBehaviors';
 import { umlApi } from '../../services/api';
 import type { ActivitySummary, BehaviorList, StateMachineSummary } from '../../types/behaviors';

@@ -4,7 +4,7 @@
  * the property that changed, with its value before and after.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../navigation';
 import type { ChangeNode, PropertyChange } from '../../types/changes';
 import { countsOf, kindOf, lineChanges, pathTo, propertyLabel, shortName, STATUS_LABEL, STATUS_SIGN, valuesOf, type OwnStatus } from '../../utils/changeTree';
 import { Icon } from '../ui';

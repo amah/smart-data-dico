@@ -2,9 +2,10 @@
  * usePrefs — persistent shell preferences (theme, density, variant).
  *
  * The hook is the single source of truth for:
- *   - data-theme  on <html>  (light / dark)
- *   - data-variant on <html> (calm — only option today; bold + mono later)
- *   - data-density on <html> (rebinds --row-height via tokens.css rules)
+ *   - data-theme  (light / dark)
+ *   - data-variant (calm — only option today; bold + mono later)
+ *   - data-density (rebinds --row-height via tokens.css rules)
+ * on <html>, or on the app's own element inside a host (see `look.tsx`).
  *
  * Values are persisted to localStorage under individual keys so the
  * inline boot script in index.html can hydrate the theme before React
@@ -15,8 +16,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { hostTheme, lookRoot, onHostTheme, type Theme } from '../look';
 
-export type Theme = 'light' | 'dark';
+export type { Theme };
 export type Variant = 'calm' | 'bold';
 export type Density = 'comfortable' | 'compact' | 'dense';
 
@@ -32,9 +34,11 @@ const DEFAULTS = {
 
 function readTheme(): Theme {
   if (typeof window === 'undefined') return DEFAULTS.theme;
+  const fixed = hostTheme();
+  if (fixed) return fixed;
   const saved = window.localStorage.getItem(KEY_THEME);
   if (saved === 'light' || saved === 'dark') return saved;
-  const attr = document.documentElement.getAttribute('data-theme');
+  const attr = lookRoot().getAttribute('data-theme');
   if (attr === 'light' || attr === 'dark') return attr;
   if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
   return DEFAULTS.theme;
@@ -60,7 +64,7 @@ function readDensity(): Density {
  * style code elsewhere will leave these alone.
  */
 function applyAttributes(theme: Theme, variant: Variant, density: Density) {
-  const el = document.documentElement;
+  const el = lookRoot();
   if (el.getAttribute('data-theme') !== theme) el.setAttribute('data-theme', theme);
   if (el.getAttribute('data-variant') !== variant) el.setAttribute('data-variant', variant);
   if (el.getAttribute('data-density') !== density) el.setAttribute('data-density', density);
@@ -128,7 +132,8 @@ export function usePrefs(): PrefsApi {
       setDensityState(readDensity());
     };
     subscribers.add(onUpdate);
-    return () => { subscribers.delete(onUpdate); };
+    const stop = onHostTheme(onUpdate);
+    return () => { subscribers.delete(onUpdate); stop(); };
   }, []);
 
   // Cross-tab sync via the storage event (only fires in OTHER tabs).
@@ -143,6 +148,7 @@ export function usePrefs(): PrefsApi {
   }, []);
 
   const setTheme = useCallback((t: Theme) => {
+    if (hostTheme()) return;
     window.localStorage.setItem(KEY_THEME, t);
     setThemeState(t);
     broadcast();
@@ -161,6 +167,7 @@ export function usePrefs(): PrefsApi {
   }, []);
 
   const toggleTheme = useCallback(() => {
+    if (hostTheme()) return;
     setThemeState(prev => {
       const next = prev === 'dark' ? 'light' : 'dark';
       window.localStorage.setItem(KEY_THEME, next);

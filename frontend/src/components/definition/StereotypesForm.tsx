@@ -1,6 +1,6 @@
 /** The stereotypes of an element: a block for each, a list to add one from, and the values no stereotype defines. */
 import { useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from '../../navigation';
 import type { StereotypeList } from '../../types/uml';
 import { choicesFor, titleOf, type Applied, type Tags } from '../../utils/classifierForm';
 import { Button } from '../ui';
