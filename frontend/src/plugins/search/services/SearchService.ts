@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { SearchResult } from '../../../types';
 
 /** Backend response envelope from `GET /api/search`. */
@@ -35,7 +36,7 @@ export class SearchService {
    *              instance built by `createDefaultHttp()`.
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? SearchService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /**
@@ -54,21 +55,5 @@ export class SearchService {
     if (filters?.hasMetadata) params.append('hasMetadata', filters.hasMetadata);
     const response = await this.http.get<SearchResponse>(`/search?${params.toString()}`);
     return response.data;
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      // Mirrors api.ts:23-32. The `|| 'mock-token-for-testing'` fallback
-      // is a dev-environment hack inherited from api.ts:25 — flag for
-      // cleanup alongside that file (out of scope for this PR).
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

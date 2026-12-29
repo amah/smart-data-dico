@@ -55,6 +55,12 @@ describe('validateDico', () => {
     }
   });
 
+  it('knows that a rule inside a class is about it', async () => {
+    const report = new Report();
+    await validateProject(path.resolve(__dirname, '../../../../samples/eshop'), report);
+    expect(report.findings.filter(f => /Rule scope|entityUuid/.test(f.message))).toEqual([]);
+  });
+
   describe('on a deliberately-broken fixture', () => {
     let dir: string;
     let report: Report;

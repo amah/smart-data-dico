@@ -33,10 +33,9 @@ describe('MCP server (#62)', () => {
   });
 
   it('opens a project and writes UML structure to it', async () => {
-    const before = { dataDir: config.dataDir, autoCommit: config.git.autoCommit };
+    const before = { dataDir: config.dataDir };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-mcp-'));
     fs.writeFileSync(path.join(dir, 'dico.config.json'), JSON.stringify({ version: 1 }));
-    config.git.autoCommit = false;
     await openProject(dir);
     const server = createMcpServer();
     const client = new Client({ name: 'test-client', version: '0.0.0' });
@@ -62,19 +61,17 @@ describe('MCP server (#62)', () => {
       storageRegistry.reset();
       resetProjectionRegistry();
       config.dataDir = before.dataDir;
-      config.git.autoCommit = before.autoCommit;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000); // loads most of the backend
 
   it('reads and edits actors and use cases in a UML project', async () => {
-    const before = { dataDir: config.dataDir, autoCommit: config.git.autoCommit };
+    const before = { dataDir: config.dataDir };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-mcp-uml-'));
     fs.writeFileSync(path.join(dir, 'dico.config.json'), JSON.stringify({ version: 1, format: 'uml' }));
     fs.writeFileSync(path.join(dir, 'model.uml.yaml'), 'model: shop\n');
     fs.mkdirSync(path.join(dir, 'sales'));
     fs.writeFileSync(path.join(dir, 'sales', 'package.uml.yaml'), 'package: sales\n');
-    config.git.autoCommit = false;
     // The file system stays on the first project a process opens; memory is read anew.
     process.env.STORAGE_BACKEND = 'memory';
     await openProject(dir);
@@ -99,7 +96,6 @@ describe('MCP server (#62)', () => {
       storageRegistry.reset();
       resetProjectionRegistry();
       config.dataDir = before.dataDir;
-      config.git.autoCommit = before.autoCommit;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);

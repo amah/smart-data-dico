@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { Documentation, DocumentationChunk, DocumentationScope, DocumentationStatus } from '../../../types';
 
 export interface DocumentationFilters {
@@ -18,7 +19,7 @@ export class DocumentationService {
   private readonly http: AxiosInstance;
 
   constructor(http?: AxiosInstance) {
-    this.http = http ?? DocumentationService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   async list(filters: DocumentationFilters = {}): Promise<Documentation[]> {
@@ -51,14 +52,5 @@ export class DocumentationService {
 
   async delete(uuid: string): Promise<void> {
     await this.http.delete(`/documentation/${uuid}`);
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({ baseURL: '/api', headers: { 'Content-Type': 'application/json' } });
-    instance.interceptors.request.use(config => {
-      config.headers.Authorization = `Bearer ${localStorage.getItem('auth_token') || 'mock-token-for-testing'}`;
-      return config;
-    });
-    return instance;
   }
 }

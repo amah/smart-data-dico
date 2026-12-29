@@ -1527,7 +1527,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
   const loadEntityDiff = useCallback(async (toolCallId: string, packageName: string, entityName: string, proposed: any) => {
     setEntityDiffs(prev => ({ ...prev, [toolCallId]: 'loading' }));
     try {
-      const res = await fetch(`/api/services/${encodeURIComponent(packageName)}/entities/${encodeURIComponent(entityName)}`);
+      const res = await fetch(`/api/services/${encodeURIComponent(packageName)}/entities/${encodeURIComponent(entityName)}`, { headers: authHeader() });
       if (!res.ok) throw new Error(`status ${res.status}`);
       const existing = await res.json();
       setEntityDiffs(prev => ({ ...prev, [toolCallId]: { existing, proposed } }));

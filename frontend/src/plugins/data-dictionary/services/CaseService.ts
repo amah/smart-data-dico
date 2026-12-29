@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { Case, ResolvedCase, CaseNode, GraphData } from '../../../types';
 
 /**
@@ -17,7 +18,7 @@ export class CaseService {
   private readonly http: AxiosInstance;
 
   constructor(http?: AxiosInstance) {
-    this.http = http ?? CaseService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** List all cases. */
@@ -65,18 +66,5 @@ export class CaseService {
   async upsertNode(id: string, node: CaseNode): Promise<{ data: Case }> {
     const response = await this.http.put<{ data: Case }>(`/cases/${id}/nodes`, node);
     return response.data;
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

@@ -24,7 +24,6 @@ services:
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET to a random value, see docs/deployment.md}
       # Password of the first account, admin. Only used while there are no accounts.
       - DICO_ADMIN_PASSWORD=${DICO_ADMIN_PASSWORD:-}
-      - GIT_AUTO_COMMIT=true
     restart: unless-stopped
 
 volumes:

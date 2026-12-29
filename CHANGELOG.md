@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checked.
 
 ### Security
+- **Reading the model needs a login** in the `team` and `server` profiles, like everything else.
+  Scripts that read from such a server must send a token.
 - **File and Git requests** can no longer leave the project folder, nor read or
   change the `.git` folder. Only an administrator can clone, initialise or set
   the remote of a repository.
@@ -49,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to viewers.
 
 ### Changed
+- **No commit after each edit.** `GIT_AUTO_COMMIT` is gone: it never made one. Save a version instead.
 - **`@hamak` packages** go from 0.5 to 0.29.
 - **SVG export of diagrams** is our own: names and attributes stay text that can
   be searched and edited. `cytoscape-svg`, which is under the GPLv3, is gone.
@@ -63,6 +66,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
+- **The Docker image** can be built again, runs Node 24 and has Git, so versions work in it.
+- **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
+  with accounts.
+- **Buttons without their icon** on the actions, events and state machine tabs, and a false warning
+  about rules inside a class from `--validate`.
 - **Text of a self-link** no longer covers the text of the line beside it, and
   the AI assistant can open every page: it didn't know the newer ones.
 - **Links from an element to itself** show in every diagram, such as a category

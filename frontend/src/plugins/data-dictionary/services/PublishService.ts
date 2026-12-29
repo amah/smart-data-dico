@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { GitService } from '../../git/services/GitService';
 
 export interface SaveResult {
@@ -42,7 +43,7 @@ export class PublishService {
     private readonly git: GitService,
     http?: AxiosInstance,
   ) {
-    this.http = http ?? PublishService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** What is not saved yet. Changes nothing. */
@@ -89,18 +90,5 @@ export class PublishService {
   async merge(source: string, previewed: PreviewedResult): Promise<{ commit: string }> {
     const { head, result } = previewed;
     return (await this.http.post<{ data: { commit: string } }>('/merge', { source, head, result })).data.data;
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

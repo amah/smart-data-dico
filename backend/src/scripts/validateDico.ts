@@ -566,7 +566,8 @@ function checkPackageModel(
       || pkg;
     // The loader does NOT call validateRule (the shipped sample has rules
     // missing `enforcement`), so shape problems are warnings, not errors.
-    for (const err of validateRule(rule)) {
+    // A rule written inside an entity is about it, without saying so.
+    for (const err of validateRule(owner ? { ...rule, scope: rule.scope ?? 'entity', entityUuid: rule.entityUuid ?? owner.uuid } : rule)) {
       report.warn('rule.shape', `Rule '${rule.name || rule.uuid}': ${err}`, label, rule.uuid);
     }
     if (rule.scope === 'entity' && rule.entityUuid && !globalEntityUuids.has(rule.entityUuid)) {

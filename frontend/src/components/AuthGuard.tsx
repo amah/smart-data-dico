@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Navigate, useLocation } from '../navigation';
 import { authApi } from '../services/api';
+import { LOGIN_ENDED } from '../services/httpClient';
 import { User } from '../types';
 import { useAppMode } from '../hooks/useAppMode';
 
@@ -10,7 +11,7 @@ interface AuthGuardProps {
 }
 
 const AuthGuard = ({ children, roles }: AuthGuardProps) => {
-  const { mode } = useAppMode();
+  const { mode, isLoading } = useAppMode();
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,11 +39,18 @@ const AuthGuard = ({ children, roles }: AuthGuardProps) => {
       }
     };
 
+    if (isLoading || mode === 'desktop') return;
     checkAuth();
-  }, []);
+    const onLoginEnded = () => {
+      authApi.logout();
+      setIsAuthenticated(false);
+    };
+    window.addEventListener(LOGIN_ENDED, onLoginEnded);
+    return () => window.removeEventListener(LOGIN_ENDED, onLoginEnded);
+  }, [mode, isLoading]);
 
   // Desktop mode: always pass through, no auth needed
-  if (mode === 'desktop') {
+  if (!isLoading && mode === 'desktop') {
     return <>{children}</>;
   }
 

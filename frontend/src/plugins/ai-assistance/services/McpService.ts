@@ -10,6 +10,7 @@
  */
 
 import axios, { type AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 
 /**
  * Sentinel the backend returns in place of saved env/header values.
@@ -55,18 +56,7 @@ export class McpService {
   private readonly http: AxiosInstance;
 
   constructor(http?: AxiosInstance) {
-    this.http = http ?? McpService.createDefaultHttp();
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({ baseURL: '/api' });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      config.headers = config.headers ?? {};
-      config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
+    this.http = http ?? createHttpClient();
   }
 
   async list(): Promise<McpConnection[]> {

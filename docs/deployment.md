@@ -133,11 +133,11 @@ passwords belong to the earlier accounts and aren't carried over.
 ### Characteristics
 
 - **Login required**: Users must authenticate via login page
-- **Role-based access**: Admin (full), Editor (create/update), Viewer (read-only). It applies to every request that writes, and to the AI chat, file (`/fs`) and git (`/api/git`) routes, so scripts that call them must send a token. Reading the model stays open
+- **Role-based access**: Admin (full), Editor (create/update), Viewer (read-only). Every request needs a login, also to read the model, so scripts must send a token. Only `/api/status` and `/health` are open
 - **Server-side storage**: AI settings and conversations are in `~/.dico-app/` of the account that runs the server. Mount it to keep them when the container is replaced. Conversations aren't separated by user
 - **Shared data**: All users see the same data directory
 - **Centralized AI config**: An administrator sets the AI provider and keys, in Settings or with env vars
-- **Git integration**: Changes are written to the files at once, and become a version when somebody saves one. Saving, publishing and merging work on the project folder of the server, and need Git there. **The Docker image has no Git**: to use versions, build your own from it with `RUN apk add --no-cache git`
+- **Git integration**: Changes are written to the files at once, and become a version when somebody saves one. Saving, publishing and merging work on the project folder of the server, and need Git there. The Docker image has it
 
 ### Configuration
 

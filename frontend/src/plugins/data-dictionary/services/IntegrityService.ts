@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { PhysicalConstraint, Rule } from '../../../types';
 
 /** Row shape inside `IntegrityReport.validation`. */
@@ -48,28 +49,12 @@ export class IntegrityService {
    *              instance built by `createDefaultHttp()`.
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? IntegrityService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** Fetch the unified validation + constraints + rules report. */
   async getReport(): Promise<IntegrityReport> {
     const response = await this.http.get<{ data: IntegrityReport }>('/integrity');
     return response.data.data;
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      // Mirrors api.ts:23-32. The `|| 'mock-token-for-testing'` fallback
-      // is a dev-environment hack inherited from api.ts:25 — flag for
-      // cleanup alongside that file (out of scope for this PR).
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

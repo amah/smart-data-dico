@@ -130,45 +130,12 @@ export function normalizeEntityMetadata(entity: Entity | null): Entity | null {
 // Git service (lazy)
 // ────────────────────────────────────────────────────────────────────────
 
-let gitServiceInstance: any = null;
-
-async function getGitService() {
-  if (gitServiceInstance) return gitServiceInstance;
-  try {
-    const gitModule = await import('@hamak/ui-remote-git-fs-backend');
-    const workspaceRoots = new Map<string, string>([
-      ['dictionaries', getDataDir()],
-    ]);
-    gitServiceInstance = gitModule.createGitService(workspaceRoots);
-    return gitServiceInstance;
-  } catch {
-    logger.warn('Git service not available');
-    return null;
-  }
-}
-
 /** `list` with `item` in the place of the one it replaces, or at the end, so saving doesn't reorder the file. */
 function withItem<T>(list: T[], item: T, isReplaced: (x: T) => boolean): T[] {
   const at = list.findIndex(isReplaced);
   const rest = list.filter(x => !isReplaced(x));
   rest.splice(at < 0 ? rest.length : at, 0, item);
   return rest;
-}
-
-/** Shared opt-in auto-commit hook for storage-backed model writers. */
-export async function commitChanges(filePath: string, message: string): Promise<void> {
-  if (!config.git.autoCommit) return;
-  try {
-    const gitService = await getGitService();
-    if (!gitService) {
-      logger.warn('Git service not available, skipping commit');
-      return;
-    }
-    await gitService.commit('dictionaries', '.', { message, paths: [filePath] });
-    logger.info(`Changes committed: ${message}`);
-  } catch (error) {
-    logger.error(`Git error: ${error}`);
-  }
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -846,7 +813,6 @@ export async function writeEntityFile(entity: Entity, packageName?: string): Pro
       ownerSections.entities = withItem(ownerSections.entities, entity, e => e.uuid === entity.uuid || e.name === entity.name);
       await writeSectionsToStorage(ownerFile, ownerSections);
       logger.info(`Entity written: ${entity.name} → ${String(ownerFile)}`);
-      await commitChanges(String(ownerFile), `Updated entity: ${entity.name} (${entity.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
     }
 
@@ -855,7 +821,6 @@ export async function writeEntityFile(entity: Entity, packageName?: string): Pro
       entities: [entity], relationships: [], rules: [], cases: [], actions: [], stateMachines: [], events: [],
     });
     logger.info(`Entity written to new file: ${String(newFilePath)}`);
-    await commitChanges(String(newFilePath), `Added entity: ${entity.name} (${entity.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
     rethrowRefusal(error);
@@ -878,7 +843,6 @@ export async function deleteEntityFile(packageName: string, entityName: string):
       if (s.entities.length !== before) {
         await writeSectionsToStorage(f, s);
         logger.info(`Entity deleted from: ${String(f)}`);
-        await commitChanges(String(f), `Deleted entity: ${entityName}`);
         return { ok: true, physicalPath: String(f) };
       }
     }
@@ -994,7 +958,6 @@ export async function writeRelationshipsFile(packagePath: string, relationships:
     existing.relationships = relationships;
     await writeSectionsToStorage(targetFile, existing);
     logger.info(`Relationships written to: ${String(targetFile)}`);
-    await commitChanges(String(targetFile), `Updated relationships in ${packageName}`);
     return { ok: true, physicalPath: String(targetFile) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1136,7 +1099,6 @@ export async function writePackageRules(service: string, rules: Rule[]): Promise
     existing.rules = rules;
     await writeSectionsToStorage(targetFile, existing);
     logger.info(`Package rules written to: ${String(targetFile)}`);
-    await commitChanges(String(targetFile), `Updated rules in ${service}`);
     return { ok: true, physicalPath: String(targetFile) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1318,7 +1280,6 @@ export async function writeCaseFile(c: Case): Promise<{ ok: boolean; physicalPat
       const sections = await parseSectionsFromStorage(ownerPath, owner.filePath);
       sections.cases = withItem(sections.cases, c, x => x.uuid === c.uuid);
       await writeSectionsToStorage(ownerPath, sections);
-      await commitChanges(owner.filePath, `Updated case: ${c.name}`);
       return { ok: true, physicalPath: owner.filePath };
     }
 
@@ -1334,7 +1295,6 @@ export async function writeCaseFile(c: Case): Promise<{ ok: boolean; physicalPat
     const sections = await parseSectionsFromStorage(filePath, String(filePath));
     sections.cases.push(c);
     await writeSectionsToStorage(filePath, sections);
-    await commitChanges(String(filePath), `Added case: ${c.name}`);
     return { ok: true, physicalPath: String(filePath) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1366,7 +1326,6 @@ export async function deleteCaseFile(uuid: string): Promise<{ ok: boolean; physi
     const sections = await parseSectionsFromStorage(ownerPath, owner.filePath);
     sections.cases = sections.cases.filter(p => p.uuid !== uuid);
     await writeSectionsToStorage(ownerPath, sections);
-    await commitChanges(owner.filePath, `Deleted case ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
     rethrowRefusal(error);
@@ -1399,7 +1358,6 @@ export async function writeDictionaryMetadata(dictionary: Dictionary): Promise<b
 
     await getStorage().write(WS, filePath, YAML.stringify(metadata), { createParents: true });
     logger.info(`Dictionary metadata written to file: ${String(filePath)}`);
-    await commitChanges(String(filePath), `Updated dictionary metadata: ${dictionary.name}`);
     return true;
   } catch (error) {
     rethrowRefusal(error);
@@ -1508,7 +1466,6 @@ export async function writeAction(action: Action, packageName: string): Promise<
     if (ownerFile && ownerSections) {
       ownerSections.actions = withItem(ownerSections.actions, action, x => x.uuid === action.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
-      await commitChanges(String(ownerFile), `Updated action: ${action.name} (${action.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
     }
 
@@ -1520,7 +1477,6 @@ export async function writeAction(action: Action, packageName: string): Promise<
       const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
       s.actions = withItem(s.actions, action, x => x.uuid === action.uuid);
       await writeSectionsToStorage(filePath, s);
-      await commitChanges(ownerEntityFile, `Added action: ${action.name} (${action.uuid})`);
       return { ok: true, physicalPath: ownerEntityFile };
     }
 
@@ -1530,7 +1486,6 @@ export async function writeAction(action: Action, packageName: string): Promise<
       entities: [], relationships: [], rules: [], cases: [],
       actions: [action], stateMachines: [], events: [],
     });
-    await commitChanges(String(newFilePath), `Added action: ${action.name} (${action.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1552,7 +1507,6 @@ export async function deleteAction(uuid: string): Promise<{ ok: boolean; physica
     s.actions = s.actions.filter(a => a.uuid !== uuid);
     if (s.actions.length === before) return { ok: false };
     await writeSectionsToStorage(ownerPath, s);
-    await commitChanges(owner.filePath, `Deleted action ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
     rethrowRefusal(error);
@@ -1633,7 +1587,6 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
     if (ownerFile && ownerSections) {
       ownerSections.events = withItem(ownerSections.events, event, x => x.uuid === event.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
-      await commitChanges(String(ownerFile), `Updated event: ${event.name} (${event.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
     }
 
@@ -1646,7 +1599,6 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
         const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
         s.events = withItem(s.events, event, x => x.uuid === event.uuid);
         await writeSectionsToStorage(filePath, s);
-        await commitChanges(ownerEntityFile, `Added event: ${event.name} (${event.uuid})`);
         return { ok: true, physicalPath: ownerEntityFile };
       }
     }
@@ -1657,7 +1609,6 @@ export async function writeEvent(event: Event, packageName: string): Promise<{ o
       entities: [], relationships: [], rules: [], cases: [],
       actions: [], stateMachines: [], events: [event],
     });
-    await commitChanges(String(newFilePath), `Added event: ${event.name} (${event.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1677,7 +1628,6 @@ export async function deleteEvent(uuid: string): Promise<{ ok: boolean; physical
     s.events = s.events.filter(e => e.uuid !== uuid);
     if (s.events.length === before) return { ok: false };
     await writeSectionsToStorage(ownerPath, s);
-    await commitChanges(owner.filePath, `Deleted event ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
     rethrowRefusal(error);
@@ -1745,7 +1695,6 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
     if (ownerFile && ownerSections) {
       ownerSections.stateMachines = withItem(ownerSections.stateMachines, sm, x => x.uuid === sm.uuid);
       await writeSectionsToStorage(ownerFile, ownerSections);
-      await commitChanges(String(ownerFile), `Updated stateMachine: ${sm.name} (${sm.uuid})`);
       return { ok: true, physicalPath: String(ownerFile) };
     }
 
@@ -1757,7 +1706,6 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
       const s = await parseSectionsFromStorage(filePath, ownerEntityFile);
       s.stateMachines = withItem(s.stateMachines, sm, x => x.uuid === sm.uuid);
       await writeSectionsToStorage(filePath, s);
-      await commitChanges(ownerEntityFile, `Added stateMachine: ${sm.name} (${sm.uuid})`);
       return { ok: true, physicalPath: ownerEntityFile };
     }
 
@@ -1767,7 +1715,6 @@ export async function writeStateMachine(sm: StateMachine, packageName: string): 
       entities: [], relationships: [], rules: [], cases: [],
       actions: [], stateMachines: [sm], events: [],
     });
-    await commitChanges(String(newFilePath), `Added stateMachine: ${sm.name} (${sm.uuid})`);
     return { ok: true, physicalPath: String(newFilePath) };
   } catch (error) {
     rethrowRefusal(error);
@@ -1789,7 +1736,6 @@ export async function deleteStateMachine(uuid: string): Promise<{ ok: boolean; p
     s.stateMachines = s.stateMachines.filter(m => m.uuid !== uuid);
     if (s.stateMachines.length === before) return { ok: false };
     await writeSectionsToStorage(ownerPath, s);
-    await commitChanges(owner.filePath, `Deleted stateMachine ${uuid}`);
     return { ok: true, physicalPath: owner.filePath };
   } catch (error) {
     rethrowRefusal(error);

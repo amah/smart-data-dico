@@ -283,7 +283,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>Params</span>
-            <Button size="sm" variant="ghost" icon="add" onClick={addParam}>Add</Button>
+            <Button size="sm" variant="ghost" icon="plus" onClick={addParam}>Add</Button>
           </div>
           {params.map((p, i) => (
             <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
@@ -323,7 +323,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                 onClick={() => removeParam(i)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2 }}
               >
-                <Icon name="delete" size={14} />
+                <Icon name="close" size={14} />
               </button>
             </div>
           ))}
@@ -470,7 +470,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                 onClick={() => removeFlowStep(i)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2, flexShrink: 0 }}
               >
-                <Icon name="delete" size={12} />
+                <Icon name="close" size={12} />
               </button>
             </div>
           ))}
@@ -537,7 +537,7 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
         <Button
           size="sm"
           variant="primary"
-          icon="add"
+          icon="plus"
           onClick={() => setSelectedAction('new')}
         >
           New action
@@ -579,7 +579,7 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                 onClick={() => setExpandedUuid(x => x === action.uuid ? null : action.uuid)}
               >
                 <Icon
-                  name={expandedUuid === action.uuid ? 'chevronDown' : 'chevronRight'}
+                  name={expandedUuid === action.uuid ? 'chevron' : 'chevronR'}
                   size={14}
                   style={{ color: 'var(--text-muted)', flexShrink: 0 }}
                 />
@@ -617,7 +617,7 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                   <Button
                     size="sm"
                     variant="danger"
-                    icon="delete"
+                    icon="close"
                     disabled={deleting === action.uuid}
                     onClick={(e) => { e.stopPropagation(); handleDelete(action); }}
                   />

@@ -17,7 +17,8 @@
  *   axios-shaped.
  */
 
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 
 /** Tool category enum forwarded by the SSE stream. Mirror of backend. */
 export type AIToolCategory = 'read' | 'navigate' | 'create' | 'modify' | 'delete';
@@ -134,7 +135,7 @@ export class AIService {
    *              auth-token interceptor (mirrors IntegrityService).
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? AIService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   // ── Status / Config ────────────────────────────────────────────────
@@ -267,15 +268,5 @@ export class AIService {
 
   async deletePrompt(id: string): Promise<void> {
     await this.http.delete(`/ai/prompts/${encodeURIComponent(id)}`);
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({ baseURL: '/api', headers: { 'Content-Type': 'application/json' } });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

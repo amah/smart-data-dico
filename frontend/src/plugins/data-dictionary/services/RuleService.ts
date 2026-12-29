@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type {
   Rule,
   RuleScope,
@@ -34,7 +35,7 @@ export class RuleService {
   private readonly http: AxiosInstance;
 
   constructor(http?: AxiosInstance) {
-    this.http = http ?? RuleService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** List rules with optional filters. */
@@ -78,18 +79,5 @@ export class RuleService {
   /** Delete a rule by uuid. */
   async delete(uuid: string): Promise<void> {
     await this.http.delete(`/rules/${uuid}`);
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

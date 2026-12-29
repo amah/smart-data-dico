@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 
 /**
  * Mirrors GitStatusResponse from
@@ -66,7 +67,7 @@ export class GitService {
    *              get the default instance with the auth interceptor.
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? GitService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** GET /api/git/dictionaries/status/. */
@@ -129,21 +130,5 @@ export class GitService {
     const body = response.data;
     if (Array.isArray(body)) return body;
     return body?.commits ?? [];
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      // Mirrors api.ts:23-32. The `|| 'mock-token-for-testing'` fallback
-      // is a dev-environment hack inherited from api.ts:25 — flag for
-      // cleanup alongside that file (out of scope for this PR).
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

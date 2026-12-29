@@ -10,7 +10,6 @@ import type {
 } from '../models/Documentation.js';
 import { chunkDocumentation } from './documentation/documentationChunker.js';
 import { DocumentationRepository, type DocumentationInput } from './documentation/documentationRepository.js';
-import { commitChanges } from '../utils/fileOperations.js';
 
 export interface DocumentationFilters {
   scope?: DocumentationScope;
@@ -167,7 +166,6 @@ export class DocumentationService {
     const uuid = input.uuid ?? crypto.randomUUID();
     if (await this.getDocument(uuid)) throw new DocumentationConflictError(`Documentation ${uuid} already exists`);
     const document = await this.repository.write({ ...input, uuid });
-    await commitChanges(document.sourcePath, `Added documentation: ${document.title} (${document.uuid})`);
     await this.refreshSearchIndex();
     return document;
   }
@@ -178,7 +176,6 @@ export class DocumentationService {
     if (input.uuid && input.uuid !== uuid) throw new DocumentationValidationError('Documentation uuid cannot be changed');
     const { sourcePath: _sourcePath, ...authored } = existing;
     const document = await this.repository.write({ ...authored, ...input, uuid }, existing);
-    await commitChanges(document.sourcePath, `Updated documentation: ${document.title} (${document.uuid})`);
     await this.refreshSearchIndex();
     return document;
   }
@@ -187,7 +184,6 @@ export class DocumentationService {
     const existing = await this.getDocument(uuid);
     if (!existing) return false;
     await this.repository.delete(existing);
-    await commitChanges(existing.sourcePath, `Deleted documentation: ${existing.title} (${existing.uuid})`);
     await this.refreshSearchIndex();
     return true;
   }
