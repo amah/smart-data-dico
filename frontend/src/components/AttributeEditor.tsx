@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from '../navigation';
 import { useForm, Controller } from 'react-hook-form';
 import { Attribute, AttributeType, AttributeValidation } from '../types';
-import { servicesApi, configApi, DerivedType } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import { errorText } from '../utils/errorText';
+import type { DerivedType } from '../types/settings';
+
+const NO_TYPES: DerivedType[] = [];
 
 interface AttributeEditorProps {
   isEdit?: boolean;
@@ -82,7 +87,7 @@ function formValuesToAttribute(data: AttributeFormValues, stored?: Attribute): A
 
   const attr: Attribute = {
     ...without(stored, ON_FORM),
-    uuid: '', // Will be set by the backend or preserved from initialData
+    uuid: stored?.uuid || crypto.randomUUID(),
     name: data.name,
     description: data.description,
     type: data.type,
@@ -120,12 +125,7 @@ const AttributeEditor = ({ isEdit = false, initialData, onSave, serviceProp, ent
   );
   // Derived types from dico.config.json (#107) — augment the picker with
   // user-defined types (email, money, …) alongside the standard set.
-  const [derivedTypes, setDerivedTypes] = useState<DerivedType[]>([]);
-  useEffect(() => {
-    configApi.getDerivedTypes().then(setDerivedTypes).catch(() => {
-      // Project may not be open yet; ignore silently
-    });
-  }, []);
+  const { answer: derivedTypes = NO_TYPES } = useAnswer('settings.types', []);
 
   const { register, handleSubmit, control, formState: { errors }, reset, watch } = useForm<AttributeFormValues>({
     defaultValues: initialData ? attributeToFormValues(initialData) : defaultFormValues
@@ -157,22 +157,16 @@ const AttributeEditor = ({ isEdit = false, initialData, onSave, serviceProp, ent
 
       const cleanedData = formValuesToAttribute(data, initialData);
 
-      // Preserve uuid from initialData when editing
-      if (initialData?.uuid) {
-        cleanedData.uuid = initialData.uuid;
-      }
-
       // If onSave prop is provided, use it
       if (onSave) {
         await onSave(cleanedData);
       } else {
         // Otherwise, fetch the entity, update it, and save it back
-        const response = await servicesApi.getEntitySchema(service, entity);
-        const entityData = response.data;
+        const entityData = await model().read('classes.one', [service, entity]);
 
         if (isEdit) {
           // Update existing attribute
-          const index = entityData.attributes.findIndex((attr: Attribute) => attr.name === cleanedData.name);
+          const index = entityData.attributes.findIndex((attr) => (initialData?.uuid ? attr.uuid === initialData.uuid : attr.name === cleanedData.name));
           if (index !== -1) {
             entityData.attributes[index] = cleanedData;
           } else {
@@ -183,14 +177,14 @@ const AttributeEditor = ({ isEdit = false, initialData, onSave, serviceProp, ent
           entityData.attributes.push(cleanedData);
         }
 
-        await servicesApi.updateEntity(service, entity, entityData);
+        await model().save('classes.save', [service, entity, entityData]);
       }
 
       // Navigate back to entity detail page
       navigate(`/packages/${service}/entities/${entity}`);
     } catch (err) {
       console.error('Error saving attribute:', err);
-      setError('Failed to save attribute. Please try again.');
+      setError(errorText(err, 'Failed to save attribute. Please try again.'));
     } finally {
       setLoading(false);
     }

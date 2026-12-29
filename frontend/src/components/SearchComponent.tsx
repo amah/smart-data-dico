@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from '../navigation';
-import { servicesApi, stereotypeApi } from '../services/api';
+import { useAnswer } from '../model/hooks';
 import { useCommand } from '../kernel/useCommand';
 import { useService } from '../kernel/useService';
 import type { StoreFileSystemFacade } from '@hamak/ui-store';
@@ -10,7 +10,7 @@ import { STORE_FS_TOKEN } from '../kernel/tokens';
 import { SEARCH_KINDS, type SearchKind } from '../plugins/search/kinds';
 import type { SearchFilters } from '../plugins/search/services/SearchService';
 import type { SearchResultFileContent, SearchCommandResult } from '../plugins/search/searchPlugin';
-import type { SearchResult, Stereotype } from '../types';
+import type { SearchResult } from '../types';
 import type { RootState } from '../kernel/bootstrap';
 
 const TYPE_BADGES: Record<string, string> = {
@@ -56,13 +56,8 @@ const SearchComponent = () => {
     stereotype: searchParams.get('stereotype') || 'all',
     hasMetadata: searchParams.get('hasMetadata') || '',
   });
-  const [availableServices, setAvailableServices] = useState<string[]>([]);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-
-  useEffect(() => {
-    servicesApi.getAllServices().then((r) => setAvailableServices(r.data)).catch(() => {});
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-  }, []);
+  const { answer: availableServices = [] } = useAnswer('packages.names', []);
+  const { answer: stereotypes = [] } = useAnswer('stereotypes.all', ['entity']);
 
   useEffect(() => {
     if (initialQuery) performSearch(initialQuery);

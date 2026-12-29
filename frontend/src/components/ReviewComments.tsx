@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { servicesApi } from '../services/api';
-import type { ReviewComment } from '../types';
+import { useState } from 'react';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 
 interface ReviewCommentsProps {
   service: string;
@@ -8,44 +8,30 @@ interface ReviewCommentsProps {
 }
 
 export default function ReviewComments({ service, entityName }: ReviewCommentsProps) {
-  const [comments, setComments] = useState<ReviewComment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { answer: comments = [], isReading } = useAnswer('classes.comments', [service, entityName]);
   const [newMessage, setNewMessage] = useState('');
   const [newField, setNewField] = useState('');
-
-  const fetchComments = async () => {
-    try {
-      const data = await servicesApi.getComments(service, entityName);
-      setComments(data);
-    } catch { /* ok */ } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchComments(); }, [service, entityName]);
 
   const handleAdd = async () => {
     if (!newMessage.trim()) return;
     try {
-      await servicesApi.addComment(service, entityName, {
+      await model().save('classes.comment', [service, entityName, {
         author: 'current-user',
         message: newMessage,
         targetField: newField || undefined,
-      });
+      }]);
       setNewMessage('');
       setNewField('');
-      fetchComments();
     } catch { /* ok */ }
   };
 
   const handleResolve = async (commentId: string) => {
     try {
-      await servicesApi.resolveComment(service, entityName, commentId);
-      fetchComments();
+      await model().save('classes.resolveComment', [service, entityName, commentId]);
     } catch { /* ok */ }
   };
 
-  if (loading) return <span className="loading loading-spinner loading-sm" />;
+  if (isReading && comments.length === 0) return <span className="loading loading-spinner loading-sm" />;
 
   const unresolvedCount = comments.filter(c => !c.resolved).length;
 

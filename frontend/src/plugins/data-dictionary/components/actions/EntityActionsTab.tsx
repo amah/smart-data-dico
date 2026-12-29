@@ -9,7 +9,8 @@
 import { useState, useCallback, useMemo } from 'react';
 import type { Action, ActionKind, Event, FlowStep, ActionParam, FlowStepKind, Entity } from '../../../../types';
 import { FLOW_STEP_KINDS, ACTION_KINDS } from '../../../../types';
-import { actionsApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
+import { errorText } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
 import { ActionFlowList } from './ActionFlowList';
 import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
@@ -71,7 +72,8 @@ interface EntityActionsTabProps {
   events?: Event[];
   /** The entity in the UML model, which the diagrams are drawn from. */
   classifier?: UmlClassifier;
-  onActionsChanged: () => void;
+  /** After a save. What is shown is read again without it. */
+  onActionsChanged?: () => void;
 }
 
 // ── Action side panel ─────────────────────────────────────────────────────────
@@ -81,7 +83,7 @@ interface ActionPanelProps {
   entityUuid: string;
   events: Event[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }
 
 function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPanelProps) {
@@ -116,14 +118,14 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
         flow,
       };
       if (isNew) {
-        await actionsApi.create(payload);
+        await model().save('actions.add', [payload]);
       } else if (action) {
-        await actionsApi.update(action.uuid, payload);
+        await model().save('actions.save', [action.uuid, payload]);
       }
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to save action');
+      setError(errorText(e, 'Failed to save action'));
     } finally {
       setSaving(false);
     }
@@ -520,8 +522,8 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
     if (!confirm(`Delete action "${action.name}"? This cannot be undone.`)) return;
     setDeleting(action.uuid);
     try {
-      await actionsApi.delete(action.uuid);
-      onActionsChanged();
+      await model().save('actions.delete', [action.uuid]);
+      onActionsChanged?.();
     } catch (e) {
       console.error('Failed to delete action:', e);
     } finally {

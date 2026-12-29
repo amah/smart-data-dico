@@ -1,3 +1,5 @@
+import type { Refusal } from '../model/operations';
+
 /**
  * Pull the human-readable reason out of a failed API call.
  *
@@ -6,6 +8,8 @@
  * when the server gave no reason (e.g. it could not be reached).
  */
 export function apiErrorDetail(err: unknown): string | undefined {
+  const refusal = (err as { refusal?: Refusal })?.refusal;
+  if (refusal) return refusal.details?.join('. ') || refusal.reason;
   const data = (err as { response?: { data?: { message?: unknown; errors?: unknown } } })?.response?.data;
   if (!data) return undefined;
   if (Array.isArray(data.errors)) {

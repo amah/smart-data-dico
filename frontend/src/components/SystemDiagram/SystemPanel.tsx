@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link } from '../../navigation';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
-import { umlApi } from '../../services/api';
+import { model as modelAccess } from '../../model/access';
 import type { SystemElement, SystemModel } from '../../types/system';
 import type { TypeRef } from '../../types/uml';
 import { urlIn, within, type Area } from '../../utils/areas';
@@ -96,7 +96,7 @@ function Delete({ model, element, onClose, onDeleted }: { model: SystemModel; el
     setBusy(true);
     setError(undefined);
     try {
-      await umlApi.deleteSystemElement(element.id);
+      await modelAccess().save('system.delete', [element.id]);
       window.dispatchEvent(new Event(VERSIONS_CHANGED));
       await onDeleted();
     } catch (e) {

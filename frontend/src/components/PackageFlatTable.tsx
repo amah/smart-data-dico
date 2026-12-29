@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { flatPackages } from '../utils/packages';
 import { Link } from '../navigation';
-import { entityApi, packageApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import { Package } from '../types';
 import { urlIn } from '../utils/areas';
 import ElementLinks from './ElementLinks';
@@ -41,9 +42,10 @@ import type { ColumnDef } from './ui';
 const PACKAGE_COL_KEY = 'package-flat-columns-v2';
 
 const PackageFlatTable = () => {
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { answer: all, refusal, refresh } = useAnswer('packages.all', []);
+  const packages = useMemo<Package[]>(() => flatPackages(all ?? []), [all]);
+  const loading = !all && !refusal;
+  const error = !all && refusal ? refusal.reason : null;
   const [searchTerm, setSearchTerm] = useState('');
 
   const { allColumns } = useStereotypeMetadata('package');
@@ -59,21 +61,6 @@ const PackageFlatTable = () => {
   }, [metaVisible]);
 
   const [editing, setEditing] = useState<Package | null>(null);
-
-  const fetchPackages = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const pkgs: Package[] = flatPackages(await entityApi.getAllPackages());
-      setPackages(pkgs);
-    } catch {
-      setError('Failed to load packages. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchPackages(); }, [fetchPackages]);
 
   // Auto-populate visible metadata columns from the data on first load.
   useEffect(() => {
@@ -109,8 +96,7 @@ const PackageFlatTable = () => {
     const { name, ...others } = patch;
     const [root, ...path] = pkg.name.split('/');
     // The list shows a package inside another one by its path; only the last part is its name.
-    await packageApi.updatePackage(root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) });
-    setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, ...patch } : p)));
+    await model().save('packages.save', [root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) }]);
   }, []);
 
   const savePackageMetadata = useCallback(async (
@@ -120,8 +106,7 @@ const PackageFlatTable = () => {
   ) => {
     const nextMetadata = setMetadataValue(pkg.metadata, metaName, value);
     const [root, ...path] = pkg.name.split('/');
-    await packageApi.updatePackage(root, path, { metadata: nextMetadata });
-    setPackages(prev => prev.map(p => (p.id === pkg.id ? { ...p, metadata: nextMetadata } : p)));
+    await model().save('packages.save', [root, path, { metadata: nextMetadata }]);
   }, []);
 
   // ──────────────── Columns ────────────────
@@ -270,7 +255,7 @@ const PackageFlatTable = () => {
           kind="error"
           title="Failed to load packages"
           message={error}
-          action={{ label: 'Retry', icon: 'sparkle', onClick: fetchPackages }}
+          action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
         />
       ) : (
         <DataTable<Package>

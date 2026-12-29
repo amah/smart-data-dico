@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
-import { entityApi, stereotypeApi } from '../../../../services/api';
+import { useAnswer } from '../../../../model/hooks';
 import { useService } from '../../../../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../../../../kernel/tokens';
 import type { RuleService } from '../../services/RuleService';
@@ -46,6 +46,9 @@ const stereotypeTargetsForScope = (scope: RuleScope): StereotypeTarget[] => {
  * Side-by-side markdown editor with live preview. Target picker is
  * single-entity for v1 — multi-target and complex pickers come later.
  */
+const NO_PACKAGES: Package[] = [];
+const NO_STEREOTYPES: Stereotype[] = [];
+
 const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
   const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const isNew = rule === null;
@@ -58,8 +61,8 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
   const [packageName, setPackageName] = useState(rule?.packageName || '');
   const [entityUuid, setEntityUuid] = useState(rule?.entityUuid || '');
   const [caseUuid] = useState(rule?.caseUuid || '');
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
+  const { answer: packages = NO_PACKAGES } = useAnswer('packages.all', []);
+  const { answer: stereotypes = NO_STEREOTYPES } = useAnswer('stereotypes.all', []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -71,16 +74,6 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
     (rule?.metadata || []).find(m => m.name === STAGE_VALUE_KEY)?.value as string | undefined;
   const [stageField, setStageField] = useState<string>(initialStageField || '');
   const [stageValue, setStageValue] = useState<string>(initialStageValue || '');
-
-  // Load packages for the picker
-  useEffect(() => {
-    entityApi.getAllPackages().then(setPackages).catch(() => setPackages([]));
-  }, []);
-
-  // Load stereotypes (used by the process-stage field picker)
-  useEffect(() => {
-    stereotypeApi.getAll().then(setStereotypes).catch(() => setStereotypes([]));
-  }, []);
 
   /**
    * Distinct metadata field names from stereotypes whose `appliesTo` is

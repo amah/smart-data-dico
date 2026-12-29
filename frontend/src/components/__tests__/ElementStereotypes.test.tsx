@@ -18,8 +18,7 @@ const list: StereotypeList = {
 
 it('edits the stereotypes of an attribute, and says why a save failed', async () => {
   const save = vi.spyOn(umlApi, 'saveStereotypes').mockRejectedValueOnce({ response: { data: { message: 'Text: maxLength must be a whole number.' } } }).mockResolvedValue(undefined);
-  const onSaved = vi.fn().mockResolvedValue(undefined);
-  render(<ElementStereotypes element={{ id: 'a-1', name: 'email', appliedStereotypes: { 'validation::Text': { maxLength: 9 } } }} metaclass="Property" list={list} onSaved={onSaved} />, { wrapper: MemoryRouter });
+  render(<ElementStereotypes element={{ id: 'a-1', name: 'email', appliedStereotypes: { 'validation::Text': { maxLength: 9 } } }} metaclass="Property" list={list} />, { wrapper: MemoryRouter });
   const add = screen.getByLabelText('Add a stereotype');
   expect(within(add).queryByText('Table')).not.toBeInTheDocument();
   fireEvent.change(add, { target: { value: 'persistence::Column' } });
@@ -28,9 +27,8 @@ it('edits the stereotypes of an attribute, and says why a save failed', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Remove Text' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Text: maxLength must be a whole number.');
-  expect(onSaved).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(save).toHaveBeenLastCalledWith('a-1', { 'persistence::Column': { name: 'mail' }, 'validation::Text': null });
 });
 
@@ -38,7 +36,7 @@ it('offers the allowed values of a list as checkboxes, also when stored as text'
   const save = vi.spyOn(umlApi, 'saveStereotypes').mockResolvedValue(undefined);
   const mapped = definition('persistence::MappedAssociation', 'Association', 'cascade', 'Any');
   mapped.properties = [{ name: 'cascade', type: 'Any', multiplicity: '0..*', values: ['PERSIST', 'MERGE', 'REMOVE'] }];
-  render(<ElementStereotypes element={{ id: 'r-1', appliedStereotypes: { 'persistence::MappedAssociation': { cascade: 'PERSIST, REMOVE' } } }} metaclass="Association" list={{ ...list, stereotypes: [mapped] }} onSaved={async () => {}} />, { wrapper: MemoryRouter });
+  render(<ElementStereotypes element={{ id: 'r-1', appliedStereotypes: { 'persistence::MappedAssociation': { cascade: 'PERSIST, REMOVE' } } }} metaclass="Association" list={{ ...list, stereotypes: [mapped] }} />, { wrapper: MemoryRouter });
   expect(screen.getByLabelText('REMOVE')).toBeChecked();
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   fireEvent.click(screen.getByLabelText('MERGE'));
@@ -56,10 +54,10 @@ it('keeps what was edited, and takes later changes to the rest', () => {
 
 it.each([false, true])('keeps what is typed while a save runs, and until the new values are there (strict mode: %s)', async (strict) => {
   let done = () => {};
-  vi.spyOn(umlApi, 'saveStereotypes').mockImplementation(() => new Promise<void>((resolve) => { done = resolve; }));
+  const save = vi.spyOn(umlApi, 'saveStereotypes').mockImplementation(() => new Promise<void>((resolve) => { done = resolve; }));
   const free = (values: object) => ({ id: 'a-1', appliedStereotypes: { 'custom::PropertyData': { ...values } } });
   const page = (element: object) => {
-    const form = <MemoryRouter><ElementStereotypes element={element} metaclass="Property" list={list} onSaved={async () => {}} /></MemoryRouter>;
+    const form = <MemoryRouter><ElementStereotypes element={element} metaclass="Property" list={list} /></MemoryRouter>;
     return strict ? <StrictMode>{form}</StrictMode> : form;
   };
   const add = (name: string) => {
@@ -72,6 +70,7 @@ it.each([false, true])('keeps what is typed while a save runs, and until the new
   fireEvent.click(screen.getByRole('button', { name: 'Remove old' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   add('dos');
+  await waitFor(() => expect(save).toHaveBeenCalled());
   await act(async () => done());
   rerender(page(free({ uno: 'x' })));
   expect(screen.getByLabelText('uno')).toBeInTheDocument();
@@ -85,7 +84,7 @@ it('leaves numbers as typed, and keeps the type of the values in a list', async 
   const number = definition('validation::Number', 'Property', 'maximum', 'Real');
   const documented = definition('governance::Documented', 'Property', 'examples', 'Any');
   documented.properties[0].multiplicity = '0..*';
-  render(<ElementStereotypes element={{ id: 'a-1', appliedStereotypes: { 'validation::Number': {}, 'governance::Documented': { examples: [10, 20] } } }} metaclass="Property" list={{ ...list, stereotypes: [number, documented] }} onSaved={async () => {}} />, { wrapper: MemoryRouter });
+  render(<ElementStereotypes element={{ id: 'a-1', appliedStereotypes: { 'validation::Number': {}, 'governance::Documented': { examples: [10, 20] } } }} metaclass="Property" list={{ ...list, stereotypes: [number, documented] }} />, { wrapper: MemoryRouter });
   const maximum = screen.getByLabelText('Maximum');
   for (const typed of ['1', '1.0', '1.05']) {
     fireEvent.change(maximum, { target: { value: typed } });

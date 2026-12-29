@@ -3,7 +3,8 @@ import { Link } from '../navigation';
 import { Relationship, RelationshipType, type AggregationKind } from '../types';
 import { aggregationOf, multiplicityOf, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import MultiplicityInput from './MultiplicityInput';
-import { entityApi, relationshipApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -37,7 +38,7 @@ import type { RelationshipKind } from './ui';
  *   Metadata: Owner, Cascade, CDC, Navigability, … (stereotype-driven)
  *   Cross-service targets carry a dashed `xsvc` chip next to the name.
  *
- * All writes still flow through relationshipApi.updateRelationship —
+ * All writes still go through the save of the association —
  * this is chrome only. Inline cardinality-edits from the old table
  * are merged into the 480px side-panel editor to match the AttributeList
  * (#117 4.1) pattern.
@@ -64,7 +65,6 @@ const RelationshipList = ({
   onRelationshipUpdated,
 }: RelationshipListProps) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [entityMap, setEntityMap] = useState<EntityLookup>({});
   const { allColumns } = useStereotypeMetadata('relationship');
 
   const META_KEY = 'relationship-list-columns-v2';
@@ -93,20 +93,12 @@ const RelationshipList = ({
 
   // Build entity UUID → {name, service} lookup so From/To can show real
   // names and we can detect cross-service references.
-  useEffect(() => {
-    let cancelled = false;
-    entityApi.getAllPackages().then((pkgs) => {
-      if (cancelled) return;
-      const map: EntityLookup = {};
-      for (const pkg of pkgs) {
-        for (const e of pkg.entities || []) {
-          map[e.uuid] = { name: e.name, service: pkg.name };
-        }
-      }
-      setEntityMap(map);
-    }).catch(() => { /* best effort */ });
-    return () => { cancelled = true; };
-  }, []);
+  const { answer: packages } = useAnswer('packages.all', []);
+  const entityMap = useMemo(() => {
+    const map: EntityLookup = {};
+    for (const pkg of packages ?? []) for (const e of pkg.entities ?? []) map[e.uuid] = { name: e.name, service: pkg.name };
+    return map;
+  }, [packages]);
 
   const [editRel, setEditRel] = useState<Relationship | null>(null);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
@@ -117,7 +109,7 @@ const RelationshipList = ({
     updater: (r: Relationship) => Relationship,
   ) => {
     const updated = updater(rel);
-    await relationshipApi.updateRelationship(packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated);
+    await model().save('associations.save', [packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated]);
     onRelationshipUpdated?.();
   }, [packageOf, serviceName, onRelationshipUpdated]);
 
@@ -138,8 +130,7 @@ const RelationshipList = ({
   }, [relationships]);
 
   // Unlike AttributeList (one updateEntity call covers N attrs), each
-  // relationship has its own DELETE endpoint — so we fan out with
-  // Promise.allSettled and let a partial failure leave the survivors
+  // relationship is deleted by itself, so we fan out and let a partial failure leave the survivors
   // intact rather than crashing the whole batch.
   const handleBulkDelete = useCallback(async () => {
     const n = selection.size;
@@ -151,10 +142,10 @@ const RelationshipList = ({
     setBulkSaving(true);
     try {
       const ids = Array.from(selection).map(String);
-      const results = await Promise.allSettled(
-        ids.map(uuid => relationshipApi.deleteRelationship(packageOf.get(uuid) ?? serviceName, uuid)),
-      );
-      const failed = results.filter(r => r.status === 'rejected').length;
+      const results = await model().together(() => Promise.all(
+        ids.map(uuid => model().change('associations.delete', [packageOf.get(uuid) ?? serviceName, uuid])),
+      ));
+      const failed = results.filter(r => !r.saved).length;
       if (failed > 0) {
         console.error(`Bulk delete: ${failed}/${n} relationships failed`);
       }

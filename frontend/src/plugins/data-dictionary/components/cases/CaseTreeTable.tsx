@@ -5,12 +5,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from '../../../../navigation';
-import type { Attribute, CaseNode, Entity, MetadataEntry, ResolvedNode } from '../../../../types';
+import type { Attribute, CaseNode, MetadataEntry, ResolvedNode } from '../../../../types';
 import { useStereotypeMetadata, setMetadataValue } from '../../../../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../../../../hooks/useStereotypeMetadata';
 import { useStoredState } from '../../../../hooks/useStoredState';
 import InlineMetadataCell from '../../../../components/InlineMetadataCell';
-import { servicesApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
 import { Button, Chip, HeaderTools, Input, Menu, TOOL_BUTTON, TreeTable } from '../../../../components/ui';
 import type { ColumnDef, TreeTableRow } from '../../../../components/ui';
 import { buildTree, isIn, isOut, parentOf, type CaseRow, type EntityRow, type FieldRow } from './caseTree';
@@ -447,10 +447,9 @@ async function saveEntityMeta(
   metaName: string,
   value: string | number | boolean,
 ): Promise<void> {
-  const response = await servicesApi.getEntitySchema(service, entityName);
-  const entity: Entity = response.data;
+  const entity = await model().read('classes.one', [service, entityName]);
   entity.metadata = setMetadataValue(entity.metadata, metaName, value);
-  await servicesApi.updateEntity(service, entityName, entity);
+  await model().save('classes.save', [service, entityName, entity]);
 }
 
 /**
@@ -463,12 +462,11 @@ async function saveAttrMeta(
   metaName: string,
   value: string | number | boolean,
 ): Promise<void> {
-  const response = await servicesApi.getEntitySchema(service, entityName);
-  const entity: Entity = response.data;
+  const entity = await model().read('classes.one', [service, entityName]);
   const attr = (entity.attributes || []).find((a: Attribute) => a.name === attrName);
   if (!attr) return;
   attr.metadata = setMetadataValue(attr.metadata, metaName, value);
-  await servicesApi.updateEntity(service, entityName, entity);
+  await model().save('classes.save', [service, entityName, entity]);
 }
 
 // ──────────────── Column-chooser helpers ────────────────

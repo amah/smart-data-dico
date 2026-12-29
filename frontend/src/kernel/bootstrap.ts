@@ -23,17 +23,6 @@ import { createReverseEngineerPlugin } from '../plugins/reverse-engineer/reverse
 import type { IStoreManager } from '@hamak/ui-store/api';
 
 // Domain Redux slices
-import authReducer from '../store/slices/authSlice';
-import servicesReducer from '../store/slices/servicesSlice';
-import entityReducer from '../store/slices/entitySlice';
-import dictionaryReducer from '../store/slices/dictionarySlice';
-import diagramReducer from '../store/slices/diagramSlice';
-import packagesReducer from '../store/slices/packagesSlice';
-import stereotypesReducer from '../store/slices/stereotypesSlice';
-import casesReducer from '../plugins/data-dictionary/slices/casesSlice';
-import rulesReducer from '../plugins/data-dictionary/slices/rulesSlice';
-import actionsReducer from '../plugins/data-dictionary/slices/actionsSlice';
-import stateMachinesReducer from '../plugins/data-dictionary/slices/stateMachinesSlice';
 
 /**
  * Create and configure the microkernel host
@@ -79,17 +68,6 @@ export function registerPlugins() {
       const reducerRegistry = ctx.resolve(REDUCER_REGISTRY_TOKEN);
       if (reducerRegistry) {
         reducerRegistry.register(ANSWERS, answersReducer);
-        reducerRegistry.register('auth', authReducer);
-        reducerRegistry.register('services', servicesReducer);
-        reducerRegistry.register('entity', entityReducer);
-        reducerRegistry.register('dictionary', dictionaryReducer);
-        reducerRegistry.register('diagram', diagramReducer);
-        reducerRegistry.register('packages', packagesReducer);
-        reducerRegistry.register('stereotypes', stereotypesReducer);
-        reducerRegistry.register('cases', casesReducer);
-        reducerRegistry.register('rules', rulesReducer);
-        reducerRegistry.register('actions', actionsReducer);
-        reducerRegistry.register('stateMachines', stateMachinesReducer);
       }
     },
     async activate(ctx: any) {

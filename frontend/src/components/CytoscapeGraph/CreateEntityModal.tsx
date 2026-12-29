@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useIgnoreOpeningClick } from './useIgnoreOpeningClick';
-import type { EntityKind, Stereotype } from '../../types';
+import type { EntityKind } from '../../types';
 import { KIND_LABELS, stereotypeFitsKind } from '../../utils/uml';
-import { stereotypeApi } from '../../services/api';
+import { useAnswer } from '../../model/hooks';
 
 interface CreateEntityModalProps {
   /** Pre-selected package. If only one option, selector is disabled. */
@@ -30,11 +30,7 @@ export default function CreateEntityModal({
   const [description, setDescription] = useState('');
   const [stereotype, setStereotype] = useState<string>('');
   const [kind, setKind] = useState<EntityKind>('class');
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-
-  useEffect(() => {
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-  }, []);
+  const { answer: stereotypes = [] } = useAnswer('stereotypes.all', ['entity']);
 
   const trimmedName = name.trim();
   const canSubmit = !!packageName && !!trimmedName;

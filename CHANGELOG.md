@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
+- **A new attribute can be saved from its full form** again.
+- **Submit, approve and return** say why they were refused.
 - **The Docker image** can be built again, runs Node 24 and has Git, so versions work in it.
 - **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
   with accounts.

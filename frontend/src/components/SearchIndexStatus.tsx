@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { searchApi, type SearchIndexHealth } from '../services/api';
+import { useEffect, useMemo } from 'react';
+import { useAnswer } from '../model/hooks';
+import type { SearchIndexHealth } from '../types/search';
 
 const REFRESH_MS = 30_000;
 
@@ -24,29 +25,13 @@ function statusTitle(status: SearchIndexHealth | null | undefined): string {
 }
 
 export default function SearchIndexStatus() {
-  const [status, setStatus] = useState<SearchIndexHealth | null | undefined>(undefined);
+  const { answer, refusal, refresh } = useAnswer('search.status', []);
+  const status = refusal ? null : answer;
 
   useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      // Attach both handlers immediately. Besides avoiding an unhandled promise
-      // window, this keeps the interval callback strictly synchronous.
-      searchApi.getStatus().then(
-        (next) => {
-          if (active) setStatus(next);
-        },
-        () => {
-          if (active) setStatus(null);
-        },
-      );
-    };
-    refresh();
-    const interval = window.setInterval(refresh, REFRESH_MS);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, []);
+    const interval = window.setInterval(() => void refresh(), REFRESH_MS);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
 
   const view = useMemo(() => {
     if (status === undefined) return { label: 'Checking index…', dot: 'bg-warning animate-pulse' };

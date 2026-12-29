@@ -2,10 +2,10 @@
  * SpotlightSearch — the top-bar live search.
  *
  * Server-first (#search-index): typing queries the backend FTS5 index via
- * `entityApi.suggest()`, which is always fresh and never ships the whole model
+ * `search.suggestions`, which is always fresh and never ships the whole model
  * to the browser. If the index isn't built yet (`ready:false`) or the request
  * fails, it falls back to a client-side Fuse.js index (built lazily from
- * `searchApi.getRecords()` and cached in a module singleton).
+ * `search.records` and cached in a module singleton).
  *
  * - Typeahead: fuzzy, case-insensitive suggestions update as you type.
  * - ↑/↓ moves the active suggestion, Enter opens it, Esc closes.
@@ -18,7 +18,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '../navigation';
 import Fuse from 'fuse.js';
-import { entityApi, searchApi, type SearchSuggestHit } from '../services/api';
+import { model } from '../model/access';
+import type { SearchSuggestHit } from '../types/search';
 import { Icon } from './ui';
 import { usePlace } from '../hooks/usePlace';
 import { within } from '../utils/areas';
@@ -87,7 +88,7 @@ async function getFuseIndex(): Promise<Fuse<IndexRecord>> {
   if (cachedIndex) return cachedIndex;
   if (buildingPromise) return buildingPromise;
   buildingPromise = (async () => {
-    cachedIndex = createSearchIndex(await searchApi.getRecords().catch(() => []));
+    cachedIndex = createSearchIndex(await model().read('search.records', []).catch(() => []));
     return cachedIndex;
   })();
   return buildingPromise;
@@ -116,7 +117,7 @@ const KIND_BADGE: Partial<Record<SearchKind, string>> = {
 async function runSearch(q: string): Promise<SpotlightHit[]> {
   if (!preferFuse) {
     try {
-      const { ready, hits } = await entityApi.suggest(q, CANDIDATE_LIMIT);
+      const { ready, hits } = await model().read('search.suggestions', [q, CANDIDATE_LIMIT]);
       if (ready) return rankSpotlightHits(hits.map(toHit), q).slice(0, DISPLAY_LIMIT);
       // Index not built yet — fall through to the client index this round.
     } catch {

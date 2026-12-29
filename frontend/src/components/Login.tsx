@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from '../navigation';
-import { authApi } from '../services/api';
+import { authApi } from '../services/ownServer';
 import { errorText } from '../utils/errorText';
 import { Field } from './ui/Field';
 import Input from './ui/Input';

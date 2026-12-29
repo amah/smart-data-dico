@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from '../navigation';
-import { authApi, projectApi, filesystemApi } from '../services/api';
+import { authApi, projectApi, filesystemApi } from '../services/ownServer';
 import GitStatusIndicator from './GitStatusIndicator';
 import SpotlightSearch from './SpotlightSearch';
 import { useAppMode } from '../hooks/useAppMode';

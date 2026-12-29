@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { projectApi, type ConversionPlan } from '../services/api';
+import { projectApi, type ConversionPlan } from '../services/ownServer';
 import { Button } from './ui';
 import Modal from './ui/Modal';
 

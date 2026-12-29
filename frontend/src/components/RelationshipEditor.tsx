@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from '../navigation';
 import { useForm } from 'react-hook-form';
-import { AggregationKind, Relationship, RelationshipEnd, RelationshipEndNamed, Cardinality, Stereotype } from '../types';
+import { AggregationKind, Relationship, RelationshipEnd, RelationshipEndNamed, Cardinality } from '../types';
 import { MULTIPLICITY_HELP, aggregationOf, multiplicityOf, parseMultiplicity, setMultiplicity } from '../utils/uml';
 import { MultiplicityOptions } from './MultiplicityInput';
-import { servicesApi, relationshipApi, stereotypeApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer, useAnswers } from '../model/hooks';
+import { errorText } from '../utils/errorText';
 
 interface RelationshipFormData {
   description: string;
@@ -178,13 +180,14 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
   // Each option carries the UUID (form value) + a human label "svc/Name"
   // — the relationship model addresses entities by UUID, so storing the UUID
   // here is what makes cross-package relationships round-trip correctly.
-  const [availableEntities, setAvailableEntities] = useState<Array<{ uuid: string; label: string }>>([]);
-  const [loadingEntities, setLoadingEntities] = useState(false);
-  const [relationshipStereotypes, setRelationshipStereotypes] = useState<Pick<Stereotype, 'id' | 'name'>[]>([]);
-
-  useEffect(() => {
-    stereotypeApi.getAll('relationship').then(setRelationshipStereotypes).catch(() => {});
-  }, []);
+  const { answer: packages, refusal: noPackages } = useAnswer('packages.names', []);
+  const { answers: classes, refusal: noClasses } = useAnswers('classes.ofPackage', (packages ?? []).map((pkg) => [pkg]));
+  const availableEntities = useMemo(() => (classes ?? []).flatMap((list, i) =>
+    list.filter((e) => typeof e?.uuid === 'string').map((e) => ({ uuid: e.uuid, label: `${packages![i]}/${e.name}` })))
+    .sort((a, b) => a.label.localeCompare(b.label)), [classes, packages]);
+  const failure = noPackages ?? noClasses;
+  const loadingEntities = !failure && (!packages || !classes);
+  const { answer: relationshipStereotypes = [] } = useAnswer('stereotypes.all', ['relationship']);
 
   const { register, handleSubmit, formState: { errors }, reset } = useForm<RelationshipFormData>({
     defaultValues: initialData ? toFormData(initialData) : defaultFormValues,
@@ -196,38 +199,6 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
       reset(toFormData(initialData));
     }
   }, [initialData, reset]);
-
-  // Fetch available entities for the dropdowns
-  useEffect(() => {
-    const fetchAvailableEntities = async () => {
-      if (!service) return;
-
-      try {
-        setLoadingEntities(true);
-        const servicesResponse = await servicesApi.getAllServices();
-        const allServices = servicesResponse.data;
-
-        const allEntities: Array<{ uuid: string; label: string }> = [];
-        for (const svc of allServices) {
-          const entitiesResponse = await servicesApi.getServiceEntities(svc);
-          for (const e of entitiesResponse.data) {
-            if (typeof e?.uuid !== 'string') continue;
-            allEntities.push({ uuid: e.uuid, label: `${svc}/${e.name}` });
-          }
-        }
-        allEntities.sort((a, b) => a.label.localeCompare(b.label));
-
-        setAvailableEntities(allEntities);
-      } catch (err) {
-        console.error('Error fetching available entities:', err);
-        setError('Failed to load available entities');
-      } finally {
-        setLoadingEntities(false);
-      }
-    };
-
-    fetchAvailableEntities();
-  }, [service]);
 
   const onSubmit = async (data: RelationshipFormData) => {
     if (!service || !entity) {
@@ -245,15 +216,15 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
       if (onSave) {
         await onSave(relationship);
       } else if (isEdit) {
-        await relationshipApi.updateRelationship(service, uuid, relationship);
+        await model().save('associations.save', [service, uuid, relationship]);
       } else {
-        await relationshipApi.createRelationship(service, relationship);
+        await model().save('associations.add', [service, relationship]);
       }
 
       navigate(`/packages/${service}/entities/${entity}`);
     } catch (err) {
       console.error('Error saving relationship:', err);
-      setError('Failed to save relationship. Please try again.');
+      setError(errorText(err, 'Failed to save relationship. Please try again.'));
     } finally {
       setLoading(false);
     }

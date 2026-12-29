@@ -3,7 +3,7 @@ import { Field } from '../components/ui/Field';
 import Input from '../components/ui/Input';
 import PageHeader from '../components/ui/PageHeader';
 import { useAppMode } from '../hooks/useAppMode';
-import { authApi } from '../services/api';
+import { authApi } from '../services/ownServer';
 import type { User } from '../types';
 import { errorText } from '../utils/errorText';
 

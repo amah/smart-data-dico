@@ -1,4 +1,4 @@
-import { entityApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
 import type { Package } from '../../../../types';
 
 export interface FlatEntity {
@@ -15,6 +15,6 @@ export async function loadEntities(): Promise<FlatEntity[]> {
     pkg.entities?.forEach((e) => flat.push({ uuid: e.uuid, name: e.name, service }));
     if (pkg.subPackages) walk(pkg.subPackages, service);
   });
-  walk(await entityApi.getAllPackages());
+  walk(await model().read('packages.all', []));
   return flat;
 }

@@ -81,6 +81,14 @@ const NOT_OFFERED: Refusal = { kind: 'notOffered', reason: 'This is not availabl
 /** Answers nobody shows any more that are kept, for a page that is opened again. */
 const KEPT = 30;
 
+/** A save is told as done after this time, even when what is shown is still being read. */
+const LONGEST_WAIT = 5000;
+async function atMost(work: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
+  clearTimeout(timer);
+}
+
 interface Round { running: Promise<void>; next?: { area: string; done: Promise<void> } }
 
 export class ModelAccess {
@@ -93,6 +101,8 @@ export class ModelAccess {
   private unseen = new Set<string>();
   /** Reading again what is shown: one round runs, and at most one waits for it. */
   private round?: Round;
+  /** The areas that changed since `together` began. */
+  private held?: Set<string>;
   private isOver = false;
   private stopListening?: () => void;
 
@@ -124,15 +134,18 @@ export class ModelAccess {
     return (await this.askAnew(keyOf(name, args), name, args)) as Answered<AnswerOf<N>>;
   }
 
-  /** The answer, for what happens on a click. Rejects with a `RefusedError`. A page shows `useAnswer` instead. */
+  /**
+   * The answer as it is now, for what happens on a click. It is the caller's own copy, to change and save.
+   * Rejects with a `RefusedError`. A page shows `useAnswer` instead.
+   */
   async read<N extends ReadName>(name: N, args: ArgumentsOf<N>): Promise<AnswerOf<N>> {
-    const { answer, refusal } = await this.ask(name, args);
+    const { answer, refusal } = await this.askAgain(name, args);
     if (refusal) throw new RefusedError(refusal);
-    return answer as AnswerOf<N>;
+    return structuredClone(answer) as AnswerOf<N>;
   }
 
   /**
-   * Never rejects. Once saved, what is on the screen is read again. `basedOn` is the `version` of the answer that
+   * Never rejects. Is done once saved and what is on the screen was read again. `basedOn` is the `version` of the answer that
    * was edited, as it was when the editing began: the source refuses with `conflict` when the model has moved on.
    */
   async change<N extends ChangeName>(name: N, args: ArgumentsOf<N>, basedOn?: string): Promise<ChangeResult<AnswerOf<N>>> {
@@ -140,10 +153,32 @@ export class ModelAccess {
     try {
       const { answer, version } = await this.source.run(name, args, { basedOn });
       // The user's own lists aren't in the model.
-      void this.readAgain(name.startsWith('bookmarks.') ? 'bookmarks.' : '');
+      const area = name.startsWith('bookmarks.') ? 'bookmarks.' : '';
+      if (this.held) this.held.add(area);
+      else await atMost(this.readAgain(area), LONGEST_WAIT);
       return { saved: true, answer, ...(version !== undefined && { version }) };
     } catch (error) {
       return { saved: false, refusal: refusalOf(error, 'This could not be saved.') };
+    }
+  }
+
+  /** As `change`, for where an error is expected: gives the answer, or rejects with a `RefusedError`. */
+  async save<N extends ChangeName>(name: N, args: ArgumentsOf<N>, basedOn?: string): Promise<AnswerOf<N>> {
+    const result = await this.change(name, args, basedOn);
+    if (!result.saved) throw new RefusedError(result.refusal);
+    return result.answer;
+  }
+
+  /** Several changes for one action of the person: what is shown is read again once, after the last. */
+  async together<T>(changes: () => Promise<T>): Promise<T> {
+    if (this.held) return changes();
+    this.held = new Set();
+    try {
+      return await changes();
+    } finally {
+      const areas = [...this.held];
+      this.held = undefined;
+      if (areas.length) await atMost(this.readAgain(areas.length === 1 ? areas[0] : ''), LONGEST_WAIT);
     }
   }
 
