@@ -54,7 +54,7 @@ Backend is a plain Express app; the framework provides only the FS and git route
 - **Models** (`src/models/`): TypeScript interfaces + JSON Schema validation (`EntitySchema.ts`, `Dictionary.ts`)
 - **Middleware** (`src/middleware/`): JWT auth with role-based access (ADMIN, EDITOR, VIEWER). `accessRules.ts` runs before every route in the `team` and `server` profiles: what a role may do with the AI, file and git routes is there, and any other write needs a login. An error storage refused with a reason is answered with `utils/sendFailure.ts`
 - **Kernel** (`src/kernel/config.ts`): Centralized configuration
-- **Adapters** (`src/adapters/`): `EntityFileAdapter.ts` wraps `@hamak/filesystem-server-impl`, `YamlFileInfoEnricher.ts` adds entity metadata to file listings
+- **Adapters** (`src/adapters/`): `EntityFileAdapter.ts` wraps `@hamak/filesystem-server-impl`, for our storage and, without Git's folder, for `/fs`
 - **Utils** (`src/utils/fileOperations.ts`): YAML file I/O, git commits via `@hamak/ui-remote-git-fs-backend`
 - **Versions**: run git through `services/projectGit.ts`, which works in the project's folder without a shell; the server's own folder can be another repository. `modelSnapshotLoader.ts` reads a model at a version and throws a `VersionError` when it can't: an empty model would give a comparison that is wrong and looks right. Compare versions (`GET /api/uml/changes`) goes through `loadUmlModel` and `uml/compare.ts`, which gives a tree of only what changed, for every kind of element; the page draws it as a list (`components/changes/ChangeTree`) or a diagram (`changeGraph.ts`). A new list of elements in the UML model must be added to `CHILDREN` there, or it is compared as one value. `/api/diff/logical` is the older comparison of entities, kept for other clients. `versionChangeService.ts` saves, merges and undoes; the last two are made and checked in a temporary worktree and reach the project by fast-forward only. The framework's `/api/git` commit doesn't stage anything, so saving goes through `POST /api/save`.
 - **SQL routes** (`src/routes/sql.routes.ts`): `POST /api/sql/connect` (cache read-only creds; ADMIN/EDITOR), `GET`/`DELETE /api/sql/connection/:packageName`, `POST /api/sql/run` (guard→open cursor→first chunk; 400 guard / 409 no-connection / **422 db-error**, which the client surfaces to the AI chat for analysis), `POST /api/sql/fetch` (next chunk by `resultId`; 410 if gone), `POST /api/sql/close`.
@@ -149,7 +149,7 @@ These three words are kept strictly separate. **Do not collapse them.**
 - **Frontend:** Vitest + React Testing Library + MSW for API mocking. Setup in `src/test/setup.ts`.
 
 ### Framework packages
-`vite.config.ts` aliases `@hamak/ui-store-api` to `@hamak/ui-store/api` so all `@hamak/*` packages share the same DI token Symbols. Removing the alias breaks token resolution when plugins activate.
+Import store tokens and types from `@hamak/ui-store/api` and classes from `@hamak/ui-store`. The older `@hamak/ui-store-api` and `-impl` packages are deprecated and not installed. On the server, whatever serves files to requests gets its `WorkspaceManager` from `withoutGitFolder` (`adapters/EntityFileAdapter.ts`), so that it never opens `.git`. Storage reads and lists files itself, because the framework hashes every file it lists.
 
 Two packages are single installs with subpath exports (`.`, `/api`, `/spi`), not `-api`/`-impl` pairs (the frontend tests check that these two lines exist):
 - `@hamak/notification` — toast notifications

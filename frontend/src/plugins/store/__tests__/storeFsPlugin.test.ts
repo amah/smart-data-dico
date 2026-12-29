@@ -28,11 +28,11 @@ import {
   STORE_MANAGER_TOKEN,
   AUTOSAVE_REGISTRY_TOKEN,
   type IStoreManager,
-} from '@hamak/ui-store-api';
+} from '@hamak/ui-store/api';
 import type {
   AutosaveProviderRegistry,
   StoreFileSystemFacade,
-} from '@hamak/ui-store-impl';
+} from '@hamak/ui-store';
 
 import { createAppStorePlugin } from '../storePlugin';
 import { createAppStoreFsPlugin } from '../storeFsPlugin';

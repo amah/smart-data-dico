@@ -142,7 +142,7 @@ describe('#156 acceptance — content guards', () => {
     expect(content).not.toMatch(/ctx\.commands\.register\s*\(\s*['"]notification\./);
   });
 
-  it('#8 — @hamak/logging and @hamak/notification are declared as direct deps in frontend/package.json at ^0.5.x', () => {
+  it('#8 — @hamak/logging and @hamak/notification are declared as direct deps in frontend/package.json', () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(REPO_ROOT, 'frontend', 'package.json'), 'utf8')
     ) as { dependencies?: Record<string, string> };
@@ -150,11 +150,6 @@ describe('#156 acceptance — content guards', () => {
     expect(pkg.dependencies).toBeDefined();
     expect(pkg.dependencies!['@hamak/logging']).toBeDefined();
     expect(pkg.dependencies!['@hamak/notification']).toBeDefined();
-
-    // Spec specifies `^0.5.2` for the new @hamak/logging direct-dep line.
-    // The matching @hamak/notification line was already at `^0.5.2`.
-    expect(pkg.dependencies!['@hamak/logging']).toMatch(/^\^?0\.5\./);
-    expect(pkg.dependencies!['@hamak/notification']).toMatch(/^\^?0\.5\./);
   });
 
   it('#9 — no existing test files assert exhaustive Redux state shape', () => {

@@ -39,6 +39,10 @@ it.each([
   ['put', '/fs/raw/dictionaries/put/a.yaml', [401, 403, 200, 200]],
   ['delete', '/fs/logical/dictionaries/delete/a', [401, 403, 200, 200]],
   ['post', '/api/git/dictionaries/commit/.', [401, 403, 200, 200]],
+  ['post', '/fs/dictionaries/move', [401, 403, 200, 200]],
+  ['post', '/api/git/dictionaries/remote/.', [401, 403, 403, 200]],
+  ['post', '/api/git/other/clone', [401, 403, 403, 200]],
+  ['post', '/API/git//other/Init/', [401, 403, 403, 200]],
 ] as const)('%s %s', async (method, path, expected) => {
   const statuses = [];
   for (const role of [undefined, 'viewer', 'editor', 'admin']) {

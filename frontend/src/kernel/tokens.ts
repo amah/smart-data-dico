@@ -41,8 +41,8 @@ export const PUBLISH_SERVICE_TOKEN = Symbol('PublishService');
  * underlying `StoreFileSystemFacade<RootState>` is constructed during
  * `activate` after the framework-singleton `FileSystemAdapter` is resolvable.
  * The facade reads from `state.fs` — the slice that `createStorePlugin`
- * from `@hamak/ui-store-impl` registers automatically (see
- * frontend/node_modules/@hamak/ui-store-impl/dist/plugin/store-plugin-factory.js:18
+ * from `@hamak/ui-store` registers automatically (see
+ * frontend/node_modules/@hamak/ui-store/dist/impl/plugin/store-plugin-factory.js:18
  * and :79). Domain services consume this token to read/write workspace files
  * through Redux instead of axios.
  */

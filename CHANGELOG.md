@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checked.
 
 ### Security
+- **File and Git requests** can no longer leave the project folder, nor read or
+  change the `.git` folder. Only an administrator can clone, initialise or set
+  the remote of a repository.
 - **Accounts for the `team` and `server` profiles.** The built-in accounts with
   known passwords and the default `JWT_SECRET` are gone. A server doesn't start
   without a secret of at least 32 characters, and accounts are added with
@@ -43,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to viewers.
 
 ### Changed
+- **`@hamak` packages** go from 0.5 to 0.29.
 - **SVG export of diagrams** is our own: names and attributes stay text that can
   be searched and edited. `cytoscape-svg`, which is under the GPLv3, is gone.
 - **Access rules in the `team` and `server` profiles.** Every request that

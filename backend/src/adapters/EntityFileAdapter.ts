@@ -6,6 +6,7 @@
  * Uses dynamic imports since the framework packages are ESM-only.
  */
 
+import path from 'path';
 import YAML from 'yaml';
 import { logger } from '../utils/logger.js';
 import { Entity, validateEntity } from '../models/EntitySchema.js';
@@ -21,6 +22,29 @@ let FileInfoEnricherRegistry: any;
 let workspaceManager: any = null;
 let enricherRegistry: any = null;
 let fileRouter: any = null;
+
+/** Git's folder, also as Windows spells it: `.GIT`, `.git.`, `.git::$DATA`, `GIT~1`. */
+const isGitFolder = (segment: string): boolean => /^(\.git|git~\d+)([\s.:].*)?$/i.test(segment);
+
+/**
+ * The framework's workspaces without Git's own folder: its settings can hold
+ * passwords, and name programs that Git runs on the server.
+ */
+export function withoutGitFolder(Base: any): any {
+  return class extends Base {
+    constructor(workspaces: Record<string, string>, options: Record<string, unknown>) {
+      super(workspaces, { ...options, allowTransferPath: ({ path: segments }: { path: string[] }) => !segments.some(isGitFolder) });
+    }
+
+    async resolvePath(workspace: string, filePath: string | string[]): Promise<string> {
+      const resolved: string = await super.resolvePath(workspace, filePath);
+      if (path.relative(this.baseDirectoryFor(workspace), resolved).split(path.sep).some(isGitFolder)) {
+        throw Object.assign(new Error('The folder of Git cannot be opened here'), { code: 'path-refused' });
+      }
+      return resolved;
+    }
+  };
+}
 
 /**
  * Initialize the framework filesystem components.
@@ -50,7 +74,10 @@ export async function initializeFileSystem(): Promise<{
 
   workspaceManager = new WorkspaceManager(workspacesConfig, { baseDirectory });
   enricherRegistry = new FileInfoEnricherRegistry();
-  fileRouter = new FileRouter(workspaceManager, { enricherRegistry });
+  // Only what comes from outside is kept out of Git's folder: our own code
+  // walks through the whole project.
+  const RequestWorkspaces = withoutGitFolder(WorkspaceManager);
+  fileRouter = new FileRouter(new RequestWorkspaces(workspacesConfig, { baseDirectory }), { enricherRegistry });
 
   logger.info('Framework filesystem initialized', { baseDirectory, appWorkspace: STORAGE_DIR });
 

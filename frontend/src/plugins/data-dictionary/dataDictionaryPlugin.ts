@@ -7,8 +7,8 @@
  */
 
 import type { PluginModule } from '@hamak/microkernel-spi';
-import { STORE_MANAGER_TOKEN, type IStoreManager } from '@hamak/ui-store-api';
-import type { StoreFileSystemFacade } from '@hamak/ui-store-impl';
+import { STORE_MANAGER_TOKEN, type IStoreManager } from '@hamak/ui-store/api';
+import type { StoreFileSystemFacade } from '@hamak/ui-store';
 import {
   STORE_FS_TOKEN,
   STEREOTYPE_SERVICE_TOKEN,
