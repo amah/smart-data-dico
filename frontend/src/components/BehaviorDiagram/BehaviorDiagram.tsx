@@ -7,6 +7,7 @@ import type { StylesheetStyle } from 'cytoscape';
 import { listen } from '../CytoscapeGraph/listen';
 import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
+import { LOOP_AT_LEFT } from '../CytoscapeGraph/selfLoop';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
 import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
@@ -63,6 +64,7 @@ function stylesheet(): StylesheetStyle[] {
       'font-size': 10, color: text, 'text-wrap': 'wrap', 'text-max-width': '150px',
       'text-background-color': resolveColor('--bg', '#ffffff'), 'text-background-opacity': 0.92, 'text-background-padding': '2px',
     },
+    'edge:loop': LOOP_AT_LEFT,
     'edge[plain]': { 'target-arrow-shape': 'none' },
   };
   return Object.entries(styles).map(([selector, style]) => ({ selector, style }) as StylesheetStyle);

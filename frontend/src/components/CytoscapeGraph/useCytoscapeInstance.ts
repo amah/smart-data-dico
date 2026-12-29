@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fitPadding } from './diagramViewport';
 import { keepPackageTabs } from './packageTabs';
+import { SELF_LOOP } from './selfLoop';
 import cytoscape, { type Core, type ElementDefinition, type StylesheetStyle } from 'cytoscape';
 // @ts-expect-error - no types for cytoscape-dagre
 import dagre from 'cytoscape-dagre';
@@ -50,7 +51,7 @@ export function useCytoscapeInstance(
     const instance = cytoscape({
       container: containerRef.current,
       elements,
-      style: stylesheet,
+      style: [SELF_LOOP, ...stylesheet],
       layout: { name: 'preset' }, // We'll run layout separately
       // Floor the zoom so a large graph's fit-to-screen can't shrink nodes below
       // a readable size — with many entities they stay visible (pan to see more)
