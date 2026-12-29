@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom';
-import { afterEach, beforeAll, afterAll, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { handlers } from './handlers';
+import { startModel } from '../model/access';
+import type { ModelSource } from '../model/operations';
 
 // Mock data for API responses
 const mockDictionaries = [
@@ -21,6 +23,16 @@ const mockEntities = {
     { id: 'Product', name: 'Product', description: 'Product entity' }
   ]
 };
+
+/**
+ * Our server's operations, loaded with the first question so that a test can replace `services/api` before.
+ * Each test starts without answers.
+ */
+const lateServer: ModelSource = {
+  offers: () => true,
+  run: async (...given) => (await import('../model/server')).serverSource.run(...given),
+};
+beforeEach(() => { startModel(lateServer); });
 
 // Setup MSW server for API mocking
 export const server = setupServer(

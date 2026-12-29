@@ -1,6 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
-import { stereotypeApi } from '../services/api';
+import { useMemo } from 'react';
+import { useAnswer } from '../model/hooks';
 import type { Stereotype, StereotypeTarget, Attribute, MetadataEntry, MetadataValue } from '../types';
+
+const NONE: Stereotype[] = [];
 
 export interface MetadataColumn {
   /** Metadata definition name (key in the metadata array) */
@@ -24,16 +26,8 @@ export interface MetadataColumn {
  * Can be filtered by appliesTo target (entity, attribute, relationship).
  */
 export function useStereotypeMetadata(appliesTo?: StereotypeTarget) {
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    stereotypeApi
-      .getAll(appliesTo)
-      .then(setStereotypes)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [appliesTo]);
+  const { answer: stereotypes = NONE, refusal } = useAnswer('stereotypes.all', [appliesTo]);
+  const loading = stereotypes === NONE && !refusal;
 
   const stereotypeColumns = useMemo<MetadataColumn[]>(() => {
     const cols: MetadataColumn[] = [];

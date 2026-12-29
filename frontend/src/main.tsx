@@ -5,9 +5,12 @@ import { Provider } from 'react-redux'
 import App from './App.tsx'
 import './index.css'
 import { bootstrapApplication, getStore } from './kernel/bootstrap'
+import { reduxAnswers, startModel } from './model/access'
+import { serverSource } from './model/server'
 
 bootstrapApplication().then(() => {
   const store = getStore()
+  startModel(serverSource, reduxAnswers(store))
 
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
@@ -21,6 +24,7 @@ bootstrapApplication().then(() => {
 }).catch((error) => {
   console.error('Failed to bootstrap application:', error)
   // Render without store so the app doesn't show a blank page
+  startModel(serverSource)
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <BrowserRouter>
