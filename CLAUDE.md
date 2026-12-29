@@ -89,7 +89,7 @@ A page has one row above its content: `PageHeader` with the path and, in `tools`
 - **Components** (`src/components/`): Reusable UI
 - **Services** (`src/services/api.ts`): Axios client with organized sub-APIs
 - **Types** (`src/types/index.ts`): Shared TypeScript interfaces
-- **Inside a host:** the pages can be a part of another application. Import `Link`, `useNavigate`, `useLocation` and so on from `src/navigation.tsx`, never from `react-router-dom` (lint checks it), and write addresses as if the app were alone; `useBrowserAddress` is for `<a href>` and `window.location`. Theme and tokens are read from and set on `lookRoot()` (`src/look.tsx`), never `document.documentElement`.
+- **Inside a host:** the pages can be a part of another application. Import `Link`, `useNavigate`, `useLocation` and so on from `src/navigation.tsx`, never from `react-router-dom` (lint checks it), and write addresses as if the app were alone; `useBrowserAddress` is for `<a href>` and `window.location`. Theme and tokens are read from and set on `lookRoot()` (`src/look.tsx`), never `document.documentElement`. Colors come from the variables of `styles/tokens.css`, for a canvas through `resolveColor` (`utils/lookColor.ts`). A host imports `src/host.css`, the same styles kept within `.sdd-look` by `postcss.within-app.js`; `e2e/inside-host.spec.ts` runs the app in one.
 - **Imports:** use relative paths. `@/` is declared in `tsconfig.json` but not in `vite.config.ts`, so it type-checks but won't resolve at runtime.
 
 ### Auth

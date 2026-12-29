@@ -32,6 +32,19 @@
   --radius-md: 5px;
   --radius-lg: 8px;
 
+  /* Colors with the same value in every theme */
+  --badge-fg:     #ffffff;
+  --info:         #3b82f6;
+  --query:        #0ea5e9;
+  --case-root:    #e74c3c;
+  --case-member:  #2ecc71;
+  --case-linked:  #f39c12;
+  --drift:        #f59e0b;
+  --drift-text:   #b45309;
+  --scrim:        rgba(0, 0, 0, 0.25);
+  --scrim-strong: rgba(0, 0, 0, 0.45);
+  --shadow-panel: -4px 0 24px rgba(0, 0, 0, 0.12);
+
   /* Motion */
   --dur-fast: 120ms;
   --dur-med:  220ms;

@@ -98,7 +98,7 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
         display: 'flex',
         flexDirection: 'column',
         zIndex: 200,
-        boxShadow: '-4px 0 24px rgba(0,0,0,0.12)',
+        boxShadow: 'var(--shadow-panel)',
       }}
     >
       <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 8 }}>

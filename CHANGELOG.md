@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
+  Its styles (`host.css`) change nothing around it.
 - **UML as the format of the model.** New projects are stored as UML 2.5.1 in
   YAML: classes, associations, data types, operations, signals and state
   machines. Projects in the earlier format still open and can be converted,

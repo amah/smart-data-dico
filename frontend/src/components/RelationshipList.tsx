@@ -509,7 +509,7 @@ const RelationshipSidePanel = ({
     <>
       <div
         onClick={onClose}
-        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.25)', zIndex: 40 }}
+        style={{ position: 'fixed', inset: 0, background: 'var(--scrim)', zIndex: 40 }}
       />
       <aside
         role="dialog"

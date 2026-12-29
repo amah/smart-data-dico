@@ -59,7 +59,7 @@ function renderArrayInline(value: MetadataValue[]): JSX.Element {
 function renderUnknownInline(value: MetadataValue | undefined, columnType: string): JSX.Element {
   return (
     <div style={{ fontSize: 'var(--fs-xs)' }}>
-      <span style={{ background: 'var(--warning, #f59e0b)', color: '#fff', padding: '0 4px', borderRadius: 2, fontSize: 'var(--fs-xs)', marginRight: 4 }}>
+      <span style={{ background: 'var(--warning)', color: 'var(--badge-fg)', padding: '0 4px', borderRadius: 2, fontSize: 'var(--fs-xs)', marginRight: 4 }}>
         unknown type: {columnType}
       </span>
       <span style={{ fontFamily: 'monospace' }}>{JSON.stringify(value)}</span>

@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * E2E config — points at the already-running dev server on :3000.
  * Start the app first: `npm run dev` (frontend) + backend on :3001.
+ * `E2E_CHANNEL=chrome` uses the installed Chrome instead of Playwright's own.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -16,6 +17,6 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.E2E_CHANNEL } },
   ],
 });

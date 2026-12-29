@@ -69,7 +69,7 @@ export function CommandsDebugPage(): JSX.Element {
       <p
         style={{
           fontSize: 'var(--fs-sm, 0.875rem)',
-          color: 'var(--text-muted, #888)',
+          color: 'var(--text-muted)',
           marginBottom: 16,
         }}
       >
@@ -103,8 +103,8 @@ export function CommandsDebugPage(): JSX.Element {
         <thead>
           <tr
             style={{
-              background: 'var(--bg-subtle, #f4f4f4)',
-              borderBottom: '1px solid var(--border, #ddd)',
+              background: 'var(--bg-subtle)',
+              borderBottom: '1px solid var(--border)',
             }}
           >
             <th style={{ textAlign: 'left', padding: '6px 10px', fontWeight: 600 }}>Command name</th>
@@ -117,8 +117,8 @@ export function CommandsDebugPage(): JSX.Element {
               key={row.name}
               data-testid={row.registered ? 'command-row-registered' : 'command-row-unregistered'}
               style={{
-                borderBottom: '1px solid var(--border, #eee)',
-                background: row.registered ? 'transparent' : 'var(--danger-soft, #fff0f0)',
+                borderBottom: '1px solid var(--border)',
+                background: row.registered ? 'transparent' : 'var(--danger-soft)',
               }}
             >
               <td style={{ padding: '5px 10px', fontFamily: 'monospace' }}>{row.name}</td>

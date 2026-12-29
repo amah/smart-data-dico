@@ -102,10 +102,10 @@ export function resetSpotlightIndex(): void {
 
 const KIND_BADGE: Partial<Record<SearchKind, string>> = {
   entity: 'var(--accent)',
-  attribute: 'var(--info, #3b82f6)',
-  package: 'var(--warning, #d97706)',
-  relationship: 'var(--success, #16a34a)',
-  rule: 'var(--success, #16a34a)',
+  attribute: 'var(--info)',
+  package: 'var(--warning)',
+  relationship: 'var(--success)',
+  rule: 'var(--success)',
 };
 
 /**
@@ -268,7 +268,7 @@ export default function SpotlightSearch() {
           style={{
             position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
             background: 'var(--bg-raised)', border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.18))',
+            borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
             zIndex: 50, overflow: 'hidden', maxHeight: 420,
           }}
         >
@@ -292,13 +292,13 @@ export default function SpotlightSearch() {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 8, width: '100%',
                   padding: '7px 12px', border: 'none', textAlign: 'left', cursor: 'pointer',
-                  background: i === active ? 'var(--bg-hover, rgba(127,127,127,0.12))' : 'transparent',
+                  background: i === active ? 'var(--bg-hover)' : 'transparent',
                 }}
               >
                 <span
                   style={{
                     fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4,
-                    color: '#fff', background: KIND_BADGE[r.kind] ?? 'var(--text-subtle)', borderRadius: 3,
+                    color: 'var(--badge-fg)', background: KIND_BADGE[r.kind] ?? 'var(--text-subtle)', borderRadius: 3,
                     padding: '1px 5px', flexShrink: 0, minWidth: 62, textAlign: 'center',
                   }}
                 >

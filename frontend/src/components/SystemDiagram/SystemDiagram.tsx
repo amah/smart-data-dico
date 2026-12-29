@@ -10,7 +10,7 @@ import { urlIn, type SystemView } from '../../utils/areas';
 import { shapesByName } from '../../utils/diagramShapes';
 import { KIND_LABEL, VIEW_OF, VIEWS } from '../../utils/system';
 import { listen } from '../CytoscapeGraph/listen';
-import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
+import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { fitPadding, PANEL_WIDTH, showAboveSheet } from '../CytoscapeGraph/diagramViewport';
 import { umlBox, type BoxStyle } from '../CytoscapeGraph/umlBox';
@@ -36,10 +36,10 @@ const LOOKS: Record<SystemBox['kind'], BoxStyle> = {
 const KEYWORDS: Partial<Record<SystemBox['kind'], string>> = { Component: 'component', Artifact: 'artifact', Device: 'device', ExecutionEnvironment: 'executionEnvironment' };
 
 function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text', '#1f2937');
-  const muted = resolveColor('--text-muted', '#6b7280');
-  const accent = resolveColor('--accent', '#4f46e5');
-  const colors = { text, line: muted, background: resolveColor('--bg-raised', '#ffffff') };
+  const text = resolveColor('--text');
+  const muted = resolveColor('--text-muted');
+  const accent = resolveColor('--accent');
+  const colors = { text, line: muted, background: resolveColor('--bg-raised') };
   const cache = new Map<string, ReturnType<typeof umlBox>>();
   const boxOf = (n: { data: () => { label: string; kind: SystemBox['kind'] } }) => {
     const { label, kind } = n.data();
@@ -57,12 +57,12 @@ function stylesheet(): StylesheetStyle[] {
     },
     // A provided interface: UML's lollipop.
     'node[kind = "Interface"]': { shape: 'ellipse', width: 18, height: 18, 'background-color': colors.background, 'border-width': 1.5, 'border-color': muted, 'text-valign': 'bottom', 'text-margin-y': 4 },
-    'node[?isFrame]': { shape: 'rectangle', 'background-color': resolveColor('--bg-subtle', '#f5f5f5'), 'border-width': 1.5, 'border-color': muted, 'text-valign': 'top', 'text-margin-y': -4, padding: '20px', 'font-weight': 600 },
+    'node[?isFrame]': { shape: 'rectangle', 'background-color': resolveColor('--bg-subtle'), 'border-width': 1.5, 'border-color': muted, 'text-valign': 'top', 'text-margin-y': -4, padding: '20px', 'font-weight': 600 },
     'node[?isAbstract]': { 'font-style': 'italic' },
     'node[?isContext]': { 'border-style': 'dashed' },
     edge: {
       width: 1.5, 'curve-style': 'bezier', 'line-color': muted, 'target-arrow-color': muted, 'arrow-scale': 1.2, label: 'data(label)', 'text-wrap': 'wrap', 'text-max-width': '125px', 'font-size': 12, color: text,
-      'text-background-color': resolveColor('--bg', '#ffffff'), 'text-background-opacity': 1, 'text-background-padding': '3px',
+      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
     },
     'edge[kind = "dependency"]': { 'line-style': 'dashed', 'target-arrow-shape': 'vee' },
     'edge[kind = "generalization"]': { 'target-arrow-shape': 'triangle', 'target-arrow-fill': 'hollow', 'arrow-scale': 1.5 },

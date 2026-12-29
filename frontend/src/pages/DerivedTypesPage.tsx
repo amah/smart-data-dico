@@ -557,7 +557,7 @@ const DomainBadge = ({ kind }: { kind: ValueDomainKind }) => (
   <span
     style={{
       fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4,
-      color: '#fff', background: DOMAIN_KIND_TONE[kind], borderRadius: 3, padding: '1px 5px',
+      color: 'var(--badge-fg)', background: DOMAIN_KIND_TONE[kind], borderRadius: 3, padding: '1px 5px',
     }}
   >
     {kind}

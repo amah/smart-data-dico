@@ -6,7 +6,7 @@ import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import type { ChangeNode } from '../../types/changes';
 import { countsOf, pathTo, STATUS_SIGN } from '../../utils/changeTree';
 import { shapesByName } from '../../utils/diagramShapes';
-import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
+import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { fitPadding, PANEL_WIDTH } from '../CytoscapeGraph/diagramViewport';
 import { umlBox } from '../CytoscapeGraph/umlBox';
@@ -22,9 +22,9 @@ const NO_SHAPES = shapesByName();
 const TOKENS = { added: '--success', removed: '--danger', changed: '--warning', moved: '--accent', unchanged: '--text-muted' };
 
 function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text', '#1f2937');
-  const colors = { text, line: resolveColor('--border-strong', '#999999'), background: resolveColor('--bg-raised', '#ffffff') };
-  const accent = resolveColor('--accent', '#4f46e5');
+  const text = resolveColor('--text');
+  const colors = { text, line: resolveColor('--border-strong'), background: resolveColor('--bg-raised') };
+  const accent = resolveColor('--accent');
   const cache = new Map<string, ReturnType<typeof umlBox>>();
   const boxOf = (n: { data: () => ChangeBox & { label: string } }) => {
     const { label, rows } = n.data();
@@ -39,20 +39,20 @@ function stylesheet(): StylesheetStyle[] {
     'node[!isPackage]': {
       shape: 'rectangle', width: of((b) => b.width), height: of((b) => b.height), 'text-valign': of((b) => b.valign), 'text-margin-y': of((b) => b.marginY),
       'background-color': colors.background, 'background-image': of((b) => b.image ?? 'none'), 'background-width': '100%', 'background-height': '100%',
-      'border-width': 2, 'border-color': resolveColor('--text-muted', '#777777'),
+      'border-width': 2, 'border-color': resolveColor('--text-muted'),
     },
     'node[?isPackage]': {
-      shape: 'rectangle', 'background-color': resolveColor('--bg-subtle', '#f5f5f5'), 'border-width': 1, 'border-color': colors.line, 'text-valign': 'top', 'text-margin-y': -4, padding: '18px', 'font-weight': 600,
+      shape: 'rectangle', 'background-color': resolveColor('--bg-subtle'), 'border-width': 1, 'border-color': colors.line, 'text-valign': 'top', 'text-margin-y': -4, padding: '18px', 'font-weight': 600,
     },
     'node[?isContext]': { 'border-width': 1 },
     edge: {
       width: 3, 'curve-style': 'bezier', label: 'data(label)', 'text-wrap': 'wrap', 'font-size': 12, color: text,
-      'text-background-color': resolveColor('--bg', '#ffffff'), 'text-background-opacity': 1, 'text-background-padding': '3px',
+      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
     },
     'edge[kind != "association"]': { 'target-arrow-shape': 'triangle', 'target-arrow-fill': 'hollow', 'arrow-scale': 1.4 },
   };
   for (const [status, token] of Object.entries(TOKENS)) {
-    const color = resolveColor(token, '#777777');
+    const color = resolveColor(token);
     if (status !== 'unchanged') styles[`node[!isPackage][status="${status}"]`] = { 'border-color': color, 'border-width': 3 };
     styles[`edge[status="${status}"]`] = { 'line-color': color, 'target-arrow-color': color };
   }
