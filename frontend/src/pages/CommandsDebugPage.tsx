@@ -22,25 +22,13 @@ import type { CommandName } from '../kernel/commands';
 
 /** Static list of all 19 CommandMap keys. Kept in sync with CommandMap. */
 const COMMAND_MAP_KEYS: CommandName[] = [
-  'data-dictionary.stereotype.loadAll',
-  'data-dictionary.stereotype.create',
-  'data-dictionary.stereotype.update',
-  'data-dictionary.stereotype.delete',
-  'data-dictionary.integrity.getReport',
-  'data-dictionary.diff.getChanges',
   'data-dictionary.diff.getPhysicalConfig',
   'data-dictionary.diff.getPhysicalForService',
   'data-dictionary.diff.getPhysicalAll',
-  'data-dictionary.import-export.importJsonSchema',
-  'data-dictionary.import-export.importSqlDdl',
   'data-dictionary.import-export.previewSqlDdl',
   'data-dictionary.import-export.previewDbSchema',
   'data-dictionary.import-export.diffSqlDdl',
   'data-dictionary.import-export.commitSqlDdl',
-  'data-dictionary.import-export.exportJsonSchema',
-  'data-dictionary.import-export.exportMarkdown',
-  'data-dictionary.quality.getReport',
-  'search.search',
 ];
 
 export function CommandsDebugPage(): JSX.Element {

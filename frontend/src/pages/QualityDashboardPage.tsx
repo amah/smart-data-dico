@@ -3,9 +3,9 @@
  * the elements of a package under it; or, with `?view=findings`, everything
  * that is wrong or missing. `?package=` keeps to one package in both.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from '../navigation';
-import { useCommand } from '../kernel/useCommand';
+import { useAnswer } from '../model/hooks';
 import PackageFilter, { usePackageParam } from '../components/PackageFilter';
 import TableHeader from '../components/TableHeader';
 import { Chip, DataTable, EmptyState, HeaderSelect, Icon, type ColumnDef } from '../components/ui';
@@ -55,23 +55,13 @@ const COLUMNS: ColumnDef<QualityFinding>[] = [
 const matches = (needle: string, ...texts: Array<string | undefined>) => texts.some((t) => t?.toLowerCase().includes(needle));
 
 export default function QualityDashboardPage() {
-  const run = useCommand();
-  const [report, setReport] = useState<QualityReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { answer: report, refusal, refresh } = useAnswer('quality.report', []);
+  const error = report ? null : refusal?.reason;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [params, setParams] = useSearchParams();
   const [packageName, setPackageName] = usePackageParam();
   const isFindings = params.get('view') === 'findings';
-
-  const load = () => {
-    setError(null);
-    void run('data-dictionary.quality.getReport', { service: undefined })
-      .then((r) => setReport(r))
-      .catch(() => setError('The quality report could not be loaded. Check that the server is running.'));
-  };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, [run]);
 
   const needle = search.trim().toLowerCase();
   const packages = useMemo(() => (report?.packages ?? []).filter((p) => isIn(p.name, packageName) && (!needle || matches(needle, p.name, ...p.entities.map((e) => e.name)))), [report, packageName, needle]);
@@ -102,7 +92,7 @@ export default function QualityDashboardPage() {
         </HeaderSelect>
         <PackageFilter value={packageName} packages={(report?.packages ?? []).map((p) => ({ id: p.name, name: p.name }))} onChange={setPackageName} />
       </TableHeader>
-      {error ? <EmptyState kind="error" title="No quality report" message={error} action={{ label: 'Try again', onClick: load }} />
+      {error ? <EmptyState kind="error" title="No quality report" message={error} action={{ label: 'Try again', onClick: () => void refresh() }} />
         : !report ? <EmptyState kind="loading" message="Checking the model…" />
           : isFindings ? (
             <DataTable

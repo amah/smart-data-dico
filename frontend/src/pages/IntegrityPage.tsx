@@ -18,9 +18,9 @@
  * row starts at `pass`. The "Needs attention" preset filters pass rows
  * out, so the page is ready the moment status starts flowing.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '../navigation';
-import { useCommand } from '../kernel/useCommand';
+import { useAnswer } from '../model/hooks';
 import type { PhysicalConstraint, Rule, RuleSeverityValue } from '../types';
 import {
   Button,
@@ -165,18 +165,9 @@ function severityToValue(s: RuleSeverityValue): StatusValue {
 
 const IntegrityPage = () => {
   const navigate = useNavigate();
-  const run = useCommand();
-  const [validation, setValidation] = useState<ValidationRow[]>([]);
-  const [constraints, setConstraints] = useState<ConstraintRow[]>([]);
-  const [rules, setRules] = useState<Rule[]>([]);
-  // TODO(#155-followup): cookbook §2 prescribes file-state-driven loading
-  // flags, but the Pattern B integrity endpoint has no Store FS node to
-  // hang state on. The §1.5 ephemeral-UI carve-out covers the one-shot
-  // fetch flags below until the cookbook publishes a Pattern B worked
-  // example for loading state.
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const { answer: report, refusal } = useAnswer('integrity.report', []);
+  const loading = !report && !refusal;
+  const error = report ? null : refusal?.reason;
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
   const [severityFilter, setSeverityFilter] = useState<'all' | RuleSeverityValue>('all');
@@ -186,32 +177,13 @@ const IntegrityPage = () => {
   // per-rule run status.
   const [needsAttentionOnly, setNeedsAttentionOnly] = useState(false);
 
-  const fetchReport = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await run('data-dictionary.integrity.getReport');
-      setValidation(data.validation as ValidationRow[]);
-      setConstraints(data.constraints as ConstraintRow[]);
-      setRules(data.rules);
-    } catch {
-      setError('Failed to load the Integrity report. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [run]);
-
-  useEffect(() => {
-    fetchReport();
-  }, [fetchReport]);
-
   const allRows = useMemo<IntegrityRow[]>(() => {
     return [
-      ...validation.map(v => toRow(v, 'validation')),
-      ...constraints.map(c => toRow(c, 'constraint')),
-      ...rules.map(r => toRow(r, 'rule')),
+      ...(report?.validation as ValidationRow[] ?? []).map(v => toRow(v, 'validation')),
+      ...(report?.constraints as ConstraintRow[] ?? []).map(c => toRow(c, 'constraint')),
+      ...(report?.rules ?? []).map(r => toRow(r, 'rule')),
     ];
-  }, [validation, constraints, rules]);
+  }, [report]);
 
   const tabRows = useMemo(() => {
     if (tab === 'validation') return allRows.filter(r => r.category === 'validation');
@@ -429,7 +401,7 @@ const IntegrityPage = () => {
             gap: 8,
           }}
         >
-          <Icon name="warning" size={14} /> {error}
+          <Icon name="warning" size={14} /> Failed to load the Integrity report. {error}
         </div>
       )}
 

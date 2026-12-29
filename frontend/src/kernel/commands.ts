@@ -1,6 +1,7 @@
 // frontend/src/kernel/commands.ts
 //
-// Typed command surface. The DI'd services contribute the command set.
+// What only our own server does: databases, versions, imports from SQL.
+// What reads or changes the model is an operation in `src/model/operations.ts`.
 // Adding a new command means:
 //   1. Add the {input, output} pair to `CommandMap` below.
 //   2. Register it in the owning plugin's `initialize` via `ctx.commands.register`.
@@ -8,12 +9,8 @@
 // Removing a command means: delete the key here, delete the register call,
 // delete the call-sites. Type errors enforce the audit.
 //
-// Total: 47 typed commands, including physical impact preview and migration export.
 
-import type { ModelChanges } from '../types/changes';
 import { host } from './bootstrap';
-import type { Stereotype, Case, ResolvedCase, GraphData, Rule } from '../types';
-import type { RuleListFilters } from '../plugins/data-dictionary/services/RuleService';
 import type {
   PhysicalDiffSource,
   PhysicalDiffResult,
@@ -26,60 +23,21 @@ import type {
   MigrationDownload,
 } from '../plugins/data-dictionary/services/DiffService';
 import type {
-  IntegrityReport,
-} from '../plugins/data-dictionary/services/IntegrityService';
-import type {
   SchemaImportOptions,
   DbDialect,
-  ImportResponse,
   PreviewResponse,
   DiffResponse,
   CommitResponse,
-  QualityReport,
 } from '../plugins/data-dictionary/services/ImportExportService';
-import type {
-  SearchFilters,
-} from '../plugins/search/services/SearchService';
 import type {
   GitStatusDTO,
   GitBranchListDTO,
   GitLogEntryDTO,
 } from '../plugins/git/services/GitService';
 import type { PreviewedResult, SavePreview, SaveResult, VersionChangePreview } from '../plugins/data-dictionary/services/PublishService';
-import type { SearchCommandResult } from '../plugins/search/searchPlugin';
 
 export interface CommandMap {
-  // ── Stereotypes (data-dictionary) ────────────────────────────────────
-  'data-dictionary.stereotype.loadAll': {
-    input: void;
-    output: Stereotype[];
-  };
-  'data-dictionary.stereotype.create': {
-    // Wrapped to match the dominant CommandMap shape (17 of 19 inputs are
-    // `{ key: value, ... }` objects). The handler destructures `{ data }`.
-    input: { data: Stereotype };
-    output: Stereotype;
-  };
-  'data-dictionary.stereotype.update': {
-    input: { id: string; data: Partial<Stereotype> };
-    output: Stereotype;
-  };
-  'data-dictionary.stereotype.delete': {
-    input: { id: string };
-    output: void;
-  };
-
-  // ── Integrity (data-dictionary) ──────────────────────────────────────
-  'data-dictionary.integrity.getReport': {
-    input: void;
-    output: IntegrityReport;
-  };
-
   // ── Diff (data-dictionary) ───────────────────────────────────────────
-  'data-dictionary.diff.getChanges': {
-    input: { before: string; after: string };
-    output: ModelChanges;
-  };
   'data-dictionary.diff.getPhysicalConfig': {
     input: { service: string };
     output: PhysicalConfig;
@@ -110,14 +68,6 @@ export interface CommandMap {
   };
 
   // ── Import / Export (data-dictionary) ────────────────────────────────
-  'data-dictionary.import-export.importJsonSchema': {
-    input: { schema: unknown; service: string };
-    output: ImportResponse;
-  };
-  'data-dictionary.import-export.importSqlDdl': {
-    input: { sql: string; service: string };
-    output: ImportResponse;
-  };
   'data-dictionary.import-export.previewSqlDdl': {
     input: { sql: string; options?: SchemaImportOptions };
     output: PreviewResponse;
@@ -134,27 +84,6 @@ export interface CommandMap {
     input: { parsed: unknown[]; targetService: string };
     output: CommitResponse;
   };
-  'data-dictionary.import-export.exportJsonSchema': {
-    input: { service: string };
-    output: unknown;
-  };
-  'data-dictionary.import-export.exportMarkdown': {
-    input: { service: string };
-    output: string;
-  };
-
-  // ── Quality (data-dictionary) ────────────────────────────────────────
-  'data-dictionary.quality.getReport': {
-    input: { service?: string };
-    output: QualityReport;
-  };
-
-  // ── Search (search) ──────────────────────────────────────────────────
-  'search.search': {
-    input: { query: string; filters?: SearchFilters };
-    output: SearchCommandResult;
-  };
-
   // ── Git transport (data-dictionary owns the user-facing commands,
   //    delegates to GitService) ──────────────────────────────────────────
   'data-dictionary.git.getStatus': { input: void; output: GitStatusDTO; };
@@ -175,22 +104,6 @@ export interface CommandMap {
   'data-dictionary.publish.previewMerge': { input: { source: string }; output: VersionChangePreview; };
   'data-dictionary.publish.merge': { input: { source: string; previewed: PreviewedResult }; output: { commit: string }; };
 
-  // ── Cases (data-dictionary) — #161 ───────────────────────────────────
-  'data-dictionary.case.list': { input: void; output: Case[]; };
-  'data-dictionary.case.getById': { input: { id: string }; output: Case; };
-  'data-dictionary.case.resolve': { input: { id: string }; output: ResolvedCase; };
-  'data-dictionary.case.getGraphData': { input: { id: string }; output: GraphData; };
-  'data-dictionary.case.create': { input: { data: Partial<Case> }; output: { data: Case }; };
-  'data-dictionary.case.update': { input: { id: string; data: Partial<Case> }; output: { data: Case }; };
-  'data-dictionary.case.delete': { input: { id: string }; output: void; };
-
-  // ── Rules (data-dictionary) — #161 ───────────────────────────────────
-  'data-dictionary.rule.list': { input: { filters?: RuleListFilters }; output: Rule[]; };
-  'data-dictionary.rule.get': { input: { uuid: string }; output: Rule; };
-  'data-dictionary.rule.getRulesForEntity': { input: { entityUuid: string }; output: Rule[]; };
-  'data-dictionary.rule.create': { input: { data: Partial<Rule> }; output: Rule; };
-  'data-dictionary.rule.update': { input: { uuid: string; data: Partial<Rule> }; output: Rule; };
-  'data-dictionary.rule.delete': { input: { uuid: string }; output: void; };
 }
 
 export type CommandName = keyof CommandMap;

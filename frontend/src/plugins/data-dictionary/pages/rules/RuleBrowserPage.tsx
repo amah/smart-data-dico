@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
-import { useService } from '../../../../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { RuleService } from '../../services/RuleService';
+import { useAnswer } from '../../../../model/hooks';
 import type { Rule, RuleScope, RuleSeverityValue, RuleEnforcement } from '../../../../types';
 import RuleEditor from '../../components/rules/RuleEditor';
 import {
@@ -42,11 +40,9 @@ const SCOPE_TONE: Record<RuleScope, 'accent' | 'meta' | 'warning' | 'neutral'> =
   global:       'warning',
 };
 
+const NO_RULES: Rule[] = [];
+
 const RuleBrowserPage = () => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
-  const [rules, setRules] = useState<Rule[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [scopeFilter, setScopeFilter] = useState<RuleScope | 'all'>('all');
   const [severityFilter, setSeverityFilter] = useState<RuleSeverityValue | 'all'>('all');
   const [enforcementFilter, setEnforcementFilter] = useState<RuleEnforcement | 'all'>('all');
@@ -54,24 +50,14 @@ const RuleBrowserPage = () => {
   const [editorRule, setEditorRule] = useState<Rule | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const fetchRules = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await ruleService.list({
-        scope: scopeFilter === 'all' ? undefined : scopeFilter,
-        severity: severityFilter === 'all' ? undefined : severityFilter,
-        enforcement: enforcementFilter === 'all' ? undefined : enforcementFilter,
-      });
-      setRules(data);
-    } catch {
-      setError('Failed to load rules. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [ruleService, scopeFilter, severityFilter, enforcementFilter]);
-
-  useEffect(() => { fetchRules(); }, [fetchRules]);
+  const { answer, refusal, refresh } = useAnswer('rules.all', [{
+    scope: scopeFilter === 'all' ? undefined : scopeFilter,
+    severity: severityFilter === 'all' ? undefined : severityFilter,
+    enforcement: enforcementFilter === 'all' ? undefined : enforcementFilter,
+  }]);
+  const rules = answer ?? NO_RULES;
+  const loading = !answer && !refusal;
+  const error = answer ? null : refusal?.reason;
 
   const filteredRules = useMemo(() => {
     if (!search) return rules;
@@ -192,7 +178,6 @@ const RuleBrowserPage = () => {
   const handleSaved = () => {
     setEditorRule(null);
     setCreating(false);
-    fetchRules();
   };
 
   return (
@@ -275,7 +260,7 @@ const RuleBrowserPage = () => {
           attached
           title="Failed to load rules"
           message={error}
-          action={{ label: 'Retry', icon: 'sparkle', onClick: fetchRules }}
+          action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
         />
       ) : (
         <DataTable<Rule>

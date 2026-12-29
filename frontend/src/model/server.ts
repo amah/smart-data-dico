@@ -9,6 +9,7 @@ import { DocumentationService } from '../plugins/data-dictionary/services/Docume
 import { ImportExportService } from '../plugins/data-dictionary/services/ImportExportService';
 import { IntegrityService } from '../plugins/data-dictionary/services/IntegrityService';
 import { RuleService } from '../plugins/data-dictionary/services/RuleService';
+import { SearchService } from '../plugins/search/services/SearchService';
 import { RefusedError, sourceFrom, type ModelSource, type OperationTable, type Refusal, type RefusalKind } from './operations';
 
 const KINDS: Record<number, RefusalKind> = { 400: 'invalid', 401: 'forbidden', 403: 'forbidden', 404: 'missing', 409: 'conflict', 422: 'invalid' };
@@ -27,7 +28,8 @@ const cases = new CaseService();
 const documents = new DocumentationService();
 const rules = new RuleService();
 const diff = new DiffService();
-const reports = new ImportExportService();
+const exchange = new ImportExportService();
+const search = new SearchService();
 const integrity = new IntegrityService();
 /** Some routes answer with the value, others with `{ data }`. */
 const unwrap = (answer: any) => (answer && typeof answer === 'object' && !Array.isArray(answer) && 'data' in answer ? answer.data : answer);
@@ -52,6 +54,11 @@ const operations: Required<OperationTable> = {
   'packages.add': (data, root, path = []) => done(root ? packageApi.createSubPackage(root, path, data as never) : packageApi.createPackage(data)),
   'packages.save': (root, path, data) => done(packageApi.updatePackage(root, path, data)),
   'packages.delete': (root, path, withContent) => done(packageApi.deletePackage(root, path, withContent)),
+
+  'packages.asJsonSchema': (pkg) => exchange.exportJsonSchema(pkg),
+  'packages.asMarkdown': (pkg) => exchange.exportMarkdown(pkg),
+  'packages.importJsonSchema': async (pkg, schema) => (await exchange.importJsonSchema(schema, pkg)).data ?? {},
+  'packages.importSql': async (pkg, sql) => (await exchange.importSqlDdl(sql, pkg)).data ?? {},
 
   'classes.all': (filter) => entityApi.getFlatEntities(filter),
   'classes.ofPackage': async (pkg, withHidden) => unwrap(await servicesApi.getServiceEntities(pkg, withHidden)),
@@ -150,7 +157,8 @@ const operations: Required<OperationTable> = {
   'settings.ormVocabulary': () => ormApi.getVocabulary(),
 
   'integrity.report': () => integrity.getReport(),
-  'quality.report': (pkg) => reports.getQualityReport(pkg),
+  'quality.report': (pkg) => exchange.getQualityReport(pkg),
+  'search.results': async (text, filters) => (await search.searchEntities(text, filters)).data ?? [],
   'search.suggestions': (text, limit) => entityApi.suggest(text, limit),
   'search.records': () => searchApi.getRecords(),
   'search.status': () => searchApi.getStatus(),
@@ -167,6 +175,11 @@ const table = sourceFrom(operations);
 
 export const serverSource: ModelSource = {
   offers: table.offers,
+  // What the chat, an import or another version of the files changed.
+  onOutsideChange: (tell) => {
+    window.addEventListener('app:data-changed', tell);
+    return () => window.removeEventListener('app:data-changed', tell);
+  },
   run: async (name, args, context) => {
     try {
       return await table.run(name, args, context);

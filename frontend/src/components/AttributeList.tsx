@@ -12,9 +12,6 @@ import AttributeSidePanel from './AttributeSidePanel';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import type { DerivedType, ValueDomainKind } from '../types/settings';
-import { useService } from '../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import {
   BatchActionBar,
   Button,
@@ -48,7 +45,6 @@ interface AttributeListProps {
   /** UUID of the parent entity — required to fetch rules touching this entity (#76) */
   entityUuid?: string;
   serviceName: string;
-  onAttributeUpdated?: () => void;
   /** Type and multiplicity as UML writes them, by attribute uuid. */
   umlTypes?: ReadonlyMap<string, string>;
 }
@@ -163,15 +159,15 @@ const emptyDraft = (): DraftAttribute => ({
   required: false,
 });
 
+const NO_RULES: Rule[] = [];
+
 const AttributeList = ({
   attributes,
   entityName,
   entityUuid,
   serviceName,
-  onAttributeUpdated,
   umlTypes,
 }: AttributeListProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<AttributeType | 'all'>('all');
   const { allColumns } = useStereotypeMetadata('attribute');
@@ -251,7 +247,7 @@ const AttributeList = ({
   }, [metaVisible]);
 
   // Rules for this entity (#76).
-  const [entityRules, setEntityRules] = useState<Rule[]>([]);
+  const { answer: entityRules = NO_RULES } = useAnswer('classes.rules', entityUuid ? [entityUuid] : undefined);
   const [sidePanelAttr, setSidePanelAttr] = useState<Attribute | null>(null);
   const [editAttr, setEditAttr] = useState<Attribute | null>(null);
 
@@ -260,21 +256,6 @@ const AttributeList = ({
   const [saving, setSaving] = useState(false);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkSaving, setBulkSaving] = useState(false);
-
-  const fetchEntityRules = useCallback(async () => {
-    if (!entityUuid) return;
-    try {
-      const rules = await ruleService.getRulesForEntity(entityUuid);
-      setEntityRules(rules);
-    } catch (err) {
-      console.error('Failed to fetch entity rules:', err);
-      setEntityRules([]);
-    }
-  }, [entityUuid, ruleService]);
-
-  useEffect(() => {
-    fetchEntityRules();
-  }, [fetchEntityRules]);
 
   const rulesByAttrUuid = useMemo(() => {
     const map = new Map<string, Rule[]>();
@@ -314,8 +295,7 @@ const AttributeList = ({
     if (attrIndex < 0) throw new Error('Attribute not found');
     entity.attributes[attrIndex] = updater(entity.attributes[attrIndex]);
     await model().save('classes.save', [serviceName, entityName, entity]);
-    onAttributeUpdated?.();
-  }, [serviceName, entityName, onAttributeUpdated]);
+  }, [serviceName, entityName]);
 
   const handleMetadataChange = useCallback(async (
     attr: Attribute,
@@ -349,13 +329,12 @@ const AttributeList = ({
       }
       await model().save('classes.save', [serviceName, entityName, entity]);
       setDrafts([]);
-      onAttributeUpdated?.();
     } catch (err) {
       console.error('Failed to save attributes:', err);
     } finally {
       setSaving(false);
     }
-  }, [drafts, serviceName, entityName, onAttributeUpdated]);
+  }, [drafts, serviceName, entityName]);
 
   // Drop stale uuids from the selection when attributes refresh — either
   // because the user deleted them or because another client did.
@@ -398,13 +377,12 @@ const AttributeList = ({
       }
       entity.attributes = nextAttrs;
       await model().save('classes.save', [serviceName, entityName, entity]);
-      onAttributeUpdated?.();
     } catch (err) {
       console.error('Bulk update failed:', err);
     } finally {
       setBulkSaving(false);
     }
-  }, [selection, serviceName, entityName, onAttributeUpdated]);
+  }, [selection, serviceName, entityName]);
 
   const handleBulkSetRequired = useCallback((required: boolean) => {
     return applyToSelection(a => ({ ...a, required }));
@@ -817,10 +795,6 @@ const AttributeList = ({
         rules={sidePanelAttr ? rulesByAttrUuid.get(sidePanelAttr.uuid) || [] : []}
         open={sidePanelAttr !== null}
         onClose={() => setSidePanelAttr(null)}
-        onRulesChanged={() => {
-          fetchEntityRules();
-          onAttributeUpdated?.();
-        }}
       />
     </div>
   );

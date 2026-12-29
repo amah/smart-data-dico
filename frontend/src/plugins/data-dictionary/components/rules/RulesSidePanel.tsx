@@ -13,8 +13,6 @@ interface RulesSidePanelProps {
   open: boolean;
   /** Close handler. */
   onClose: () => void;
-  /** Called when a rule is created, edited, or deleted — parent should refetch. */
-  onRulesChanged?: () => void;
 }
 
 const severityRank: Record<RuleSeverityValue, number> = { error: 0, warning: 1, info: 2 };
@@ -43,7 +41,6 @@ const RulesSidePanel = ({
   rules,
   open,
   onClose,
-  onRulesChanged,
 }: RulesSidePanelProps) => {
   const [editorRule, setEditorRule] = useState<Rule | null>(null);
   const [creating, setCreating] = useState(false);
@@ -81,7 +78,6 @@ const RulesSidePanel = ({
   const handleEditorSaved = () => {
     setEditorRule(null);
     setCreating(false);
-    onRulesChanged?.();
   };
 
   if (!open) return null;

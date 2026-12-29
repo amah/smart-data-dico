@@ -10,8 +10,8 @@
  *   - the user's favorites and recent items, above the packages
  *
  * KPI data sources:
- *   - Quality      → commands.run('data-dictionary.quality.getReport') → overall %
- *   - Integrity    → commands.run('data-dictionary.integrity.getReport') → count of severity=error
+ *   - Quality      → 'quality.report' → overall %
+ *   - Integrity    → 'integrity.report' → count of severity=error
  *   - Unsaved      → commands.run('data-dictionary.git.getStatus') → uncommitted file count
  *   - Physical sync → placeholder (— "not run") until the Phase 6
  *     drift job is wired up
@@ -19,7 +19,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from '../navigation';
-import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import { useCommand } from '../kernel/useCommand';
 import { BookmarkRow } from '../components/BookmarkMenu';
 import { useBookmarks } from '../hooks/useBookmarks';
@@ -80,104 +80,34 @@ const scoreTone = (score: number): 'success' | 'warning' | 'danger' => {
 };
 
 const HomePage = () => {
-  const [packages, setPackages] = useState<PackageCard[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [kpis, setKpis] = useState<Kpis>({
-    quality: null,
-    integrityErrors: null,
-    openDiff: null,
-    physicalSync: 'not-run',
-  });
+  const [openDiff, setOpenDiff] = useState<number | null>(null);
 
   const run = useCommand();
 
-  // Load packages + per-package quality breakdown in parallel.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        // One bulk /packages/all call instead of getAllServices + an N+1 fan-out
-        // of per-package getPackageByPath fetches (was 1 + 20 round-trips for a
-        // 20-package project). /packages/all returns the same per-package
-        // entities/relationships/cases the cards need, in a single request.
-        const [allPackages, qualityReport] = await Promise.all([
-          model().read('packages.all', []),
-          run('data-dictionary.quality.getReport', { service: undefined }).catch(() => null),
-        ]);
-
-        const pkgResults: PackageCard[] = (allPackages || []).map((pkg) => {
-          const entities = pkg.entities || [];
-          const rels = pkg.relationships || [];
-          const cases = pkg.cases || [];
-          const attrCount = entities.reduce(
-            (s: number, e: any) => s + (e.attributes?.length || 0),
-            0,
-          );
-          return {
-            name: pkg.name,
-            description: pkg.description,
-            type: (pkg.type as string) || undefined,
-            entityCount: entities.length,
-            attributeCount: attrCount,
-            relationshipCount: rels.length,
-            entities: entities.map(e => ({
-              name: e.name,
-              stereotypes: stereotypesOf(e),
-              description: e.description,
-            })),
-            cases: (cases as Array<{ uuid: string; name: string; description?: string }>).map(c => ({
-              uuid: c.uuid,
-              name: c.name,
-              description: c.description,
-            })),
-          } as PackageCard;
-        });
-
-        if (cancelled) return;
-
-        // Fold quality scores into each card (map by name).
-        const qualityByName: Record<string, number> = {};
-        if (qualityReport && Array.isArray(qualityReport.packages)) {
-          for (const p of qualityReport.packages) {
-            qualityByName[p.name] = p.overallScore;
-          }
-        }
-        const withQuality = pkgResults.map(p => ({
-          ...p,
-          qualityScore: qualityByName[p.name],
-        }));
-        setPackages(withQuality);
-
-        setKpis(prev => ({
-          ...prev,
-          quality: qualityReport?.overall ?? null,
-        }));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, [run]);
-
-  // Integrity is a whole-model calculation. Defer it until the package +
-  // quality snapshot has finished so it can reuse the backend package cache
-  // instead of competing with initial Home loading (#218/#219).
-  useEffect(() => {
-    if (loading) return;
-    let cancelled = false;
-    run('data-dictionary.integrity.getReport')
-      .then((report) => {
-        if (cancelled) return;
-        const errors = (report.rules || []).filter((r: any) => r.severity === 'error').length;
-        setKpis(prev => ({ ...prev, integrityErrors: errors }));
-      })
-      .catch(() => { /* best effort */ });
-
-    return () => { cancelled = true; };
-  }, [run, loading]);
+  const { answer: allPackages, refusal } = useAnswer('packages.all', []);
+  const { answer: quality } = useAnswer('quality.report', []);
+  // A calculation over the whole model: asked once the packages are there, so that the page isn't held up (#218/#219).
+  const { answer: integrity } = useAnswer('integrity.report', allPackages ? [] : undefined);
+  const loading = !allPackages && !refusal;
+  const packages = useMemo(() => (allPackages ?? []).map((pkg): PackageCard => ({
+    name: pkg.name,
+    description: pkg.description,
+    type: (pkg.type as string) || undefined,
+    entityCount: pkg.entities?.length ?? 0,
+    attributeCount: (pkg.entities ?? []).reduce((sum, e) => sum + (e.attributes?.length || 0), 0),
+    relationshipCount: pkg.relationships?.length ?? 0,
+    entities: (pkg.entities ?? []).map((e) => ({ name: e.name, stereotypes: stereotypesOf(e), description: e.description })),
+    cases: ((pkg.cases ?? []) as PackageCardCase[]).map((c) => ({ uuid: c.uuid, name: c.name, description: c.description })),
+    qualityScore: quality?.packages?.find((p) => p.name === pkg.name)?.overallScore,
+  })), [allPackages, quality]);
+  const kpis: Kpis = {
+    quality: quality?.overall ?? null,
+    integrityErrors: integrity ? (integrity.rules ?? []).filter((r) => r.severity === 'error').length : null,
+    openDiff,
+    physicalSync: 'not-run',
+  };
 
   // Git status is cheap and independent, so it can populate immediately.
   useEffect(() => {
@@ -191,7 +121,7 @@ const HomePage = () => {
             (status?.not_added?.length || 0) +
             (status?.created?.length || 0) +
             (status?.deleted?.length || 0));
-        setKpis(prev => ({ ...prev, openDiff: dirty }));
+        setOpenDiff(dirty);
       })
       .catch(() => { /* best effort */ });
 

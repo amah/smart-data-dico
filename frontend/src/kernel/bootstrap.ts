@@ -100,11 +100,10 @@ export function registerPlugins() {
     createAuthPlugin()
   );
 
-  // Feature plugins (depends on: store, store-fs, git) — 'auth' dropped: AUTH_SERVICE_TOKEN never resolved
   host.registerPlugin(
     'data-dictionary',
-    { name: 'data-dictionary', version: '1.0.0', entry: '', dependsOn: ['store', 'store-fs', 'git'] },
-    createDataDictionaryPlugin({ workingFolder: ['dictionaries'] })
+    { name: 'data-dictionary', version: '1.0.0', entry: '', dependsOn: ['git'] },
+    createDataDictionaryPlugin()
   );
 
   // Visualization plugin — no DI token resolves (only registers routes)
@@ -116,8 +115,8 @@ export function registerPlugins() {
 
   host.registerPlugin(
     'search',
-    { name: 'search', version: '1.0.0', entry: '', dependsOn: ['store', 'store-fs'] },
-    createSearchPlugin({ workingFolder: ['dictionaries', '.dico', 'search'] })
+    { name: 'search', version: '1.0.0', entry: '' },
+    createSearchPlugin()
   );
 
   // Remote FS plugin (depends on: store)

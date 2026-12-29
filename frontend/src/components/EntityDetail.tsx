@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { flatPackages } from '../utils/packages';
 import { useParams, Link, useNavigate, useSearchParams } from '../navigation';
 import { model } from '../model/access';
@@ -29,9 +29,6 @@ import { useStereotypeList } from '../hooks/useStereotypeList';
 import { useCanEdit } from '../hooks/useCanEdit';
 import { ClassifierFacts, ReadingNote } from './definition/StoredValues';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
-import { useService } from '../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import { Button, Chip, EmptyState, Icon, PageHeader } from './ui';
 import Breadcrumbs from './Breadcrumbs';
 
@@ -64,9 +61,9 @@ interface TabDef {
 }
 
 const NO_STEREOTYPES: Stereotype[] = [];
+const NO_RULES: Rule[] = [];
 
 const EntityDetail = (props: EntityDetailProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ service: string; entity: string }>();
   const service = props.serviceProp || params.service;
   const entity = props.entityProp || params.entity;
@@ -117,7 +114,7 @@ const EntityDetail = (props: EntityDetailProps) => {
   const { answer: entityActions = [] } = useAnswer('classes.actions', ofEntity);
   const { answer: entityEvents = [] } = useAnswer('classes.events', ofEntity);
   const { answer: entityStateMachines = [] } = useAnswer('classes.stateMachines', ofEntity);
-  const [entityRules, setEntityRules] = useState<Rule[]>([]);
+  const { answer: entityRules = NO_RULES } = useAnswer('classes.rules', ofEntity);
   const navigate = useNavigate();
   // Flash the changed element when arriving via ?highlight=<key> after an AI
   // mutation. The container ref spans the whole entity view so the hook can
@@ -126,21 +123,6 @@ const EntityDetail = (props: EntityDetailProps) => {
   // table — #193). It re-runs once entityData loads and no-ops on no match.
   const contentRef = useRef<HTMLDivElement>(null);
   useHighlightOnArrival(contentRef, entityData);
-
-  const fetchEntityRules = useCallback(async () => {
-    if (!entityData?.uuid) return;
-    try {
-      const rules = await ruleService.getRulesForEntity(entityData.uuid);
-      setEntityRules(rules);
-    } catch (err) {
-      console.error('Failed to fetch entity rules:', err);
-      setEntityRules([]);
-    }
-  }, [entityData?.uuid, ruleService]);
-
-  useEffect(() => {
-    fetchEntityRules();
-  }, [fetchEntityRules]);
 
   const handleCreateEntity = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,7 +457,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityUuid={entityData.uuid}
             serviceName={service || ''}
             umlTypes={umlTypes}
-            onAttributeUpdated={() => { void reading.refresh(); void fetchEntityRules(); }}
           />
         )}
 
@@ -633,10 +614,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityName={entityData.name}
             attributes={entityData.attributes || []}
             rules={entityRules}
-            onRulesChanged={() => {
-              void fetchEntityRules();
-              void reading.refresh();
-            }}
           />
         )}
 

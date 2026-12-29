@@ -7,9 +7,6 @@
 import type { Hooks } from '@hamak/microkernel-api';
 
 export interface EventMap {
-  /** Emitted after a stereotype create / update / delete succeeds. */
-  'stereotype.changed': { id: string; op: 'create' | 'update' | 'delete' };
-
   /**
    * Emitted after a successful SQL-DDL or JSON-Schema import commit. Carries
    * the targetService so downstream listeners (e.g. quality re-fetch) can
@@ -23,13 +20,6 @@ export interface EventMap {
     removedInSource: number;
     written: number;
   };
-
-  /**
-   * Emitted after the quality report is fetched. Slice 1 fires this from the
-   * command handler so the HomePage overall-score widget can react without
-   * cross-importing the service.
-   */
-  'quality.report.refreshed': { service?: string; overall: number };
 
   /**
    * Pre-existing (kept). Emitted by `shellPlugin` when DaisyUI theme syncs.
@@ -50,19 +40,6 @@ export interface EventMap {
    */
   'store-fs:ready': { workspace: string };
 
-  /**
-   * Emitted after a case create / update / delete succeeds. Carries the
-   * case uuid and the operation kind so cross-plugin listeners can
-   * re-fetch without importing the CaseService directly.
-   */
-  'case.changed': { uuid: string; op: 'create' | 'update' | 'delete' };
-
-  /**
-   * Emitted after a rule create / update / delete succeeds. Carries the
-   * rule uuid and the operation kind so cross-plugin listeners can
-   * re-fetch without importing the RuleService directly.
-   */
-  'rule.changed': { uuid: string; op: 'create' | 'update' | 'delete' };
 }
 
 export type EventName = keyof EventMap;

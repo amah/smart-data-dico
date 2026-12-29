@@ -3,9 +3,10 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import CaseDetailPage from '../CaseDetailPage';
 
+import { startModel } from '../../../../../model/access';
+import { RefusedError, sourceFrom } from '../../../../../model/operations';
+
 const service = { resolve: vi.fn(), upsertNode: vi.fn() };
-vi.mock('../../../../../kernel/useService', () => ({ useService: () => service }));
-vi.mock('../../../../../kernel/useCommand', () => ({ useCommand: () => vi.fn() }));
 vi.mock('../../../../../components/AreaSwitch', () => ({ default: () => null }));
 
 const node = (path: string, more: object = {}) => ({
@@ -25,6 +26,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   service.resolve.mockReset().mockResolvedValue(caseOf([node('Order'), line, user]));
   service.upsertNode.mockReset().mockResolvedValue({});
+  startModel(sourceFrom({ 'cases.resolved': service.resolve, 'cases.saveNode': service.upsertNode, 'stereotypes.all': () => [] }));
 });
 
 it('adds a linked entity, shows what it is linked to, and can undo it', async () => {
@@ -70,7 +72,7 @@ it('lists what could be added, what is hidden and what is gone', async () => {
 });
 
 it('says so when there is no such case', async () => {
-  service.resolve.mockRejectedValue({ response: { status: 404 } });
+  service.resolve.mockRejectedValue(new RefusedError({ kind: 'missing', reason: 'No such case' }));
   render(<MemoryRouter initialEntries={['/cases/c']}><Routes><Route path="/cases/:id" element={<CaseDetailPage />} /></Routes></MemoryRouter>);
   expect(await screen.findByText(/There is no such case/)).toBeInTheDocument();
 });

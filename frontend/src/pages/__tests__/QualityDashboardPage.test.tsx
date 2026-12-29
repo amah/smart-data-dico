@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { startModel } from '../../model/access';
+import { sourceFrom } from '../../model/operations';
 import QualityDashboardPage from '../QualityDashboardPage';
 
 const run = vi.fn();
-vi.mock('../../kernel/useCommand', () => ({ useCommand: () => run }));
 
 const order = { uuid: 'o', name: 'Order', metaclass: 'Class' };
 const buy = { uuid: 'u', name: 'Buy', metaclass: 'UseCase' };
@@ -21,7 +22,7 @@ const report = {
 };
 const show = (address: string) => render(<MemoryRouter initialEntries={[address]}><QualityDashboardPage /></MemoryRouter>);
 
-beforeEach(() => { run.mockReset(); run.mockResolvedValue(report); });
+beforeEach(() => { run.mockReset(); run.mockResolvedValue(report); startModel(sourceFrom({ 'quality.report': run })); });
 
 it('goes from the score of a package to what to improve in it', async () => {
   show('/quality');

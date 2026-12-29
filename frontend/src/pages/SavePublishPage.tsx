@@ -9,6 +9,7 @@ import { Button, EmptyState } from '../components/ui';
 import ChangesHeader from '../components/versions/ChangesHeader';
 import { Refusal } from '../components/versions/VersionChangePreview';
 import { useCommand } from '../kernel/useCommand';
+import { model } from '../model/access';
 import type { GitStatusDTO } from '../plugins/git/services/GitService';
 import type { SavePreview } from '../plugins/data-dictionary/services/PublishService';
 import type { ChangeNode } from '../types/changes';
@@ -52,7 +53,7 @@ function useUnsaved() {
     // The changes shown before stay until the new ones are there.
     if (mine === latest.current) setUnsaved((u) => ({ preview, changes: u.changes?.length ? u.changes : undefined }));
     try {
-      const { changes } = await run('data-dictionary.diff.getChanges', { before: preview.head, after: '' });
+      const { changes } = await model().read('versions.changes', [preview.head, '']);
       show({ preview, changes });
     } catch (e) {
       show({ preview, compareError: errorText(e, 'The models could not be compared.') });

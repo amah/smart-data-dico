@@ -1,43 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useParams } from '../../../../navigation';
-import { useService } from '../../../../kernel/useService';
-import { DOCUMENTATION_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { DocumentationService } from '../../services/DocumentationService';
+import { model } from '../../../../model/access';
+import { useAnswer } from '../../../../model/hooks';
 import type { Documentation, DocumentationScope, DocumentationStatus } from '../../../../types';
 import { Button, Chip, EmptyState, Input, Modal, Toolbar } from '../../../../components/ui';
 
 const statuses: Array<DocumentationStatus | 'all'> = ['all', 'draft', 'review', 'approved', 'deprecated'];
 
+const NO_DOCUMENTS: Documentation[] = [];
+
 const DocumentationBrowserPage = () => {
   const { uuid } = useParams<{ uuid: string }>();
-  const service = useService<DocumentationService>(DOCUMENTATION_SERVICE_TOKEN);
-  const [documents, setDocuments] = useState<Documentation[]>([]);
   const [selected, setSelected] = useState<Documentation | null>(null);
   const [editing, setEditing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<DocumentationScope | 'all'>('all');
   const [status, setStatus] = useState<DocumentationStatus | 'all'>('all');
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setDocuments(await service.list({
-        scope: scope === 'all' ? undefined : scope,
-        status: status === 'all' ? undefined : status,
-      }));
-    } catch {
-      setError('Failed to load documentation.');
-    } finally {
-      setLoading(false);
-    }
-  }, [scope, service, status]);
-
-  useEffect(() => { void reload(); }, [reload]);
+  const { answer, refusal } = useAnswer('documents.all', [{ scope: scope === 'all' ? undefined : scope, status: status === 'all' ? undefined : status }]);
+  const documents = answer ?? NO_DOCUMENTS;
+  const loading = !answer && !refusal;
+  const error = answer ? null : refusal?.reason;
   useEffect(() => {
     if (!uuid) return;
     const match = documents.find(document => document.uuid === uuid);
@@ -59,10 +44,9 @@ const DocumentationBrowserPage = () => {
   }, [filtered, selected]);
 
   const save = async (draft: Documentation) => {
-    const saved = await service.update(draft.uuid, draft);
+    const saved = await model().save('documents.save', [draft.uuid, draft]);
     setSelected(saved);
     setEditing(false);
-    await reload();
   };
 
   return (
@@ -80,7 +64,7 @@ const DocumentationBrowserPage = () => {
         <Input size="sm" icon="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search documentation" />
       </Toolbar>
 
-      {error && <div style={{ padding: 16, color: 'var(--danger)' }}>{error}</div>}
+      {error && <div style={{ padding: 16, color: 'var(--danger)' }}>Failed to load documentation. {error}</div>}
       {!loading && filtered.length === 0 ? <EmptyState title="No documentation" message="Add Markdown files under a project or package documentation directory." /> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 34%) 1fr', minHeight: 0, flex: 1 }}>
           <div style={{ overflow: 'auto', borderRight: '1px solid var(--border)' }}>

@@ -4,16 +4,16 @@
  * element looked at are all in the address, so any of it can be sent to
  * somebody else, and stays when going from the list to the diagram.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from '../navigation';
 import ChangeDiagram from '../components/changes/ChangeDiagram';
 import ChangeTree from '../components/changes/ChangeTree';
 import { Button, EmptyState, Icon } from '../components/ui';
 import ChangesHeader from '../components/versions/ChangesHeader';
 import { useCommand } from '../kernel/useCommand';
-import type { ChangeNode, ModelChanges } from '../types/changes';
+import type { ChangeNode } from '../types/changes';
 import { countsOf, filterChanges, kindsIn, STATUS_LABEL, STATUS_SIGN, STATUSES, type OwnStatus } from '../utils/changeTree';
-import { errorText } from '../utils/errorText';
+import { useAnswer } from '../model/hooks';
 import { EMPTY_TREE } from '../utils/versionLinks';
 
 interface BranchRefs {
@@ -137,22 +137,9 @@ export default function LogicalDiffPage() {
   }, [run]);
   const options = useMemo(() => buildRefOptions(branches, commits), [branches, commits]);
 
-  const [result, setResult] = useState<ModelChanges>();
-  const [error, setError] = useState<string>();
-  const latest = useRef(0);
-  const compare = useCallback(async () => {
-    const mine = ++latest.current;
-    // Never leave the previous answer standing under other versions.
-    setResult(undefined);
-    setError(undefined);
-    try {
-      const next = await run('data-dictionary.diff.getChanges', { before: left, after: right });
-      if (mine === latest.current) setResult(next);
-    } catch (e) {
-      if (mine === latest.current) setError(errorText(e, 'The versions could not be compared.'));
-    }
-  }, [left, right, run]);
-  useEffect(() => { void compare(); }, [compare]);
+  const { answer, refusal, isReading, refresh } = useAnswer('versions.changes', [left, right]);
+  const result = refusal ? undefined : answer;
+  const error = refusal?.reason;
 
   useEffect(() => {
     const before = document.title;
@@ -202,7 +189,7 @@ export default function LogicalDiffPage() {
         <VersionSelect label="Before" value={left} options={options} onChange={(ref) => setVersions(ref, right)} />
         <Button size="md" className="max-sm:!h-11 max-sm:min-w-11 justify-center" variant="ghost" icon="sort" iconOnly aria-label="Swap before and after" title="Swap before and after" onClick={() => setVersions(right, left)} />
         <VersionSelect label="After" value={right} options={options} onChange={(ref) => setVersions(left, ref)} />
-        <Button size="md" className="max-sm:!h-11" variant="secondary" onClick={compare} disabled={!result && !error}>{result || error ? 'Compare again' : 'Comparing…'}</Button>
+        <Button size="md" className="max-sm:!h-11" variant="secondary" onClick={() => void refresh()} disabled={isReading}>{isReading ? 'Comparing…' : 'Compare again'}</Button>
       </div>
 
       {done && (

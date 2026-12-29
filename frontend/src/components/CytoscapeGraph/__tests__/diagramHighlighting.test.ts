@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import cytoscape, { type Core } from 'cytoscape';
+import { startModel } from '../../../model/access';
+import { sourceFrom } from '../../../model/operations';
 import { createStylesheet } from '../cytoscapeStylesheet';
 import { repaintFade } from '../fadeLayers';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 import { useCytoscapeCaseOverlay } from '../useCytoscapeCaseOverlay';
 
 const resolve = vi.fn();
-const caseService = { resolve };
-vi.mock('../../../kernel/useService', () => ({ useService: () => caseService }));
 
 /** Opacity as painted: Cytoscape multiplies in every compound ancestor. */
 const painted = (cy: Core, id: string) => (cy.getElementById(id) as any).effectiveOpacity() as number;
@@ -17,6 +17,7 @@ describe('highlighting inside package boxes', () => {
   let cy: Core;
 
   beforeEach(() => {
+    startModel(sourceFrom({ 'cases.resolved': resolve }));
     const entity = (id: string, parent: string) => ({
       data: { id, label: id, displayLabel: id, type: 'entity', parent, service: parent, attributes: [], pkCount: 0, attrCount: 0 },
     });

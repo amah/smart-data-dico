@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '../../../../navigation';
-import { useService } from '../../../../kernel/useService';
-import { useCommand } from '../../../../kernel/useCommand';
-import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { CaseService } from '../../services/CaseService';
+import { model } from '../../../../model/access';
+import { errorTexts } from '../../../../utils/errorText';
 import CaseEntityPicker from '../../components/cases/CaseEntityPicker';
 import MetadataEditor from '../../../../components/MetadataEditor';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
@@ -11,8 +9,6 @@ import { PageHeader } from '../../../../components/ui';
 import type { MetadataEntry } from '../../../../types';
 
 export default function CaseCreatePage() {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const run = useCommand();
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = !!id;
@@ -28,7 +24,7 @@ export default function CaseCreatePage() {
 
   // Load existing case for edit mode
   if (isEdit && !loaded) {
-    caseService.getById(id).then((c) => {
+    model().read('cases.one', [id]).then((c) => {
       setName(c.name);
       setDescription(c.description || '');
       setRootEntities(c.rootEntities);
@@ -49,16 +45,14 @@ export default function CaseCreatePage() {
     setError(null);
     try {
       if (isEdit) {
-        // Route through the command (not the service directly) so the
-        // `case.changed` hook fires and listeners like the sidebar refresh.
-        await run('data-dictionary.case.update', { id, data: { name, description, rootEntities, maxDepth, metadata } });
+        await model().save('cases.save', [id, { name, description, rootEntities, maxDepth, metadata }]);
         navigate(`/cases/${id}`);
       } else {
-        const result = await run('data-dictionary.case.create', { data: { name, description, rootEntities, maxDepth, metadata } });
-        navigate(`/cases/${result.data.uuid}`);
+        const added = await model().save('cases.add', [{ name, description, rootEntities, maxDepth, metadata }]);
+        navigate(`/cases/${added.uuid}`);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.errors?.[0] || 'The case could not be saved. Try again.');
+    } catch (err) {
+      setError(errorTexts(err, 'The case could not be saved. Try again.')[0]);
     } finally {
       setSaving(false);
     }
