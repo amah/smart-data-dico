@@ -148,7 +148,7 @@ export default function ReverseEngineerPage() {
       )}
 
       {multi && scan && (detecting || scan.projects.length > 0) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 8, background: 'var(--surface-2, rgba(127,127,127,0.06))' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 8, background: 'var(--bg-subtle)' }}>
           <strong style={{ fontSize: 13 }}>
             {detecting ? 'Scanning…' : 'Scan complete'} — {scan.projects.length} project(s) · {scan.modules} module(s) · {scan.changelogs} changelog(s)
             {scan.warnings > 0 ? ` · ${scan.warnings} warning(s)` : ''}
@@ -236,7 +236,7 @@ export default function ReverseEngineerPage() {
       )}
 
       {(busy || Object.keys(progress).length > 0) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 8, background: 'var(--surface-2, rgba(127,127,127,0.06))' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 8, background: 'var(--bg-subtle)' }}>
           <strong style={{ fontSize: 13 }}>Analysis progress</strong>
           {STAGES.filter(([key]) => progress[key]).map(([key, label]) => {
             const st = progress[key];

@@ -1,0 +1,2 @@
+/* The app's styles for a host: they change nothing outside the app (postcss.within-app.js). */
+@import './index.css';

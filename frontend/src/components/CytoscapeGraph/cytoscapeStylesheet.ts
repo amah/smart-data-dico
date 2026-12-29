@@ -1,4 +1,4 @@
-import { lookRoot } from '../../look';
+import { resolveColor } from '../../utils/lookColor';
 import type { EdgeSingular, NodeSingular, StylesheetStyle } from 'cytoscape';
 import { PLAIN_SHAPES, shapesByName, type DiagramShape, type ShapesByName } from '../../utils/diagramShapes';
 import { TAB_FONT_SIZE, TAB_PADDING } from './packageTabs';
@@ -37,46 +37,6 @@ export function buildServiceColorMap(services: string[]): Record<string, string>
     map[s] = packageColor(i);
   });
   return map;
-}
-
-/**
- * Convert any CSS color to a hex string that Cytoscape can use.
- * DaisyUI v3 stores raw HSL values (e.g. "212 18% 14%"), v4 uses oklch.
- * We try hsl() first, then oklch(), then the raw value.
- */
-function cssColorToHex(color: string): string | null {
-  try {
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return null;
-    // Reset to a known value to detect failures
-    ctx.fillStyle = '#123456';
-    ctx.fillStyle = color;
-    if (ctx.fillStyle !== '#123456') return ctx.fillStyle;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function resolveColor(cssVar: string, fallback: string): string {
-  const val = getComputedStyle(lookRoot()).getPropertyValue(cssVar).trim();
-  if (!val) return fallback;
-
-  // If it's already a standard color format, convert directly
-  if (val.startsWith('#') || val.startsWith('rgb') || val.startsWith('hsl(') || val.startsWith('oklch(')) {
-    return cssColorToHex(val) || fallback;
-  }
-
-  // DaisyUI v3: raw HSL values like "212 18% 14%"
-  // Try wrapping as hsl() first
-  const asHsl = cssColorToHex(`hsl(${val})`);
-  if (asHsl) return asHsl;
-
-  // DaisyUI v4: raw oklch values like "0.21 0.02 264"
-  const asOklch = cssColorToHex(`oklch(${val})`);
-  if (asOklch) return asOklch;
-
-  return fallback;
 }
 
 /** Resolve an Element-Style color: a theme token (adapts to theme), a `*-subtle`
@@ -162,12 +122,14 @@ export function endLabelOffset(label = '', arrow = 'none'): number {
 }
 
 export function createStylesheet(serviceColorMap: Record<string, string>, elementStyles: ElementStyle[] = [], ownShapes?: DiagramShape[]): StylesheetStyle[] {
-  const bg = resolveColor('--b1', '#ffffff');
-  const fg = resolveColor('--bc', '#1f2937');
-  const primary = resolveColor('--p', '#570df8');
-  const neutral = resolveColor('--n', '#2a323c');
+  const bg = resolveColor('--b1');
+  const fg = resolveColor('--bc');
+  const primary = resolveColor('--p');
+  const neutral = resolveColor('--n');
   const accent = resolveColor('--accent', primary);
   const bgRaised = resolveColor('--bg-raised', bg);
+  const drift = resolveColor('--drift');
+  const driftText = resolveColor('--drift-text');
 
   const shapes = shapesByName(ownShapes);
   const boxOf = boxes(elementStyles, shapes, { text: fg, line: neutral, background: bg });
@@ -409,7 +371,7 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
       selector: 'edge[edgeKind = "drift"]',
       style: {
         label: 'data(label)',
-        'line-color': '#f59e0b',
+        'line-color': drift,
         'line-style': 'dashed',
         'line-opacity': 0.9,
         width: 2,
@@ -417,7 +379,7 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
         'source-label': '',
         'target-label': '',
         'font-size': 9,
-        color: '#b45309',
+        color: driftText,
         'text-background-color': bg,
         'text-background-opacity': 0.9,
         'text-background-padding': '2px',
@@ -428,11 +390,11 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
     {
       selector: 'edge[?driftInDb]',
       style: {
-        'line-color': '#f59e0b',
+        'line-color': drift,
         'line-style': 'dashed',
-        'target-arrow-color': '#f59e0b',
+        'target-arrow-color': drift,
         width: 2,
-        color: '#b45309',
+        color: driftText,
       } as any,
     },
   ];
@@ -492,7 +454,7 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
       selector: '.case-root',
       style: {
         'border-width': 5,
-        'border-color': '#e74c3c',
+        'border-color': resolveColor('--case-root'),
         'border-style': 'double',
         'z-index': 10,
       } as any,
@@ -501,14 +463,14 @@ export function createStylesheet(serviceColorMap: Record<string, string>, elemen
       selector: '.case-member',
       style: {
         'border-width': 3,
-        'border-color': '#2ecc71',
+        'border-color': resolveColor('--case-member'),
       } as any,
     },
     {
       selector: '.case-frontier',
       style: {
         'border-width': 3,
-        'border-color': '#f39c12',
+        'border-color': resolveColor('--case-linked'),
         'border-style': 'dashed',
       } as any,
     },

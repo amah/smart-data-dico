@@ -11,7 +11,7 @@ import { usePackageOverview } from '../../hooks/usePackageOverview';
 import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import { urlIn } from '../../utils/areas';
 import { listen } from '../CytoscapeGraph/listen';
-import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
+import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { PANEL_WIDTH, fitPadding } from '../CytoscapeGraph/diagramViewport';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
@@ -28,22 +28,22 @@ const MAX_ARROWS = 60;
 const isDense = (graph: PackageGraph) => graph.dependencies.length > MAX_ARROWS;
 
 function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text', '#1f2937');
-  const line = resolveColor('--text-muted', '#6b7280');
-  const accent = resolveColor('--accent', '#4f46e5');
+  const text = resolveColor('--text');
+  const line = resolveColor('--text-muted');
+  const accent = resolveColor('--accent');
   const styles = {
     node: {
       label: 'data(label)', width: 'data(width)', height: 64, shape: 'polygon',
       // UML's folder: a box with a tab at the top left.
       'shape-polygon-points': '-1 -1 -0.35 -1 -0.35 -0.68 1 -0.68 1 1 -1 1',
       'text-valign': 'center', 'text-halign': 'center', 'text-margin-y': 8, 'text-wrap': 'wrap', 'line-height': 1.35,
-      'font-size': 13, color: text, 'background-color': resolveColor('--bg-raised', '#ffffff'), 'border-width': 1.5, 'border-color': line,
+      'font-size': 13, color: text, 'background-color': resolveColor('--bg-raised'), 'border-width': 1.5, 'border-color': line,
     },
     edge: {
       width: 1.5, 'line-style': 'dashed', 'line-color': line, 'curve-style': 'bezier',
       'target-arrow-shape': 'vee', 'target-arrow-color': line, 'arrow-scale': 1.2,
       label: 'data(count)', 'font-size': 11, color: text,
-      'text-background-color': resolveColor('--bg', '#ffffff'), 'text-background-opacity': 1, 'text-background-padding': '3px',
+      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
     },
     'edge[?dense]': { visibility: 'hidden' },
     '.away': { opacity: 0.25 },

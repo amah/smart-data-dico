@@ -170,7 +170,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
           aria-live="polite"
           style={{
             position: 'fixed', inset: 0, zIndex: 9999,
-            background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(2px)',
+            background: 'var(--scrim-strong)', backdropFilter: 'blur(2px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}
         >
@@ -179,13 +179,13 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
               background: 'var(--bg-raised)', color: 'var(--text)',
               border: '1px solid var(--border)', borderRadius: 8,
               padding: '20px 28px', display: 'flex', alignItems: 'center', gap: 12,
-              fontSize: 'var(--fs-sm)', boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+              fontSize: 'var(--fs-sm)', boxShadow: 'var(--shadow-lg)',
             }}
           >
             <span
               style={{
                 width: 18, height: 18, borderRadius: '50%',
-                border: '2px solid var(--border)', borderTopColor: 'var(--accent, #6366f1)',
+                border: '2px solid var(--border)', borderTopColor: 'var(--accent)',
                 display: 'inline-block', animation: 'sdd-nav-spin 0.8s linear infinite',
               }}
             />

@@ -85,15 +85,15 @@ export default function CytoscapeLegend({
           <div className="opacity-60 mb-1">Case</div>
           <ul className="space-y-1">
           <li className="flex items-center gap-2">
-            <LegendSwatch borderStyle="double" customColor="#e74c3c" />
+            <LegendSwatch borderStyle="double" customColor="var(--case-root)" />
             <span>Root</span>
           </li>
           <li className="flex items-center gap-2">
-            <LegendSwatch customColor="#2ecc71" />
+            <LegendSwatch customColor="var(--case-member)" />
             <span>In the case</span>
           </li>
           <li className="flex items-center gap-2">
-            <LegendSwatch borderStyle="dashed" customColor="#f39c12" />
+            <LegendSwatch borderStyle="dashed" customColor="var(--case-linked)" />
             <span>Linked, not in the case</span>
           </li>
           </ul>
@@ -125,11 +125,11 @@ export default function CytoscapeLegend({
           <div className="opacity-60 mb-1">Drift</div>
           <ul className="space-y-1">
             <li className="flex items-center gap-2">
-              <LegendLine dashed customColor="#f59e0b" />
+              <LegendLine dashed customColor="var(--drift)" />
               <span>Not enforced in DB (relationship, no FK)</span>
             </li>
             <li className="flex items-center gap-2">
-              <LegendLine dashed arrow="▸" customColor="#f59e0b" />
+              <LegendLine dashed arrow="▸" customColor="var(--drift)" />
               <span>In DB, missing from model (FK, no relationship)</span>
             </li>
           </ul>

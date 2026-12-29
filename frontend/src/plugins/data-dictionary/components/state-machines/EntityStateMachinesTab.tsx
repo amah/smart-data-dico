@@ -113,7 +113,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
         display: 'flex',
         flexDirection: 'column',
         zIndex: 200,
-        boxShadow: '-4px 0 24px rgba(0,0,0,0.12)',
+        boxShadow: 'var(--shadow-panel)',
       }}
     >
       {/* Header */}

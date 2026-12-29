@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { StylesheetStyle } from 'cytoscape';
 import { listen } from '../CytoscapeGraph/listen';
-import { resolveColor } from '../CytoscapeGraph/cytoscapeStylesheet';
+import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
 import { LOOP_AT_LEFT } from '../CytoscapeGraph/selfLoop';
 import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
@@ -32,10 +32,10 @@ interface BehaviorDiagramProps {
 }
 
 function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text', '#1f2937');
-  const box = resolveColor('--bg-raised', '#ffffff');
-  const line = resolveColor('--text-muted', '#6b7280');
-  const accent = resolveColor('--accent', '#4f46e5');
+  const text = resolveColor('--text');
+  const box = resolveColor('--bg-raised');
+  const line = resolveColor('--text-muted');
+  const accent = resolveColor('--accent');
   const styles = {
     node: {
       label: 'data(label)', width: 'data(width)', height: 'data(height)', shape: 'round-rectangle',
@@ -62,7 +62,7 @@ function stylesheet(): StylesheetStyle[] {
       label: 'data(label)', width: 1.5, 'line-color': line, 'curve-style': 'bezier',
       'target-arrow-shape': 'vee', 'target-arrow-color': line, 'arrow-scale': 1.1,
       'font-size': 10, color: text, 'text-wrap': 'wrap', 'text-max-width': '150px',
-      'text-background-color': resolveColor('--bg', '#ffffff'), 'text-background-opacity': 0.92, 'text-background-padding': '2px',
+      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 0.92, 'text-background-padding': '2px',
     },
     'edge:loop': LOOP_AT_LEFT,
     'edge[plain]': { 'target-arrow-shape': 'none' },

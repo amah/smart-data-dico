@@ -9,7 +9,7 @@
  * filter commands vs queries. Modeling-only — nothing is executed.
  */
 
-import { lookRoot } from '../../../../look';
+import { resolveColor } from '../../../../utils/lookColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
 import type { Action, Event, ActionKind } from '../../../../types';
@@ -77,47 +77,21 @@ export function sagaGraphToElements(graph: SagaGraph, hidden: Hidden = {}): Elem
   return [...nodeEls, ...edgeEls];
 }
 
-// ── Theme tokens → hex ─────────────────────────────────────────────────────────
+// ── Theme tokens ─────────────────────────────────────────────────────────
 
-const CLASS_COLOR_FALLBACK: Record<string, string> = {
-  command: '#570df8',
-  query: '#0ea5e9',
-  unclassified: '#6b7280',
-  event: '#16a34a',
-};
 const CLASS_TOKEN: Record<string, string> = {
   command: '--accent',
-  query: '--info',
+  query: '--query',
   unclassified: '--text-subtle',
   event: '--success',
 };
 
-function cssColorToHex(color: string): string | null {
-  try {
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return null;
-    ctx.fillStyle = '#123456';
-    ctx.fillStyle = color;
-    if (ctx.fillStyle !== '#123456') return ctx.fillStyle;
-    return null;
-  } catch {
-    return null;
-  }
-}
-function resolveVar(token: string, fallback: string): string {
-  const val = getComputedStyle(lookRoot()).getPropertyValue(token).trim();
-  if (!val) return fallback;
-  if (val.startsWith('#') || val.startsWith('rgb') || val.startsWith('hsl(') || val.startsWith('oklch(')) {
-    return cssColorToHex(val) || fallback;
-  }
-  return cssColorToHex(`hsl(${val})`) || cssColorToHex(`oklch(${val})`) || fallback;
-}
-const classColor = (cls: string) => resolveVar(CLASS_TOKEN[cls], CLASS_COLOR_FALLBACK[cls]);
+const classColor = (cls: string) => resolveColor(CLASS_TOKEN[cls]);
 
 function createSagaStylesheet(): StylesheetStyle[] {
-  const fg = resolveVar('--text', '#1f2937');
-  const border = resolveVar('--border', '#d1d5db');
-  const bgRaised = resolveVar('--bg-raised', '#ffffff');
+  const fg = resolveColor('--text');
+  const border = resolveColor('--border');
+  const bgRaised = resolveColor('--bg-raised');
 
   const sheets: StylesheetStyle[] = [
     {
@@ -228,7 +202,7 @@ function SagaLegend({ hidden, onToggle }: { hidden: Hidden; onToggle: (c: 'comma
             <span
               style={{
                 width: 10, height: 10, borderRadius: cls === 'event' ? 1 : 2,
-                border: `2px solid ${CLASS_COLOR_FALLBACK[cls]}`, background: `${CLASS_COLOR_FALLBACK[cls]}22`,
+                border: `2px solid var(${CLASS_TOKEN[cls]})`, background: `color-mix(in srgb, var(${CLASS_TOKEN[cls]}) 14%, transparent)`,
                 display: 'inline-block', textDecoration: isHidden ? 'line-through' : 'none',
               }}
             />
