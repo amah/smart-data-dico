@@ -10,7 +10,7 @@
  * metaclasses. It can't introduce concepts unrelated to UML.
  */
 import type { MetadataDefinition, StereotypeTarget } from '../models/EntitySchema.js';
-import type { DiagramShape, ElementStyle } from '../services/dicoConfigService.js';
+import type { DiagramShape, ElementStyle } from '../models/dicoConfig.js';
 
 export interface MetaProperty {
   name: string;

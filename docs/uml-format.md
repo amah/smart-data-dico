@@ -1,5 +1,7 @@
 # UML Format Reference
 
+Programs can read and write this format with [`@hamak/smart-data-dico-uml`](../packages/uml/README.md).
+
 The model as UML 2.5.1, in YAML. The names of the keys and element kinds are UML's. The YAML is ours: UML's own file format is XMI.
 
 > **Status:** this is the main format. New projects are created in it. The app still opens and saves projects in the earlier one (`format-reference.md`), and offers to convert them.

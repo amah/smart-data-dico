@@ -38,6 +38,7 @@ Smart Data Dictionary Management System — a full-stack app for creating, editi
 ### Monorepo layout
 - **`backend/`** — Express + TypeScript (ESM via `tsx`). Layered: controllers → services → models. Data persisted as YAML files under the project root — one top-level folder per package (e.g. `samples/eshop/order-service/`) and project-level system files under `.dico/`.
 - **`frontend/`** — React 18 + Vite + TypeScript (ESM). Styled with Tailwind CSS + DaisyUI. Uses @hamak/app-framework microkernel with Redux store, Cytoscape.js for visualization.
+- **`packages/uml/`** — the npm package `@hamak/smart-data-dico-uml`, built from `backend/src/uml/index.ts`. What that file reaches must not import Node modules, the storage, `kernel/config.ts` or services that do; the pure parts are in `models/dicoConfig.ts` and `utils/packageSections.ts`. Its version follows the file format.
 - **`desktop/`** — Electron shell around the built app; its own package, released separately via `desktop-v*` tags.
 
 ### Backend layers

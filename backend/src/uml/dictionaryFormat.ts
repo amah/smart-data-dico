@@ -8,8 +8,8 @@ import YAML from 'yaml';
 import type { MetadataEntry, Relationship } from '../models/EntitySchema.js';
 import { aggregationOf, multiplicityOf, parseMultiplicity } from '../models/umlStructure.js';
 import type { Profile } from '../metamodel/types.js';
-import type { DerivedType } from '../services/dicoConfigService.js';
-import { mergePackageSections, sectionsOf, type SectionsFile } from '../utils/fileOperations.js';
+import type { DerivedType } from '../models/dicoConfig.js';
+import { mergePackageSections, sectionsOf, type SectionsFile } from '../utils/packageSections.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- files can hold any key, and none may be dropped silently */
 export type Raw = Record<string, any>;
