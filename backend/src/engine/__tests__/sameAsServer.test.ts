@@ -67,6 +67,9 @@ const freePort = () => new Promise<number>((resolve) => {
   const probe = net.createServer().listen(0, () => { const { port } = probe.address() as net.AddressInfo; probe.close(() => resolve(port)); });
 });
 
+/** Without the SQLite of Node 22.5 and later, the server searches in another way and has nothing to compare with. */
+const HAS_INDEX = (() => { try { return !!process.getBuiltinModule?.('node:sqlite'); } catch { return false; } })();
+
 async function startServer(dir: string, home: string): Promise<ChildProcess> {
   const port = await freePort();
   const server = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
@@ -74,9 +77,10 @@ async function startServer(dir: string, home: string): Promise<ChildProcess> {
     env: { ...process.env, DATA_DIR: dir, PORT: String(port), HOME: home, USERPROFILE: home, PROFILE: 'local', NODE_ENV: 'development', DICO_WATCH_RAW: '0' },
   });
   (globalThis as unknown as { SERVER: string }).SERVER = `http://127.0.0.1:${port}`;
+  const dataAt = async (address: string): Promise<any> => fetch(`http://127.0.0.1:${port}/api/${address}`).then(async (r) => ((await r.json()) as { data: unknown }).data).catch(() => null);
   for (let i = 0; i < 300; i++) {
-    const { data } = await fetch(`http://127.0.0.1:${port}/api/search/status`).then((r) => r.json()).catch(() => ({ data: null })) as { data: { ready: boolean } | null };
-    if (data?.ready) return server;
+    // It answers before it has opened the project, and then with nothing in it.
+    if ((await dataAt('services'))?.length > 0 && (!HAS_INDEX || (await dataAt('search/status'))?.ready)) return server;
     await new Promise((resolve) => { setTimeout(resolve, 100); });
   }
   server.kill();
@@ -176,7 +180,7 @@ describe.each(Object.entries(SAMPLES))('in %s', (_, sample) => {
     for (const { uuid } of [...(await same('cases.all')).answer, { uuid: 'none' }]) { await same('cases.one', uuid); await same('cases.resolved', uuid); }
     for (const { uuid } of [...(await same('documents.all')).answer, { uuid: 'none' }]) { await same('documents.one', uuid); await same('documents.parts', uuid); }
     await same('stereotypes.all', 'attribute');
-    for (const text of ['order', 'ord', 'customer email', 'payment', 'zzz', '']) {
+    for (const text of !HAS_INDEX ? [] : ['order', 'ord', 'customer email', 'payment', 'zzz', '']) {
       await same('search.results', text);
       await same('search.results', text, { type: 'attribute' });
       await same('search.results', text, { stereotype: 'entity' });
@@ -287,7 +291,7 @@ describe.each(Object.entries(SAMPLES))('in %s', (_, sample) => {
   it('was asked everything the pages can ask', async () => {
     const left = NAMES.filter((name) => !asked.has(name) && !OF_THE_PERSON.test(name));
     // Says how the index is doing, which differs.
-    expect(left).toEqual(['search.status']);
+    expect(left).toEqual(HAS_INDEX ? ['search.status'] : ['search.results', 'search.suggestions', 'search.status']);
     expect(NAMES.filter((name) => !project.offers(name))).toEqual(NAMES.filter((name) => OF_THE_PERSON.test(name)));
   });
 });
