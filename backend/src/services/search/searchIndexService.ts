@@ -12,6 +12,7 @@
  * retained in every document so agents can search large hierarchical models.
  */
 import { SearchIndex, searchIndexPathFor, type SearchHit, type SearchOptions } from './searchIndex.js';
+import { setIndexKeeper, type SearchIndexHealth } from './currentIndex.js';
 import { storageRegistry } from '../../storage/contract/StorageBackendToken.js';
 import { config } from '../../kernel/config.js';
 import { logger } from '../../utils/logger.js';
@@ -29,16 +30,6 @@ let index: SearchIndex | null = null;
 let lastBuildAt: string | null = null;
 let lastBuildError: string | null = null;
 let indexedRootPackages = 0;
-
-export interface SearchIndexHealth {
-  ready: boolean;
-  documentCount: number;
-  countsByKind: Record<string, number>;
-  indexedRootPackages: number;
-  lastBuildAt: string | null;
-  lastBuildError: string | null;
-  nodeVersion: string;
-}
 
 /** The live index, or null before init / when SQLite is unavailable. */
 export function getSearchIndex(): SearchIndex | null {
@@ -118,6 +109,8 @@ export async function reindexDocumentation(): Promise<void> {
   try { idx.reindexDocumentation(await loadDocumentationSearchDocs()); }
   catch (e) { logger.warn(`SearchIndex: documentation reindex failed — ${e instanceof Error ? e.message : String(e)}`); }
 }
+
+setIndexKeeper({ current: getSearchIndex, health: getSearchIndexHealth, documentationChanged: reindexDocumentation });
 
 /**
  * Derive the owning top-level package from a projection event. Logical paths

@@ -35,6 +35,8 @@ let _dataDir = process.env.DATA_DIR
     ? path.join(process.cwd(), 'data-dictionaries')
     : path.join(process.cwd(), '..', 'samples', 'eshop'));
 
+const cacheTtl = process.env.PACKAGE_CACHE_TTL_MS ? Number(process.env.PACKAGE_CACHE_TTL_MS) : NaN;
+
 export const config = {
   /** Server port */
   port: parseInt(process.env.PORT || '3001', 10),
@@ -42,6 +44,9 @@ export const config = {
   /** Base directory for data dictionaries (YAML files). Mutable at runtime (#95). */
   get dataDir(): string { return _dataDir; },
   set dataDir(v: string) { _dataDir = v; },
+
+  /** How long a package that was read is kept, in milliseconds. */
+  packageCacheTtl: Number.isFinite(cacheTtl) && cacheTtl >= 0 ? cacheTtl : 30_000,
 
   /** Deployment profile: local | team | server */
   profile: (process.env.PROFILE || 'local') as 'local' | 'team' | 'server',

@@ -5,12 +5,11 @@ import {
   previewSqlDdl,
   diffSqlDdl,
   commitSqlDdl,
-  previewOracleSchema,
-  previewDbSchema,
   exportJsonSchema,
   exportMarkdown,
   getQualityReport,
 } from '../../controllers/importExportController.js';
+import { previewDbSchema, previewOracleSchema } from '../../controllers/dbPreviewController.js';
 import { UserRole } from '../../middleware/auth.js';
 import { authorizeJwt } from '../../middleware/jwtAuth.js';
 

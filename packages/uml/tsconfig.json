@@ -11,6 +11,6 @@
     "types": ["node"],
     "typeRoots": ["../../backend/node_modules/@types"]
   },
-  "files": ["../../backend/src/uml/index.ts"],
+  "files": ["../../backend/src/uml/index.ts", "../../backend/src/engine/index.ts"],
   "include": []
 }

@@ -11,6 +11,7 @@ const SAMPLE = path.resolve(__dirname, '../../../../samples/eshop');
 
 const USE = `
 import { checkModel, ModelReader, newProject, readModel, UmlProject, writeModel } from '@hamak/smart-data-dico-uml';
+import { openProject } from '@hamak/smart-data-dico-uml/engine';
 import fs from 'node:fs';
 import path from 'node:path';
 const [root] = process.argv.slice(2);
@@ -21,6 +22,8 @@ const again = readModel(writeModel(model));
 const plain = (m) => JSON.stringify({ ...m, packages: [...m.packages].sort((a, b) => a.path < b.path ? -1 : 1).map((p) => ({ ...p, packagedElements: [...p.packagedElements].sort((a, b) => a.id < b.id ? -1 : 1) })) });
 const project = UmlProject.open(files);
 const edit = project.editModel((m) => { m.packages[0].packagedElements[0].description = 'Changed'; return m; });
+const engine = openProject(files);
+const added = await engine.run('packages.add', [{ name: 'returns' }]);
 const refused = (model) => { try { writeModel(model); return false; } catch (e) { return e.message; } };
 console.log(JSON.stringify({
   classes: new ModelReader(model).classifiers.length, problems, otherFiles, errors: checkModel(model).filter((p) => p.severity === 'error'),
@@ -28,6 +31,7 @@ console.log(JSON.stringify({
   empty: readModel(newProject('shop')).model.name,
   broken: readModel(new Map([...files, ['order-service/Bad.uml.yaml', 'package: order-service\\npackagedElements:\\n  - metaclass: Klass\\n    name: A']])).problems,
   notYaml: readModel(new Map([...files, ['x/Bad.uml.yaml', 'package: [']])).problems,
+  names: (await engine.run('packages.names')).answer, written: [...added.files.keys()],
   refused: refused({ ...model, unheardOf: 1 }),
 }));
 `;
@@ -54,10 +58,13 @@ it('reads, checks and writes a project where it is installed', () => {
     expect(result.broken).toEqual([expect.stringMatching(/^order-service\/Bad\.uml\.yaml: element 1/)]);
     expect(result.notYaml).toEqual([expect.stringMatching(/^x\/Bad\.uml\.yaml.*line/s)]);
     expect(result.refused).toMatch(/unheardOf/);
+    expect(result.names).toEqual(['order-service', 'product-service', 'returns', 'user-service']);
+    expect(result.written).toEqual([expect.stringMatching(/^returns\/.*\.uml\.yaml$/)]);
 
-    const code = fs.readFileSync(path.join(dir, 'node_modules/@hamak/smart-data-dico-uml/dist/index.js'), 'utf8');
-    expect([...code.matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]).filter((m) => m !== 'yaml')).toEqual([]);
-    expect(code).not.toMatch(/\bprocess\.|\bBuffer\b|\brequire\(|\bfetch\(/);
+    const dist = path.join(dir, 'node_modules/@hamak/smart-data-dico-uml/dist');
+    const code = fs.readdirSync(dist).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(dist, f), 'utf8')).join('\n');
+    expect([...code.matchAll(/(?:from|import) "([^."][^"]*)";$/gm)].map((m) => m[1])).toEqual([]);
+    expect(code).not.toMatch(/\bprocess\.|\bBuffer\.|\brequire\("|\bfetch\(|\bnew Function\b|\beval\(/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

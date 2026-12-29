@@ -20,7 +20,7 @@ import { compileHideRules, filterHiddenEntities, HIDDEN_META_KEY } from './visib
 import { getProjection } from '../storage/projection/ProjectionRegistry.js';
 import { wsId } from '../storage/contract/types.js';
 import type { LogicalPath } from '../storage/projection/LogicalProjection.js';
-import { getSearchIndex } from './search/searchIndexService.js';
+import { getSearchIndex } from './search/currentIndex.js';
 import type { SearchKind } from './search/searchDocuments.js';
 import { moveClassifier } from '../uml/references.js';
 import { changeUmlModel, errorsIn, umlBackend, whyNeeded, whyNotKind } from './umlEditService.js';
@@ -104,13 +104,12 @@ export class ServiceService {
   }
 
   async getServiceEntities(service: string): Promise<Entity[]> {
-    const startTime = process.hrtime();
+    const startTime = performance.now();
     try {
       // Load the whole package once. The previous per-entity readEntityFile
       // loop re-ran loadPackage for every entity (O(n²) on the git backend).
       const pkg = await loadPackage(service);
-      const endTime = process.hrtime(startTime);
-      const totalTimeMs = Number((endTime[0] * 1e3 + endTime[1] / 1e6).toFixed(2));
+      const totalTimeMs = Number((performance.now() - startTime).toFixed(2));
       logger.info(`Got ${pkg.entities.length} entities for service ${service} in ${totalTimeMs}ms`);
       return pkg.entities;
     } catch (error) {

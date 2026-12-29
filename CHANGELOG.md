@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`@hamak/smart-data-dico-uml`**, a package that reads, checks and writes the UML files without
-  the app. Not published yet.
+  the app. Its `engine` also answers everything the pages ask and change, from the texts of a project
+  and without a server. Not published yet.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
   Its styles (`host.css`) change nothing around it. The pages ask and change the model through
@@ -75,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **A new attribute can be saved from its full form** again.
 - **Submit, approve and return** say why they were refused.
+- **What changed in the first version** can be shown again, instead of an error.
+- **Large projects open faster**: about 40% less time to read the files, by a better build of the YAML library.
 - **The Docker image** can be built again, runs Node 24 and has Git, so versions work in it.
 - **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
   with accounts.

@@ -3,12 +3,12 @@
  * their diagrams, and edited. Only in projects in the UML format: the earlier
  * one can't hold them.
  */
-import { randomUUID } from 'crypto';
 import { NameIndex, ofMetaclass, packageScope } from '../uml/names.js';
 import { type LinkedAssociation, type LinkedSystemElement } from '../uml/reader.js';
 import { isSystemLink, linked, mapReferences, NODES, PLAIN_KEYS, REFERENCES } from '../uml/system.js';
 import { isSystemElement, SYSTEM_METACLASSES, type SystemMetaclass, type UmlAssociation, type UmlExtend, type UmlModel, type UmlSystemElement } from '../uml/types.js';
 import { editUmlModel, ModelEditError, umlBackend } from './umlEditService.js';
+import { generateUUID } from '../utils/uuid.js';
 import { readUmlModel } from './umlModelService.js';
 
 export interface SystemModel {
@@ -49,7 +49,7 @@ export async function readSystemModel(): Promise<SystemModel> {
 
 /** Adds the element, or replaces the one with its id. Returns the id. */
 export async function saveSystemElement(input: SystemElementInput): Promise<string> {
-  const id = input.id ?? randomUUID();
+  const id = input.id ?? generateUUID();
   const wanted = elementFrom(input, id);
   await editUmlModel((model) => {
     const home = model.packages.find((p) => p.path === input.package);
@@ -177,7 +177,7 @@ function withLinks(model: UmlModel, element: UmlSystemElement, home: string, oth
     if (!index.resolve(`#${id}`, scope, wanted)) throw new ModelEditError('Something it is linked to is no longer in the model. Open it again and choose from the lists.', 400);
     const ends = [element.id!, id].map((x) => ({ type: index.refForId(x, scope, linked({ metaclass: isNode ? 'CommunicationPath' : 'Association' } as UmlAssociation)) }));
     if (element.metaclass === 'UseCase') ends.reverse(); // the actor first
-    pkg.packagedElements.push({ metaclass: isNode ? 'CommunicationPath' : 'Association', id: randomUUID(), memberEnds: ends as UmlAssociation['memberEnds'] });
+    pkg.packagedElements.push({ metaclass: isNode ? 'CommunicationPath' : 'Association', id: generateUUID(), memberEnds: ends as UmlAssociation['memberEnds'] });
   }
   return model;
 }

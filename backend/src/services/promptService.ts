@@ -29,10 +29,9 @@ export interface SavedPromptInput {
 }
 
 export class PromptService {
-  private _storage?: IStorageBackend;
+  private readonly _storage?: IStorageBackend;
   private get storage(): IStorageBackend {
-    if (!this._storage) this._storage = storageRegistry.getBackend();
-    return this._storage;
+    return this._storage ?? storageRegistry.getBackend();
   }
 
   constructor(
