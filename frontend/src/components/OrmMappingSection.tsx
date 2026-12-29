@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Chip, Icon } from './ui';
 import type { MetadataEntry, MetadataValue } from '../types';
 import { useOrmVocabulary } from '../hooks/useOrmVocabulary';
-import type { OrmKeyDef } from '../services/api';
+import type { OrmKeyDef } from '../types/settings';
 
 type Scope = 'entity' | 'attribute' | 'relationship';
 type Draft = Record<string, string | boolean | string[]>;

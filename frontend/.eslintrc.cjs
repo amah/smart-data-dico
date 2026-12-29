@@ -1,3 +1,11 @@
+const OWN_SERVER = 'Ask through src/model: only its server.ts knows our server.';
+
+// Pages for what only our own server has. An application that shows the others doesn't load them.
+const OF_OUR_SERVER = [
+  'src/components/{AiSettings,AuthGuard,ConvertToUml,Login,Navbar,ProjectProblems}.tsx',
+  'src/pages/{CreateDictionaryPage,Profile,ReverseEngineerPage}.tsx',
+];
+
 module.exports = {
   parser: '@typescript-eslint/parser',
   parserOptions: {
@@ -19,6 +27,11 @@ module.exports = {
     'no-debugger': 'error',
     // The app may have an address of its own inside a host.
     'no-restricted-imports': ['error', { paths: [{ name: 'react-router-dom', message: 'Import from src/navigation.' }] }],
+    // The rule of the TypeScript plugin allows importing types.
+    '@typescript-eslint/no-restricted-imports': ['error', {
+      paths: [{ name: 'axios', allowTypeImports: true, message: OWN_SERVER }],
+      patterns: [{ group: ['**/services/api', '**/services/httpClient', '**/services/ownServer'], allowTypeImports: true, message: OWN_SERVER }],
+    }],
     'react-hooks/rules-of-hooks': 'error',
 
     // Downgrade or silence noisy rules for a never-linted codebase
@@ -46,6 +59,16 @@ module.exports = {
     'prefer-const': 'warn',
   },
   overrides: [
+    {
+      files: [
+        'src/services/**', 'src/model/server.ts', '**/__tests__/**', '**/*.test.*', 'src/test/**',
+        // What a host doesn't load talks to our server itself.
+        'src/plugins/{ai-assistance,auth,git,remote-fs,reverse-engineer}/**',
+        'src/plugins/{data-dictionary,search}/services/**',
+        ...OF_OUR_SERVER,
+      ],
+      rules: { '@typescript-eslint/no-restricted-imports': 'off' },
+    },
     { files: ['src/navigation.tsx', 'src/main.tsx', '**/__tests__/**', '**/*.test.*'], rules: { 'no-restricted-imports': 'off' } },
   ],
   ignorePatterns: [

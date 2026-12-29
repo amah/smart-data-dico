@@ -11,7 +11,6 @@ export const DICTIONARY_SERVICE_TOKEN = Symbol('DictionaryService');
 export const ENTITY_SERVICE_TOKEN = Symbol('EntityService');
 export const MICROSERVICE_SERVICE_TOKEN = Symbol('MicroserviceService');
 export const DIAGRAM_SERVICE_TOKEN = Symbol('DiagramService');
-export const SEARCH_SERVICE_TOKEN = Symbol('SearchService');
 export const AUTH_SERVICE_TOKEN = Symbol('AuthService');
 
 /**
@@ -47,28 +46,6 @@ export const PUBLISH_SERVICE_TOKEN = Symbol('PublishService');
  * through Redux instead of axios.
  */
 export const STORE_FS_TOKEN = Symbol('StoreFs');
-
-/**
- * DI token for the StereotypeService.
- *
- * First domain service token from #155's catalog to be both declared AND
- * resolved (the legacy `DICTIONARY_SERVICE_TOKEN` etc. above are declared
- * but not yet wired). Pattern A facade per #155 — reads via Store FS
- * selectors, writes via the legacy REST shim while the framework's
- * JSON-vs-YAML round-trip gap (Risk 1) is unresolved.
- */
-export const STEREOTYPE_SERVICE_TOKEN = Symbol('StereotypeService');
-
-/**
- * DI token for the IntegrityService.
- *
- * Pattern B per #155 catalog: a REST wrapper around the computed
- * `GET /api/integrity` endpoint (validation + constraints + rules — see
- * CLAUDE.md "Validation / Constraint / Rule" trinity). Owned by the
- * `data-dictionary` plugin; constructed and provided in
- * `dataDictionaryPlugin.initialize`.
- */
-export const INTEGRITY_SERVICE_TOKEN = Symbol('IntegrityService');
 
 /**
  * DI token for the DiffService.
@@ -114,25 +91,3 @@ export const IMPORT_EXPORT_SERVICE_TOKEN = Symbol('ImportExportService');
  */
 export const AI_SERVICE_TOKEN = Symbol('AIService');
 
-/**
- * DI token for the CaseService.
- *
- * Pattern B per #161: a REST wrapper around the `/api/cases/**` endpoints.
- * Owned by the `data-dictionary` plugin; constructed and provided in
- * `dataDictionaryPlugin.initialize` as an eager `useValue` (same shape as
- * `INTEGRITY_SERVICE_TOKEN`).
- */
-export const CASE_SERVICE_TOKEN = Symbol('CaseService');
-
-/**
- * DI token for the RuleService.
- *
- * Pattern B per #161: a REST wrapper around the `/api/rules/**` and
- * `/api/entities/:uuid/rules` endpoints. Owned by the `data-dictionary`
- * plugin; constructed and provided in `dataDictionaryPlugin.initialize` as
- * an eager `useValue` (same shape as `INTEGRITY_SERVICE_TOKEN`).
- */
-export const RULE_SERVICE_TOKEN = Symbol('RuleService');
-
-/** Storage-backed project and package business documentation service. */
-export const DOCUMENTATION_SERVICE_TOKEN = Symbol('DocumentationService');

@@ -8,7 +8,7 @@
  */
 
 import { useState, useCallback, useEffect, type ReactNode } from 'react';
-import { servicesApi } from '../services/api';
+import { useAnswer } from '../model/hooks';
 import { useCommand } from '../kernel/useCommand';
 import type {
   DdlOperation,
@@ -123,11 +123,12 @@ const formatPhysicalConstraintSide = (side: ConstraintDiff['model']): string => 
   return [side.kind, side.columns?.length ? `(${side.columns.join(', ')})` : undefined].filter(Boolean).join(' ');
 };
 
+const NO_PACKAGES: string[] = [];
 const ALL = '__all__';
 
 export default function PhysicalDiffPage() {
   const run = useCommand();
-  const [services, setServices] = useState<string[]>([]);
+  const { answer: services = NO_PACKAGES } = useAnswer('packages.names', []);
   const [service, setService] = useState('');
   const [sql, setSql] = useState('');
   const [singleSourceType, setSingleSourceType] = useState<'ddl' | 'live'>('ddl');
@@ -144,10 +145,6 @@ export default function PhysicalDiffPage() {
   const [impactLoading, setImpactLoading] = useState(false);
   const [migrationFormat, setMigrationFormat] = useState<MigrationFormat>('sql');
   const [skipDestructive, setSkipDestructive] = useState(true);
-
-  useEffect(() => {
-    servicesApi.getAllServices().then((data: any) => setServices(data.data || [])).catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (service !== ALL || services.length === 0) return;

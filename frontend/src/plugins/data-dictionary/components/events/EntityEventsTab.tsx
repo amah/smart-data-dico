@@ -10,14 +10,17 @@
  */
 
 import { useState, useCallback } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Entity, Event, Attribute } from '../../../../types';
-import { eventsApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
+import { errorTexts } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon, Input } from '../../../../components/ui';
 
 interface EntityEventsTabProps {
   entity: Entity;
   events: Event[];
-  onEventsChanged: () => void;
+  /** After a save. What is shown is read again without it. */
+  onEventsChanged?: () => void;
 }
 
 // ── Event side panel ──────────────────────────────────────────────────────────
@@ -26,7 +29,7 @@ interface EventPanelProps {
   event: Event | null;
   entityUuid: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }
 
 /** Editor row — free-form name/type strings (cast to Attribute on save). */
@@ -61,20 +64,14 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
         payload: payloadAttrs.length > 0 ? payloadAttrs : undefined,
       };
       if (isNew) {
-        await eventsApi.create(body);
+        await model().save('events.add', [body]);
       } else if (event) {
-        await eventsApi.update(event.uuid, body);
+        await model().save('events.save', [event.uuid, body], event);
       }
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { errors?: { message: string }[]; message?: string } }; message?: string };
-      setError(
-        err.response?.data?.errors?.map((x) => x.message).join(' ') ||
-          err.response?.data?.message ||
-          err.message ||
-          'Failed to save event',
-      );
+      setError(errorTexts(e, 'Failed to save event').join(' '));
     } finally {
       setSaving(false);
     }
@@ -169,8 +166,8 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
     if (!confirm(`Delete event "${event.name}"? This cannot be undone.`)) return;
     setDeleting(event.uuid);
     try {
-      await eventsApi.delete(event.uuid);
-      onEventsChanged();
+      await model().save('events.delete', [event.uuid]);
+      onEventsChanged?.();
     } catch (e) {
       console.error('Failed to delete event:', e);
     } finally {
@@ -181,9 +178,11 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: 16, position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button size="sm" variant="primary" icon="plus" onClick={() => setSelectedEvent('new')}>
-          New event
-        </Button>
+        <Only may="events.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setSelectedEvent('new')}>
+            New event
+          </Button>
+        </Only>
       </div>
 
       {events.length === 0 && (
@@ -217,16 +216,18 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
               {event.description && (
                 <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)', flex: 2 }}>{event.description}</span>
               )}
-              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                <Button size="sm" variant="ghost" icon="edit" onClick={() => setSelectedEvent(event)} />
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon="close"
-                  disabled={deleting === event.uuid}
-                  onClick={() => handleDelete(event)}
-                />
-              </div>
+              <Only may="events.save">
+                <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                  <Button size="sm" variant="ghost" icon="edit" onClick={() => setSelectedEvent(event)} />
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon="close"
+                    disabled={deleting === event.uuid}
+                    onClick={() => handleDelete(event)}
+                  />
+                </div>
+              </Only>
             </div>
           ))}
         </div>

@@ -33,6 +33,7 @@ class StorageRegistry {
     if (!this.backend) throw new Error('STORAGE_BACKEND not registered. server.ts must call storageRegistry.setBackend() at startup.');
     return this.backend;
   }
+  isBackend(b: IStorageBackend): boolean { return this.backend === b; }
   setQuery(q: IDictionaryQuery): void { this.query = q; }
   getQuery(): IDictionaryQuery | undefined { return this.query; }
 

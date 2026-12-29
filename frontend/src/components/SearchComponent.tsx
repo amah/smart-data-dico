@@ -1,17 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useSelector } from 'react-redux';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '../navigation';
-import { servicesApi, stereotypeApi } from '../services/api';
-import { useCommand } from '../kernel/useCommand';
-import { useService } from '../kernel/useService';
-import type { StoreFileSystemFacade } from '@hamak/ui-store';
-import type { FileNode } from '@hamak/ui-store/api';
-import { STORE_FS_TOKEN } from '../kernel/tokens';
+import { useAnswer } from '../model/hooks';
 import { SEARCH_KINDS, type SearchKind } from '../plugins/search/kinds';
 import type { SearchFilters } from '../plugins/search/services/SearchService';
-import type { SearchResultFileContent, SearchCommandResult } from '../plugins/search/searchPlugin';
-import type { SearchResult, Stereotype } from '../types';
-import type { RootState } from '../kernel/bootstrap';
+import type { SearchResult } from '../types';
 
 const TYPE_BADGES: Record<string, string> = {
   entity: 'badge-primary',
@@ -24,73 +16,36 @@ const TYPE_BADGES: Record<string, string> = {
 /** Documentation has its own page. */
 const FILTER_KINDS = (Object.keys(SEARCH_KINDS) as SearchKind[]).filter((kind) => kind !== 'document' && kind !== 'documentation-chunk');
 
+const NO_RESULTS: SearchResult[] = [];
+
 const SearchComponent = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
-  const run = useCommand();
-  const storeFs = useService<StoreFileSystemFacade<RootState>>(STORE_FS_TOKEN);
 
   const [query, setQuery] = useState(initialQuery);
-  // currentPath holds the Store FS path of the most recent search-result file.
-  // null means no search has been performed yet (or the query was empty).
-  const [currentPath, setCurrentPath] = useState<string[] | null>(null);
+  // What is searched is in the address.
+  const wanted: SearchFilters = {};
+  for (const key of ['type', 'service', 'stereotype', 'hasMetadata'] as const) {
+    const value = searchParams.get(key);
+    if (value && value !== 'all') wanted[key] = value;
+  }
+  const { answer, refusal, refresh } = useAnswer('search.results', initialQuery.trim() ? [initialQuery, ...(Object.keys(wanted).length ? [wanted] : [])] as [string, SearchFilters?] : undefined);
+  const results = answer ?? NO_RESULTS;
+  const loading = !!initialQuery.trim() && !answer && !refusal;
+  const error = answer ? null : refusal?.reason;
   const [focusedIdx, setFocusedIdx] = useState(-1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Derive the result file selector from the current path (memoised to avoid
-  // re-creating the selector on every render). Returns undefined while no
-  // search has run (currentPath === null). Cookbook §2.
-  const fileSelector = useMemo(
-    () => (currentPath ? storeFs.createFileSelector(currentPath) : null),
-    [storeFs, currentPath],
-  );
-  const file = useSelector<RootState, FileNode<SearchResultFileContent> | undefined>(
-    (state) => (fileSelector ? (fileSelector(state) as FileNode<SearchResultFileContent> | undefined) : undefined),
-  );
-  const results: SearchResult[] = file?.content?.response.data ?? [];
   const [filters, setFilters] = useState({
     type: searchParams.get('type') || 'all',
     service: searchParams.get('service') || 'all',
     stereotype: searchParams.get('stereotype') || 'all',
     hasMetadata: searchParams.get('hasMetadata') || '',
   });
-  const [availableServices, setAvailableServices] = useState<string[]>([]);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
+  const { answer: availableServices = [] } = useAnswer('packages.names', []);
+  const { answer: stereotypes = [] } = useAnswer('stereotypes.all', ['entity']);
 
-  useEffect(() => {
-    servicesApi.getAllServices().then((r) => setAvailableServices(r.data)).catch(() => {});
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (initialQuery) performSearch(initialQuery);
-  }, [initialQuery]);
-
-  const performSearch = async (searchQuery: string) => {
-    if (!searchQuery.trim()) { setCurrentPath(null); return; }
-
-    try {
-      setLoading(true);
-      setError(null);
-      const backendFilters: SearchFilters = {};
-      if (filters.type !== 'all') backendFilters.type = filters.type;
-      if (filters.service !== 'all') backendFilters.service = filters.service;
-      if (filters.stereotype !== 'all') backendFilters.stereotype = filters.stereotype;
-      if (filters.hasMetadata) backendFilters.hasMetadata = filters.hasMetadata;
-
-      const { path } = await run('search.search', {
-        query: searchQuery,
-        filters: Object.keys(backendFilters).length > 0 ? backendFilters : undefined,
-      }) as SearchCommandResult;
-      setCurrentPath(path);
-    } catch (err) {
-      setError('Failed to perform search.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Back and forward change the address, not the field.
+  useEffect(() => setQuery(initialQuery), [initialQuery]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +55,7 @@ const SearchComponent = () => {
     if (filters.stereotype !== 'all') params.stereotype = filters.stereotype;
     if (filters.hasMetadata) params.hasMetadata = filters.hasMetadata;
     setSearchParams(params);
-    performSearch(query);
+    if (query === initialQuery) void refresh();
   };
 
   const handleFilterChange = (key: string, value: string) => {
@@ -213,7 +168,7 @@ const SearchComponent = () => {
             <span className="loading loading-spinner loading-lg" />
           </div>
         ) : error ? (
-          <div className="alert alert-error"><span>{error}</span></div>
+          <div className="alert alert-error"><span>Failed to perform search. {error}</span></div>
         ) : results.length === 0 && initialQuery ? (
           <div className="alert alert-info">
             <span>No results found for "{initialQuery}". Try a different search term or adjust filters.</span>
@@ -242,7 +197,7 @@ const SearchComponent = () => {
                     >
                       <td>
                         <span className={`badge badge-sm ${TYPE_BADGES[result.type] || 'badge-ghost'}`}>
-                          {SEARCH_KINDS[result.type] ?? result.type}
+                          {SEARCH_KINDS[result.type as SearchKind] ?? result.type}
                         </span>
                       </td>
                       <td className="font-mono font-medium">{highlightText(result.name, query)}</td>

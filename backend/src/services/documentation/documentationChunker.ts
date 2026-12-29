@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '../../utils/sha256.js';
 import type { Documentation, DocumentationChunk } from '../../models/Documentation.js';
 
 export const DEFAULT_DOCUMENTATION_CHUNK_TARGET_TOKENS = 900;
@@ -244,7 +244,7 @@ export function chunkDocumentation(
         anchor,
         content,
         sequence: chunks.length,
-        contentHash: createHash('sha256').update(content.replace(/\s+/g, ' ').trim()).digest('hex'),
+        contentHash: sha256(content.replace(/\s+/g, ' ').trim()),
         tokenEstimate: tokenEstimate(content),
         audience: document.audience ?? [],
         tags: document.tags ?? [],

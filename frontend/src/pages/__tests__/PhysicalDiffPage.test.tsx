@@ -198,7 +198,7 @@ describe('PhysicalDiffPage — single-service DDL flow (criterion #13a)', () => 
     // Wait for services to populate.
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {
@@ -219,7 +219,7 @@ describe('PhysicalDiffPage — single-service DDL flow (criterion #13a)', () => 
 
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {
@@ -243,7 +243,7 @@ describe('PhysicalDiffPage — single-service DDL flow (criterion #13a)', () => 
 
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {
@@ -269,7 +269,7 @@ describe('PhysicalDiffPage — single-service DDL flow (criterion #13a)', () => 
 
   it('supports live introspection for a single service', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('combobox').querySelectorAll('option').length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'user-service' })).toBeInTheDocument());
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user-service' } });
     await waitFor(() => expect(screen.getByText('Live (postgres)')).toBeInTheDocument());
     fireEvent.click(screen.getByLabelText(/Live \(postgres\)/i));
@@ -286,7 +286,7 @@ describe('PhysicalDiffPage — single-service DDL flow (criterion #13a)', () => 
 
   it('builds and displays a migration impact preview', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('combobox').querySelectorAll('option').length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'user-service' })).toBeInTheDocument());
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user-service' } });
     fireEvent.change(screen.getByPlaceholderText(/Paste SQL DDL/i), { target: { value: 'CREATE TABLE users (id INT);' } });
     fireEvent.click(screen.getByRole('button', { name: /^Compare$/i }));
@@ -307,7 +307,7 @@ describe('PhysicalDiffPage — all-services flow (criterion #13b)', () => {
 
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {
@@ -330,7 +330,7 @@ describe('PhysicalDiffPage — all-services flow (criterion #13b)', () => {
 
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {
@@ -366,7 +366,7 @@ describe('PhysicalDiffPage — all-services flow (criterion #13b)', () => {
 
     await waitFor(() => {
       const select = screen.getByRole('combobox');
-      expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
+      expect(select.querySelector('option[value="user-service"]')).not.toBeNull();
     });
 
     fireEvent.change(screen.getByRole('combobox'), {

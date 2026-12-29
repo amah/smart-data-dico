@@ -1,5 +1,4 @@
 // backend/src/storage/memory/InMemoryStorageBackend.ts
-import { EventEmitter } from 'events';
 import type { IStorageBackend, ChangeObservable } from '../contract/IStorageBackend.js';
 import type {
   WorkspaceId, Path, Bytes, WriteOpts, WriteResult,
@@ -18,8 +17,8 @@ import { BackendError, NotFoundError } from '../contract/errors.js';
  * are implicit — a "directory" exists iff any stored path starts with
  * `${dir}/`. `mkdir` records the directory so empty dirs are observable.
  *
- * `subscribe()` is implemented via a per-workspace Node EventEmitter with
- * prefix filtering. Workspace-lifecycle methods stay throwing — they are
+ * `subscribe()` calls the listeners of the workspace, with prefix
+ * filtering. Workspace-lifecycle methods stay throwing — they are
  * deferred to #169 (per-user worktrees). Capabilities honestly report
  * `versionControl: false` and `branches: false`.
  *
@@ -33,13 +32,26 @@ export class InMemoryStorageBackend implements IStorageBackend {
   readonly dirs = new Map<string, Set<string>>();
   private readonly now = () => new Date();
 
-  // ── Per-workspace EventEmitter for subscribe() ──────────────────────────
-  private readonly emitters = new Map<string, EventEmitter>();
-  private emitterFor(ws: WorkspaceId): EventEmitter {
+  private readonly listeners = new Map<string, Set<(event: ChangeEvent) => void>>();
+  private listenersOf(ws: WorkspaceId): Set<(event: ChangeEvent) => void> {
     const key = String(ws);
-    let e = this.emitters.get(key);
-    if (!e) { e = new EventEmitter(); this.emitters.set(key, e); }
-    return e;
+    let set = this.listeners.get(key);
+    if (!set) { set = new Set(); this.listeners.set(key, set); }
+    return set;
+  }
+
+  /** When each file got the content it has, so that a reader can tell what changed. Files can be put into `files` directly. */
+  private readonly times = new Map<string, { bytes: Bytes; at: Date }>();
+  private lastTime = 0;
+  private timeOf(ws: WorkspaceId, path: string, bytes: Bytes): Date {
+    const key = `${ws}:${path}`;
+    const known = this.times.get(key);
+    if (known?.bytes === bytes) return known.at;
+    // Never the same one twice for a file.
+    this.lastTime = Math.max(Date.now(), this.lastTime + 1);
+    const at = new Date(this.lastTime);
+    this.times.set(key, { bytes, at });
+    return at;
   }
 
   // ── Internal helpers ─────────────────────────────────────────────────────
@@ -79,7 +91,7 @@ export class InMemoryStorageBackend implements IStorageBackend {
         out.set(name, {
           name, path: pathOf(childPath), isDirectory: isDir,
           size: isDir ? 0 : (this.bucket(ws).get(childPath)?.length ?? 0),
-          updatedAt: this.now(),
+          updatedAt: isDir ? this.now() : this.timeOf(ws, childPath, this.bucket(ws).get(childPath)!),
         });
       }
     }
@@ -99,10 +111,11 @@ export class InMemoryStorageBackend implements IStorageBackend {
     const c = this.canon(path);
     const v = this.bucket(ws).get(c);
     if (v !== undefined) {
-      return { path, isDirectory: false, size: v.length, createdAt: this.now(), updatedAt: this.now(), etag: `${v.length}` };
+      const at = this.timeOf(ws, c, v);
+      return { path, isDirectory: false, size: v.length, createdAt: at, updatedAt: at, etag: `${v.length}` };
     }
     // Directory check
-    if (this.dirSet(ws).has(c) || [...this.bucket(ws).keys()].some(k => k.startsWith(c + '/'))) {
+    if (c === '' || this.dirSet(ws).has(c) || [...this.bucket(ws).keys()].some(k => k.startsWith(c + '/'))) {
       return { path, isDirectory: true, size: 0, createdAt: this.now(), updatedAt: this.now(), etag: '0' };
     }
     throw new NotFoundError(ws, path);
@@ -113,20 +126,22 @@ export class InMemoryStorageBackend implements IStorageBackend {
     const c = this.canon(path);
     const existed = this.bucket(ws).has(c);
     this.bucket(ws).set(c, bytes);
-    const result: WriteResult = { path, size: bytes.length, etag: `${bytes.length}`, updatedAt: this.now() };
+    const result: WriteResult = { path, size: bytes.length, etag: `${bytes.length}`, updatedAt: this.timeOf(ws, c, bytes) };
     const event: ChangeEvent = { workspace: ws, path, kind: existed ? 'modified' : 'created', at: result.updatedAt };
-    this.emitterFor(ws).emit('change', event);
+    for (const tell of [...this.listenersOf(ws)]) tell(event);
     return result;
   }
 
   async delete(ws: WorkspaceId, path: Path): Promise<void> {
     const c = this.canon(path);
     if (!this.bucket(ws).delete(c)) {
-      // permissive: also drop a recorded empty dir if present
-      if (!this.dirSet(ws).delete(c)) throw new NotFoundError(ws, path);
+      // A folder goes with what is in it, as on a disk.
+      const inside = [this.bucket(ws), this.dirSet(ws)].flatMap((all) => [...all.keys()].filter((k) => k === c || k.startsWith(`${c}/`)).map((k) => [all, k] as const));
+      if (inside.length === 0) throw new NotFoundError(ws, path);
+      inside.forEach(([all, k]) => all.delete(k));
     }
     const event: ChangeEvent = { workspace: ws, path, kind: 'deleted', at: this.now() };
-    this.emitterFor(ws).emit('change', event);
+    for (const tell of [...this.listenersOf(ws)]) tell(event);
   }
 
   async mkdir(ws: WorkspaceId, path: Path, _parents?: boolean): Promise<void> {
@@ -136,7 +151,7 @@ export class InMemoryStorageBackend implements IStorageBackend {
 
   // ── Change notification ──────────────────────────────────────────────────
   subscribe(ws: WorkspaceId, path: Path): ChangeObservable {
-    const emitter = this.emitterFor(ws);
+    const listeners = this.listenersOf(ws);
     const prefix = this.canon(path);
     return {
       subscribe(observer: (event: ChangeEvent) => void) {
@@ -144,8 +159,8 @@ export class InMemoryStorageBackend implements IStorageBackend {
           const epc = String(event.path).split('/').filter(Boolean).join('/');
           if (prefix === '' || epc === prefix || epc.startsWith(prefix + '/')) observer(event);
         };
-        emitter.on('change', handler);
-        return { unsubscribe() { emitter.off('change', handler); } };
+        listeners.add(handler);
+        return { unsubscribe() { listeners.delete(handler); } };
       },
     };
   }

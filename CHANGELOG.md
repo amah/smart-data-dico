@@ -7,16 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.0.0] — 2026-12-29
+## [2.0.0] — 2026-12-30
 
 **Before you upgrade a server** (`PROFILE=team` or `server`): set `JWT_SECRET`, add accounts, and give
 scripts a login, see Security below. On your own computer nothing is needed. Projects in the earlier
 format open as before; convert them when you want to.
 
 ### Added
+- **`@hamak/smart-data-dico-uml`**, a package that reads, checks and writes the UML files without
+  the app. Its `engine` also answers everything the pages ask and change, from the texts of a project
+  and without a server.
+- **`@hamak/smart-data-dico-ui`**, the pages as a plugin for an application built on `@hamak`.
+  The application answers what they ask, and gets neither our server's parts nor ELK.
+- **Pages are loaded when they are opened**, so the app starts with much less to download.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
-  Its styles (`host.css`) change nothing around it.
+  Its styles (`host.css`) change nothing around it. The pages ask and change the model through
+  one list of operations, which the application can answer itself, without our server. What it
+  doesn't offer isn't shown, and it can refuse a save when someone else changed the same element.
+- **Buttons that change something are hidden from viewers**, who were refused only after pressing them.
+- **Side panels say why a save failed**, and a save no longer puts back older values of fields
+  that weren't edited.
 - **UML as the format of the model.** New projects are stored as UML 2.5.1 in
   YAML: classes, associations, data types, operations, signals and state
   machines. Projects in the earlier format still open and can be converted,
@@ -72,6 +83,10 @@ format open as before; convert them when you want to.
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
+- **A new attribute can be saved from its full form** again.
+- **Submit, approve and return** say why they were refused.
+- **What changed in the first version** can be shown again, instead of an error.
+- **Large projects open faster**: about 40% less time to read the files, by a better build of the YAML library.
 - **The Docker image** is built like the npm package, runs Node 24 and has Git, so versions work in it.
 - **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
   with accounts.

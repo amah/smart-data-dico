@@ -5,25 +5,24 @@
  * (matching the DerivedTypesPage save grammar — edits stay local until
  * the user clicks the section's Save, which writes the whole list back):
  *
- *   - Named styles  → configApi.putElementStyles(styles)
- *   - Style rules   → configApi.putStyleRules(rules) (style select is
+ *   - Named styles  → settings.saveElementStyles
+ *   - Style rules   → settings.saveStyleRules (style select is
  *                     populated from the named-style names)
- *   - Shapes        → configApi.putShapes(shapes)
+ *   - Shapes        → settings.saveShapes
  *
- * The PUT endpoints answer 400 { message, errors[] } on validation
- * failure; those errors are surfaced inline under the section header.
+ * Each mistake a save is refused for is surfaced inline under the section header.
  */
 
 import { lookKey, lookRoot } from '../look';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  configApi,
-  type ElementStyle,
-  type StyleRule,
-} from '../services/api';
-import { emphasisLevel } from '../utils/elementStyle';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMay } from '../hooks/useCanEdit';
+import type { ChangeName } from '../model/operations';
+import { useEdited } from '../hooks/useEdited';
+import { useAnswer } from '../model/hooks';
+import { model } from '../model/access';
+import { emphasisLevel, type ElementStyle, type StyleRule } from '../utils/elementStyle';
+import { errorTexts } from '../utils/errorText';
 import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
-import { apiErrorDetail } from '../utils/apiErrorDetail';
 import {
   Button,
   Chip,
@@ -62,13 +61,24 @@ export function resetStyleToFactory(style: ElementStyle): ElementStyle {
   return factory ? { ...factory } : style;
 }
 
-const ElementStylesPage = () => {
-  const [styles, setStyles] = useState<ElementStyle[]>([]);
-  const [rules, setRules] = useState<StyleRule[]>([]);
-  const [loading, setLoading] = useState(true);
+const NO_STYLES: ElementStyle[] = [];
+const NO_RULES: StyleRule[] = [];
+const NO_SHAPES: DiagramShape[] = [];
 
-  const [stylesDirty, setStylesDirty] = useState(false);
-  const [rulesDirty, setRulesDirty] = useState(false);
+const ElementStylesPage = () => {
+  const storedStyles = useAnswer('settings.elementStyles', []);
+  const storedRules = useAnswer('settings.styleRules', []);
+  const storedShapes = useAnswer('settings.shapes', []);
+  const { answer: allShapes = NO_SHAPES } = useAnswer('diagrams.shapes', []);
+  const { value: styles, from: stylesBefore, isDirty: stylesDirty, edit: setStyles, saved: stylesSaved } = useEdited(storedStyles.answer ?? NO_STYLES);
+  const { value: rules, from: rulesBefore, isDirty: rulesDirty, edit: setRules, saved: rulesSaved } = useEdited(storedRules.answer ?? NO_RULES);
+  // The project's own shapes can be changed here; those of profiles can only be used.
+  const { value: shapes, from: shapesBefore, isDirty: shapesDirty, edit: setShapes, saved: shapesSaved } = useEdited(storedShapes.answer ?? NO_SHAPES);
+  const profileShapes = allShapes.filter((x) => !(storedShapes.answer ?? shapes).some((own) => own.name === x.name));
+  const stored = [storedStyles, storedRules, storedShapes];
+  // Without what is stored, saving here would replace it with nothing.
+  const loadFailure = stored.find((one) => !one.answer && one.refusal)?.refusal?.reason ?? null;
+  const loading = stored.some((one) => !one.answer);
   const [stylesSaving, setStylesSaving] = useState(false);
   const [rulesSaving, setRulesSaving] = useState(false);
   const [stylesMessage, setStylesMessage] = useState<string | null>(null);
@@ -76,48 +86,16 @@ const ElementStylesPage = () => {
   const [stylesErrors, setStylesErrors] = useState<string[]>([]);
   const [rulesErrors, setRulesErrors] = useState<string[]>([]);
 
-  // The project's own shapes can be changed here; those of profiles can only be used.
-  const [shapes, setShapes] = useState<DiagramShape[]>([]);
-  const [profileShapes, setProfileShapes] = useState<DiagramShape[]>([]);
-  const [shapesStatus, setShapesStatus] = useState<{ dirty?: boolean; saving?: boolean; message?: string; errors?: string[] }>({});
+  const [shapesStatus, setShapesStatus] = useState<{ saving?: boolean; message?: string; errors?: string[] }>({});
   const changeShapes = (next: DiagramShape[]) => {
-    setShapes(next);
-    setShapesStatus({ dirty: true });
+    setShapes(() => next);
+    setShapesStatus({});
   };
 
+  const canChangeStyles = useMay('settings.saveElementStyles');
+  const canReset = useMay('settings.saveStyleRules') && canChangeStyles;
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-
-  // Without what is stored, saving here would replace it with nothing.
-  const [loadFailure, setLoadFailure] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadFailure(null);
-    setStylesErrors([]);
-    setRulesErrors([]);
-    try {
-      const [s, r, own, all] = await Promise.all([
-        configApi.getElementStyles(),
-        configApi.getStyleRules(),
-        configApi.getShapes(),
-        configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
-      ]);
-      setStyles(s);
-      setRules(r);
-      setShapes(own);
-      setProfileShapes(all.filter((x) => !own.some((o) => o.name === x.name)));
-      setShapesStatus({});
-      setStylesDirty(false);
-      setRulesDirty(false);
-    } catch (e) {
-      setLoadFailure(apiErrorDetail(e) ?? 'The server could not be reached.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
 
   const styleNames = useMemo(
     () => styles.map(s => s.name).filter(Boolean),
@@ -128,8 +106,7 @@ const ElementStylesPage = () => {
 
   const addStyle = () => {
     const next: ElementStyle = { name: `style-${styles.length + 1}` };
-    setStyles([...styles, next]);
-    setStylesDirty(true);
+    setStyles(() => [...styles, next]);
   };
 
   const updateStyle = (idx: number, patch: Partial<ElementStyle>) => {
@@ -139,19 +116,16 @@ const ElementStylesPage = () => {
       if (patch.default === true && s.default) return { ...s, default: false };
       return s;
     }));
-    setStylesDirty(true);
   };
 
   const removeStyle = (idx: number) => {
     setStyles(prev => prev.filter((_, i) => i !== idx));
-    setStylesDirty(true);
   };
 
   // Revert one style to its factory definition (matched by name). Replaces the
   // whole entry so fields the factory lacks are dropped — a merge wouldn't clear them.
   const resetStyle = (idx: number) => {
     setStyles(prev => prev.map((s, i) => (i === idx ? resetStyleToFactory(s) : s)));
-    setStylesDirty(true);
   };
 
   const saveStyles = async () => {
@@ -159,15 +133,12 @@ const ElementStylesPage = () => {
     setStylesErrors([]);
     setStylesMessage(null);
     try {
-      const saved = await configApi.putElementStyles(styles);
-      setStyles(saved);
+      await model().save('settings.saveElementStyles', [styles], stylesBefore);
+      stylesSaved(styles);
       setStylesMessage('Saved.');
-      setStylesDirty(false);
       setTimeout(() => setStylesMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setStylesErrors(resp.errors);
-      else setStylesErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setStylesErrors(errorTexts(e, 'Save failed'));
     } finally {
       setStylesSaving(false);
     }
@@ -181,18 +152,15 @@ const ElementStylesPage = () => {
       pattern: '',
       style: styleNames[0] || '',
     };
-    setRules([...rules, next]);
-    setRulesDirty(true);
+    setRules(() => [...rules, next]);
   };
 
   const updateRule = (idx: number, patch: Partial<StyleRule>) => {
     setRules(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-    setRulesDirty(true);
   };
 
   const removeRule = (idx: number) => {
     setRules(prev => prev.filter((_, i) => i !== idx));
-    setRulesDirty(true);
   };
 
   const saveRules = async () => {
@@ -200,15 +168,12 @@ const ElementStylesPage = () => {
     setRulesErrors([]);
     setRulesMessage(null);
     try {
-      const saved = await configApi.putStyleRules(rules);
-      setRules(saved);
+      await model().save('settings.saveStyleRules', [rules], rulesBefore);
+      rulesSaved(rules);
       setRulesMessage('Saved.');
-      setRulesDirty(false);
       setTimeout(() => setRulesMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setRulesErrors(resp.errors);
-      else setRulesErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setRulesErrors(errorTexts(e, 'Save failed'));
     } finally {
       setRulesSaving(false);
     }
@@ -217,14 +182,14 @@ const ElementStylesPage = () => {
   // ──────────────── Shapes ────────────────
 
   const saveShapes = async () => {
-    setShapesStatus({ dirty: true, saving: true });
+    setShapesStatus({ saving: true });
     try {
-      setShapes(await configApi.putShapes(shapes));
+      await model().save('settings.saveShapes', [shapes], shapesBefore);
+      shapesSaved(shapes);
       setShapesStatus({ message: 'Saved.' });
       setTimeout(() => setShapesStatus((s) => ({ ...s, message: undefined })), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      setShapesStatus({ dirty: true, errors: resp?.errors ?? [resp?.message || e?.message || 'Save failed'] });
+    } catch (e) {
+      setShapesStatus({ errors: errorTexts(e, 'Save failed') });
     }
   };
   const known = [...profileShapes, ...shapes];
@@ -240,18 +205,15 @@ const ElementStylesPage = () => {
     setStylesMessage(null);
     setRulesMessage(null);
     try {
-      const savedStyles = await configApi.putElementStyles(FACTORY_STYLES);
-      const savedRules = await configApi.putStyleRules(FACTORY_RULES);
-      setStyles(savedStyles);
-      setRules(savedRules);
-      setStylesDirty(false);
-      setRulesDirty(false);
+      await model().save('settings.saveElementStyles', [FACTORY_STYLES]);
+      await model().save('settings.saveStyleRules', [FACTORY_RULES]);
+      stylesSaved(styles);
+      rulesSaved(rules);
       setStylesMessage('Reset to defaults.');
       setTimeout(() => setStylesMessage(null), 2500);
       setConfirmingReset(false);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      setStylesErrors(resp?.errors ?? [resp?.message || e?.message || 'Reset failed']);
+    } catch (e) {
+      setStylesErrors(errorTexts(e, 'Reset failed'));
     } finally {
       setResetting(false);
     }
@@ -263,7 +225,7 @@ const ElementStylesPage = () => {
     return (
       <div role="alert" className="flex flex-col items-start gap-3" style={{ padding: 12 }}>
         <p style={{ margin: 0 }}>The element styles could not be loaded. {loadFailure}</p>
-        <Button onClick={load}>Try again</Button>
+        <Button onClick={() => stored.forEach((one) => { void one.refresh(); })}>Try again</Button>
       </div>
     );
   }
@@ -285,7 +247,7 @@ const ElementStylesPage = () => {
         </div>
         {/* Reset to factory defaults — inline two-step confirm (destructive: replaces
             every style + rule with the starter palette). */}
-        {confirmingReset ? (
+        {!canReset ? null : confirmingReset ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)' }}>Replace all styles &amp; rules?</span>
             <Button size="sm" variant="secondary" onClick={() => setConfirmingReset(false)} disabled={resetting}>Cancel</Button>
@@ -302,6 +264,7 @@ const ElementStylesPage = () => {
 
       {/* ── Named styles ── */}
       <SectionCard
+        may="settings.saveElementStyles"
         title="Named styles"
         hint="Reusable visual definitions referenced by style rules and explicit overrides."
         dirty={stylesDirty}
@@ -334,9 +297,10 @@ const ElementStylesPage = () => {
 
       {/* ── Shapes ── */}
       <SectionCard
+        may="settings.saveShapes"
         title="Shapes"
         hint="Your own outlines, for the shape or icon of a style. UML's are built in, and profiles can bring more."
-        dirty={!!shapesStatus.dirty}
+        dirty={shapesDirty}
         message={shapesStatus.message ?? null}
         saving={!!shapesStatus.saving}
         onSave={saveShapes}
@@ -362,6 +326,7 @@ const ElementStylesPage = () => {
 
       {/* ── Style rules ── */}
       <SectionCard
+        may="settings.saveStyleRules"
         title="Style rules"
         hint="First matching rule wins. The style must be one of the named styles above."
         dirty={rulesDirty}
@@ -397,6 +362,7 @@ const ElementStylesPage = () => {
 // ──────────────── Section card ────────────────
 
 interface SectionCardProps {
+  may: ChangeName;
   title: string;
   hint?: string;
   dirty: boolean;
@@ -410,8 +376,10 @@ interface SectionCardProps {
 }
 
 const SectionCard = ({
-  title, hint, dirty, message, saving, onSave, onAdd, addLabel, errors, children,
-}: SectionCardProps) => (
+  title, hint, dirty, message, saving, onSave, onAdd, addLabel, errors, may, children,
+}: SectionCardProps) => {
+  const canSave = useMay(may);
+  return (
   <section
     style={{
       background: 'var(--bg-raised)',
@@ -436,10 +404,12 @@ const SectionCard = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {dirty && <Chip tone="warning" soft>unsaved</Chip>}
         {message && <Chip tone="success" soft>{message}</Chip>}
-        <Button size="sm" variant="secondary" icon="plus" onClick={onAdd}>{addLabel}</Button>
-        <Button size="sm" variant="primary" icon="check" onClick={onSave} disabled={saving || !dirty}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
+        {canSave && <>
+          <Button size="sm" variant="secondary" icon="plus" onClick={onAdd}>{addLabel}</Button>
+          <Button size="sm" variant="primary" icon="check" onClick={onSave} disabled={saving || !dirty}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </>}
       </div>
     </div>
 
@@ -464,9 +434,10 @@ const SectionCard = ({
       </div>
     )}
 
-    {children}
+    <fieldset disabled={!canSave} className="min-w-0">{children}</fieldset>
   </section>
-);
+  );
+};
 
 const Muted = ({ children }: { children: ReactNode }) => (
   <div style={{ padding: '10px 2px', fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Rule, RuleSeverityValue, RuleEnforcement, Attribute } from '../../../../types';
 import RuleEditor from './RuleEditor';
 import { formatRuleName } from '../../../../utils/formatRuleName';
@@ -11,8 +12,6 @@ interface EntityRulesListProps {
   attributes: Attribute[];
   /** All rules touching the entity. */
   rules: Rule[];
-  /** Called after a rule is created / edited / deleted so the parent can refetch. */
-  onRulesChanged?: () => void;
 }
 
 const severityRank: Record<RuleSeverityValue, number> = { error: 0, warning: 1, info: 2 };
@@ -45,7 +44,6 @@ const EntityRulesList = ({
   entityName,
   attributes,
   rules,
-  onRulesChanged,
 }: EntityRulesListProps) => {
   const [editorRule, setEditorRule] = useState<Rule | null>(null);
   const [creating, setCreating] = useState(false);
@@ -88,7 +86,6 @@ const EntityRulesList = ({
   const handleEditorSaved = () => {
     setEditorRule(null);
     setCreating(false);
-    onRulesChanged?.();
   };
 
   return (
@@ -104,12 +101,14 @@ const EntityRulesList = ({
             )}
           </div>
         </div>
-        <button
-          className="btn btn-sm btn-primary"
-          onClick={() => setCreating(true)}
-        >
-          + New Rule
-        </button>
+        <Only may="rules.add">
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => setCreating(true)}
+          >
+            + New Rule
+          </button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -184,12 +183,14 @@ const EntityRulesList = ({
                 )}
 
                 <div className="card-actions justify-end mt-2">
-                  <button
-                    className="btn btn-xs btn-ghost"
-                    onClick={() => setEditorRule(rule)}
-                  >
-                    Edit
-                  </button>
+                  <Only may="rules.save">
+                    <button
+                      className="btn btn-xs btn-ghost"
+                      onClick={() => setEditorRule(rule)}
+                    >
+                      Edit
+                    </button>
+                  </Only>
                 </div>
               </div>
             </div>

@@ -5,12 +5,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from '../../../../navigation';
-import type { Attribute, CaseNode, Entity, MetadataEntry, ResolvedNode } from '../../../../types';
+import type { Attribute, CaseNode, MetadataEntry, ResolvedNode } from '../../../../types';
 import { useStereotypeMetadata, setMetadataValue } from '../../../../hooks/useStereotypeMetadata';
 import type { MetadataColumn } from '../../../../hooks/useStereotypeMetadata';
 import { useStoredState } from '../../../../hooks/useStoredState';
 import InlineMetadataCell from '../../../../components/InlineMetadataCell';
-import { servicesApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
 import { Button, Chip, HeaderTools, Input, Menu, TOOL_BUTTON, TreeTable } from '../../../../components/ui';
 import type { ColumnDef, TreeTableRow } from '../../../../components/ui';
 import { buildTree, isIn, isOut, parentOf, type CaseRow, type EntityRow, type FieldRow } from './caseTree';
@@ -26,7 +26,6 @@ interface Props {
   /** What the case says about its paths, for the annotations. */
   said?: CaseNode[];
   /** Called after a metadata value is saved, so the parent can re-resolve. */
-  onMetadataUpdated?: () => void;
   onMetadataFailed?: (entityName: string) => void;
   /** Add an entity to the case, or take it out. Absent when the case can't be changed. */
   onScope?: (node: ResolvedNode, isWanted: boolean) => void;
@@ -38,7 +37,7 @@ interface Props {
   actions?: Array<{ label: string; run: () => void }>;
 }
 
-const LOCALSTORAGE_KEY = 'case-tree-table-columns';
+const LOCALSTORAGE_KEY = 'sdd-case-tree-table-columns';
 const isFieldsMode = (raw: string): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden';
 const linkClass = 'inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline';
 
@@ -48,7 +47,7 @@ const flipped = (set: Set<string>, path: string) => {
   return next;
 };
 
-export default function CaseTreeTable({ nodes, said, onMetadataUpdated, onMetadataFailed, onScope, changed, children, actions = [] }: Props) {
+export default function CaseTreeTable({ nodes, said, onMetadataFailed, onScope, changed, children, actions = [] }: Props) {
   const tree = useMemo(() => buildTree(nodes, said), [nodes, said]);
   const nodeByPath = useMemo(() => new Map(nodes.map((n) => [n.path, n])), [nodes]);
   const hasNotes = !!said?.some((n) => n.metadata?.length);
@@ -192,15 +191,14 @@ export default function CaseTreeTable({ nodes, said, onMetadataUpdated, onMetada
     try {
       if (field) await saveAttrMeta(owner.service, owner.entityName, field, name, value);
       else await saveEntityMeta(owner.service, owner.entityName, name, value);
-      onMetadataUpdated?.();
     } catch {
       onMetadataFailed?.(owner.entityName);
     }
-  }, [onMetadataUpdated, onMetadataFailed]);
+  }, [onMetadataFailed]);
 
   const columns = useMemo<ColumnDef<CaseRow>[]>(() => [
     {
-      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48vw, 340px), 1fr)',
+      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48cqw, 340px), 1fr)',
       render: (row) => (row.kind === 'entity' ? <EntityName row={row} /> : <FieldName row={row} />),
     },
     {
@@ -447,10 +445,9 @@ async function saveEntityMeta(
   metaName: string,
   value: string | number | boolean,
 ): Promise<void> {
-  const response = await servicesApi.getEntitySchema(service, entityName);
-  const entity: Entity = response.data;
+  const entity = await model().read('classes.one', [service, entityName]);
   entity.metadata = setMetadataValue(entity.metadata, metaName, value);
-  await servicesApi.updateEntity(service, entityName, entity);
+  await model().save('classes.save', [service, entityName, entity], entity);
 }
 
 /**
@@ -463,12 +460,11 @@ async function saveAttrMeta(
   metaName: string,
   value: string | number | boolean,
 ): Promise<void> {
-  const response = await servicesApi.getEntitySchema(service, entityName);
-  const entity: Entity = response.data;
+  const entity = await model().read('classes.one', [service, entityName]);
   const attr = (entity.attributes || []).find((a: Attribute) => a.name === attrName);
   if (!attr) return;
   attr.metadata = setMetadataValue(attr.metadata, metaName, value);
-  await servicesApi.updateEntity(service, entityName, entity);
+  await model().save('classes.save', [service, entityName, entity], entity);
 }
 
 // ──────────────── Column-chooser helpers ────────────────

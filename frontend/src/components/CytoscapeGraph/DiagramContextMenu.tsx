@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { lookRoot } from '../../look';
 
 interface DiagramContextMenuProps {
   /** Viewport coordinates of the pointer. */
   x: number;
   y: number;
   entityLabel: string;
-  onConnect: () => void;
+  /** Left out where nothing can be connected. */
+  onConnect?: () => void;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -16,6 +18,10 @@ const MENU_HEIGHT = 96;
 /** Right-click menu for an entity. Closes on Esc or any press outside it. */
 export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpen, onClose }: DiagramContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  // In a host, what is `fixed` starts at the app's own part of the page.
+  const area = lookRoot() === document.documentElement
+    ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+    : lookRoot().getBoundingClientRect();
 
   // Give focus back on close, unless the user has already moved it elsewhere.
   useEffect(() => {
@@ -62,13 +68,15 @@ export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpe
       className="fixed z-50 bg-base-100 border border-base-300 rounded-lg shadow-lg py-1"
       style={{
         width: MENU_WIDTH,
-        left: Math.max(0, Math.min(x, window.innerWidth - MENU_WIDTH)),
-        top: Math.max(0, Math.min(y, window.innerHeight - MENU_HEIGHT)),
+        left: Math.max(0, Math.min(x - area.left, area.width - MENU_WIDTH)),
+        top: Math.max(0, Math.min(y - area.top, area.height - MENU_HEIGHT)),
       }}
     >
-      <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onConnect}>
-        Connect to...
-      </button>
+      {onConnect && (
+        <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onConnect}>
+          Connect to...
+        </button>
+      )}
       <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onOpen}>
         Open entity
       </button>

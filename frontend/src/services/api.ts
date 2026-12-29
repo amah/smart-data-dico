@@ -2,7 +2,12 @@ import type { ClassifierDetail, ClassifierPatch, StereotypeList, StereotypePatch
 import type { BehaviorList } from '../types/behaviors';
 import type { SystemElementInput, SystemModel } from '../types/system';
 import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
-import type { SearchKind } from '../plugins/search/kinds';
+import type { DerivedType, HideRule, OrmVocabulary } from '../types/settings';
+import type { Metamodel } from '../types/metamodel';
+import type { SearchIndexHealth, SearchSuggestHit } from '../types/search';
+export type * from '../types/settings';
+export type * from '../types/metamodel';
+export type * from '../types/search';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import { createHttpClient } from './httpClient';
 
@@ -26,15 +31,6 @@ const fetchAllPackages = (): Promise<Package[]> => {
 /** Fetch all package hierarchies dynamically. */
 export const getAllPackageHierarchies = fetchAllPackages;
 
-export interface SearchIndexHealth {
-  ready: boolean;
-  documentCount: number;
-  countsByKind: Record<string, number>;
-  indexedRootPackages: number;
-  lastBuildAt: string | null;
-  lastBuildError: string | null;
-  nodeVersion: string;
-}
 
 export const umlApi = {
   /** What a diagram draws: the whole model, a package, or one classifier with its neighbours. */
@@ -326,21 +322,6 @@ export const relationshipApi = {
   },
 };
 
-/**
- * Entity/Package API endpoints for navigation, flat, and hierarchical views
- */
-/** One ranked hit from the server-side full-text index (#search-index). */
-export interface SearchSuggestHit {
-  id: string;
-  kind: SearchKind;
-  name: string;
-  description: string;
-  package: string;
-  entityName: string;
-  route: string;
-  score: number;
-  snippet: string;
-}
 
 export const entityApi = {
   // Get all packages and their entities
@@ -429,21 +410,6 @@ export const projectApi = {
   },
 };
 
-// ── ORM mapping vocabulary (reserved orm.* keys) ─────────────────────────────
-// Mirrors backend models/ormVocabulary.ts; served via GET /api/orm/vocabulary
-// so the typed ORM editor and the validator share one source of truth.
-export type OrmKind = 'string' | 'int' | 'flag' | 'enum' | 'enumList' | 'entityRef';
-export interface OrmKeyDef {
-  key: string;
-  kind: OrmKind;
-  values?: string[];
-  label: string;
-  mapsTo: string;
-}
-export interface OrmVocabulary {
-  prefix: string;
-  scopes: { entity: OrmKeyDef[]; attribute: OrmKeyDef[]; relationship: OrmKeyDef[] };
-}
 
 export const ormApi = {
   getVocabulary: async (): Promise<OrmVocabulary> => {
@@ -721,46 +687,6 @@ export const stereotypeApi = {
   },
 };
 
-export interface Metaclass {
-  name: string;
-  specializes?: string;
-  isAbstract?: boolean;
-  description: string;
-  storedAs?: string;
-  stereotypeTarget?: StereotypeTarget;
-}
-
-export interface MetamodelProfile {
-  name: string;
-  label: string;
-  version?: string;
-  description?: string;
-  extends: string[];
-  builtIn: boolean;
-  file?: string;
-  active: boolean;
-  /** The definition as written, in YAML or JSON. */
-  content: string;
-  stereotypes: Array<{
-    name: string;
-    label?: string;
-    description?: string;
-    appliesTo: string;
-    specializes?: string;
-    isAbstract?: boolean;
-    showInDiagrams?: boolean;
-    properties: Stereotype['metadataDefinitions'];
-    notation?: { badge?: string };
-  }>;
-}
-
-export interface Metamodel {
-  uml: { name: string; version: string; metaclasses: Metaclass[] };
-  /** Built-in profiles the project asks for. */
-  applied: string[];
-  profiles: MetamodelProfile[];
-  problems: Array<{ profile: string; severity: 'error' | 'warning'; message: string }>;
-}
 
 // Metamodel API endpoints — the UML core and its profiles
 export const metamodelApi = {
@@ -811,35 +737,6 @@ export const packageApi = {
   },
 };
 
-// Project-level config (#107) — currently just the derived-types array
-// under `dico.config.json.types[]`.
-/** Value-domain kinds (#TBD): enum (inline), codelist (static, sourced), reference (sourced). */
-export type ValueDomainKind = 'enum' | 'codelist' | 'reference';
-export interface ValueDomain {
-  kind: ValueDomainKind;
-  /** enum & codelist: the allowed/static values. */
-  values?: string[];
-  /** codelist & reference: the source name identifying where values come from. */
-  source?: string;
-}
-
-export interface DerivedType {
-  name: string;
-  basedOn: string;
-  description?: string;
-  validation?: {
-    minLength?: number;
-    maxLength?: number;
-    pattern?: string;
-    format?: string;
-    minimum?: number;
-    maximum?: number;
-    precision?: number;
-    scale?: number;
-    enumValues?: string[];
-  };
-  domain?: ValueDomain;
-}
 
 export const configApi = {
   getDerivedTypes: async (): Promise<DerivedType[]> => {
@@ -894,14 +791,6 @@ export const configApi = {
   },
 };
 
-/** A declarative rule that hides model elements whose name matches `pattern`
- *  (glob by default, or regex). Bulk-suppresses reverse-engineering waste. */
-export interface HideRule {
-  match: 'physicalTableName' | 'entityName' | 'packageName';
-  pattern: string;
-  regex?: boolean;
-  reason?: string;
-}
 
 // Element Style types live with the resolver (#element-style); imported for the
 // configApi signatures above and re-exported so callers can import them uniformly.

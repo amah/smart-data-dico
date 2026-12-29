@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { PageHeader, Field, Input, Button, EmptyState, Chip, Icon } from '../components/ui';
-import { reverseEngineerApi, type ReverseEngineerResult, type ReProgressEvent, type ReDetectEvent } from '../services/api';
+import { reverseEngineerApi, type ReverseEngineerResult, type ReProgressEvent, type ReDetectEvent } from '../services/ownServer';
 
 type ScanState = { projects: Array<{ name: string; modules: number; changelogs: number }>; modules: number; changelogs: number; warnings: number };
 const EMPTY_SCAN: ScanState = { projects: [], modules: 0, changelogs: 0, warnings: 0 };

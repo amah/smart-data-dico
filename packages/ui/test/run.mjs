@@ -1,0 +1,228 @@
+/**
+ * The packed package in another application: installs it in an empty project next to `host.jsx`, builds that, and opens
+ * the pages in Chrome under a strict content security policy. Needs `npm ci` in `frontend/`, Chrome and the network.
+ * With a folder as argument, leaves pictures there.
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const at = (file) => fileURLToPath(new URL(file, import.meta.url));
+const FRONTEND = at('../../../frontend');
+const frontend = createRequire(path.join(FRONTEND, 'package.json'));
+const POLICY = "default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'";
+const pictures = process.env.PICTURES;
+
+const isWindows = process.platform === 'win32';
+// Without what an outer npm passes on to its children.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name)));
+const npm = (args, cwd) => execFileSync(isWindows ? 'npm.cmd' : 'npm', args, { cwd, env, encoding: 'utf8', shell: isWindows });
+
+let dir, server, browser, page, address;
+const problems = [];
+const loaded = [];
+
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-ui-package-'));
+  npm(['pack', '--silent', '--pack-destination', dir], at('..'));
+  const packed = fs.readdirSync(dir).find((name) => name.endsWith('.tgz'));
+  const versions = { react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '6.30.1', 'react-redux': '9.2.0', '@reduxjs/toolkit': '2.9.2', '@hamak/microkernel-impl': '0.29.0', '@hamak/microkernel-spi': '0.29.0', '@hamak/ui-shell': '0.29.0', '@types/react': '18.3.12', '@types/react-dom': '18.3.1' };
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { ...versions, '@hamak/smart-data-dico-ui': `file:./${packed}` } }));
+  npm(['install', '--prefer-offline', '--no-audit', '--no-fund'], dir);
+  fs.copyFileSync(at('host.jsx'), path.join(dir, 'host.jsx'));
+  fs.copyFileSync(path.join(FRONTEND, 'src/test/smallModel.json'), path.join(dir, 'answers.json'));
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body style="margin:0"><div id="root"></div><script type="module" src="/host.jsx"></script></body></html>');
+  fs.writeFileSync(path.join(dir, 'vite.config.js'), "export default { esbuild: { jsx: 'automatic' } };");
+  execFileSync(process.execPath, [path.join(path.dirname(frontend.resolve('vite/package.json')), 'bin/vite.js'), 'build', '--target', 'es2022', '--logLevel', 'error'], { cwd: dir, env, stdio: 'inherit' });
+
+  const site = path.join(dir, 'dist');
+  server = http.createServer((request, response) => {
+    const file = path.join(site, new URL(request.url, 'http://host').pathname);
+    const isFile = file.startsWith(site) && fs.existsSync(file) && fs.statSync(file).isFile();
+    const type = { '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)];
+    response.setHeader('Content-Security-Policy', POLICY);
+    response.setHeader('Content-Type', isFile && type ? type : 'text/html');
+    response.end(fs.readFileSync(isFile ? file : path.join(site, 'index.html')));
+  });
+  await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
+  address = `http://127.0.0.1:${server.address().port}`;
+
+  browser = await frontend('@playwright/test').chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome' });
+  page = await browser.newPage({ viewport: { width: 1300, height: 850 } });
+  page.setDefaultTimeout(8_000);
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error' && !/favicon/.test(message.text())) problems.push(message.text()); });
+  page.on('request', (request) => loaded.push(request.url().replace(address, '')));
+}, { timeout: 300_000 });
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const area = () => page.locator('.sdd-look');
+const picture = async (name) => { if (pictures) await page.screenshot({ path: path.join(pictures, `${name}.png`) }); };
+const press = (name) => page.locator('header').getByRole('button', { name, exact: true }).click();
+/** Follows a link of the host's router, so that the page isn't loaded anew. */
+const go = (to) => page.evaluate((next) => { history.pushState(null, '', next); dispatchEvent(new PopStateEvent('popstate')); }, to);
+/** The class that the diagram library gives its element. */
+const isDiagram = (file) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('__________cytoscape_container');
+const isDagre = (file) => /rankdir/i.test(fs.readFileSync(path.join(dir, 'dist', file), 'utf8')) && fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('network-simplex');
+const scripts = () => [...new Set(loaded.filter((url) => url.endsWith('.js')))];
+
+test('its types can be used', () => {
+  fs.writeFileSync(path.join(dir, 'use.ts'), `
+import { createDictionaryPlugin, sourceFrom, sourceFromRemote, RefusedError, type AnswerStore, type ModelSource } from '@hamak/smart-data-dico-ui';
+import type { PluginModule } from '@hamak/microkernel-spi';
+const source: ModelSource = sourceFrom({ 'packages.names': () => ['sales'] });
+declare const answers: AnswerStore;
+export const plugin: PluginModule = createDictionaryPlugin({ path: '/models', model: () => ({ source, answers }), useLook: () => ({ theme: 'dark' }) });
+declare function askWorker(name: string, args: readonly unknown[]): Promise<unknown>;
+export const remote: ModelSource = sourceFromRemote({ offers: (name) => name.length > 0, run: async (name, args) => ({ answer: await askWorker(name, args) }) });
+export const refusal = new RefusedError({ kind: 'missing', reason: '' });
+// @ts-expect-error there is no such operation
+sourceFrom({ 'packages.unheardOf': () => 1 });
+`);
+  execFileSync(process.execPath, [frontend.resolve('typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler', '--jsx', 'react-jsx', '--types', 'react', 'use.ts'], { cwd: dir, stdio: 'inherit' });
+});
+
+test('loads nothing of the pages before one is opened', async () => {
+  await page.goto(`${address}/site`);
+  await page.getByText('A page of the host').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.log), { asked: [], puts: 0 });
+  assert.ok(scripts().length > 0);
+  assert.equal(scripts().some(isDiagram), false);
+  assert.equal(scripts().some((file) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('Packages and classes')), false, 'the menu');
+});
+
+test('opens the pages from the model of the host, and the tables without the diagram library', async () => {
+  await page.getByRole('link', { name: 'Dictionary', exact: true }).click();
+  await area().getByText('What a customer asks for in first').first().waitFor();
+  assert.equal(scripts().some(isDiagram), false);
+  await picture('table');
+  // Settings last, so that the entries below it are in the menu.
+  for (const [to, shows] of [['', /2 entities/], ['packages/sales', 'Customer'], ['packages/sales/entities/Order', 'How far it is'], ['flat/attributes', 'Where to write'], ['flat/use-cases', 'Place an order'], ['cases', 'Buying'], ['rules', 'paid-before-sent'], ['integrity', 'paid-before-sent'], ['quality', 'sales'], ['documentation', 'How orders work'], ['stereotypes', 'Aggregate Root'], ['search?q=order', 'What a customer asks for in first'], ['settings', 'Keyboard Shortcuts']]) {
+    await go(`/site/models/${to}`);
+    await area().getByRole('main').getByText(shows).filter({ visible: true }).first().waitFor();
+    assert.equal(await area().getByRole('alert').count(), 0, to);
+    assert.deepEqual(await area().getByRole('main').getByRole('button', { name: /^(add|new|edit|delete|save|create)\b/i }).filter({ visible: true }).allInnerTexts(), [], to);
+  }
+  assert.equal(scripts().some(isDiagram), false, 'none of these pages has a diagram');
+  await go('/site/models/settings');
+  const links = await area().getByRole('navigation', { name: 'Main' }).getByRole('link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+  assert.ok(links.length > 5);
+  for (const to of links) {
+    assert.ok(to.startsWith('/site/models'), to);
+    await go(to);
+    await page.waitForTimeout(150);
+    assert.equal(await area().getByText(/Page Not Found|not available here/).count(), 0, to);
+  }
+  await go('/site/models/cases/create');
+  await area().getByText('This page is not available here').waitFor();
+});
+
+test('draws every kind of diagram without ELK', async () => {
+  await go('/site/models/diagram');
+  await area().locator('canvas').last().waitFor();
+  assert.equal(scripts().some(isDagre), false, 'Dagre is only for some diagrams');
+  for (const to of ['diagram', 'diagram/sales', 'diagram/sales?view=physical', 'diagram/sales?view=use-case', 'diagram/sales?view=component', 'diagram/sales?view=deployment', 'diagram/sales?view=state-machine', 'diagram/sales?view=activity', 'diagram/sales?entity=sales/Order']) {
+    await go(`/site/models/${to}`);
+    await area().locator('canvas').last().waitFor();
+    await page.waitForTimeout(to.includes('entity') ? 2500 : 700);
+    assert.equal(await area().getByRole('alert').count(), 0, to);
+    await picture(`diagram-${to.replace(/\W+/g, '-')}`);
+  }
+  assert.equal(scripts().some(isDiagram), true);
+  assert.equal(scripts().some(isDagre), true);
+});
+
+test('stays in its place, and the host keeps its own look', async () => {
+  await go('/site/models/flat/entities');
+  await area().getByText('What a customer asks for in first').first().waitFor();
+  const [ours, given] = await Promise.all([area().boundingBox(), page.locator('#area').boundingBox()]);
+  assert.deepEqual(ours, given);
+  const look = () => page.evaluate(() => ['body', 'h1', 'header a', 'header button', 'aside'].map((one) => { const s = getComputedStyle(document.querySelector(one)); return [s.color, s.backgroundColor, s.font, s.margin, s.padding, s.borderWidth, s.boxSizing].join(); }));
+  const before = await look();
+  await page.evaluate(() => { for (const sheet of document.styleSheets) sheet.disabled = true; });
+  assert.deepEqual(before, await look());
+  await page.evaluate(() => { for (const sheet of document.styleSheets) sheet.disabled = false; });
+  await press('dark');
+  await page.locator('.sdd-look[data-theme="dark"]').waitFor();
+  await go('/site/models/diagram/sales');
+  await page.waitForTimeout(1200);
+  await picture('dark');
+});
+
+test('folds the menu away when the host gives little room, whatever the window', async () => {
+  await go('/site/models/flat/entities');
+  assert.equal(await area().getByRole('button', { name: 'Menu' }).isVisible(), false);
+  await page.setViewportSize({ width: 800, height: 850 }); // 500 for the pages
+  const menu = area().getByRole('button', { name: 'Menu' });
+  await menu.waitFor();
+  await page.waitForTimeout(400);
+  await picture('narrow');
+  await menu.click();
+  await page.waitForTimeout(400);
+  const nav = await area().getByRole('navigation', { name: 'Main' }).boundingBox();
+  assert.ok(nav.x >= 300, 'it opens over the pages, not over the host');
+  await picture('narrow-menu');
+  await area().getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Quality' }).click();
+  await page.setViewportSize({ width: 1300, height: 850 });
+});
+
+test('changes to another project, waits for one, and shows what the host says instead', async () => {
+  await go('/site/models/flat/entities');
+  await press('second');
+  await area().getByText('What a customer asks for in second').first().waitFor();
+  assert.equal(await area().getByText('in first').count(), 0);
+  assert.deepEqual((await page.evaluate(() => window.answers())).filter((key) => !key.startsWith('second')), []);
+  await press('waiting');
+  await area().getByText('Loading the model…').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.answers()), []);
+  await press('none');
+  await page.getByText('There is no dictionary in this project').waitFor();
+  assert.equal(await area().count(), 0);
+  await press('first');
+  await area().getByText('What a customer asks for in first').first().waitFor();
+});
+
+test('a page that could not be loaded can be tried again', async () => {
+  await page.route(/DerivedTypesPage.*\.js/, (route) => route.abort());
+  await page.goto(`${address}/site/models/types`); // anew, as it was loaded before
+  const again = area().getByRole('button', { name: 'Try again' });
+  await again.waitFor();
+  await page.waitForTimeout(400);
+  assert.ok(problems.length > 0);
+  problems.length = 0; // those of this page
+  await page.unrouteAll();
+  await again.click();
+  await area().getByRole('main').getByText(/data types|derived types/i).first().waitFor();
+  assert.equal(await area().getByRole('alert').count(), 0);
+});
+
+test('keeps its settings under names of its own', async () => {
+  await go('/site/models/settings');
+  await area().getByRole('checkbox').first().click();
+  const names = await page.evaluate(() => Object.keys(localStorage));
+  assert.ok(names.length > 0);
+  assert.deepEqual(names.filter((name) => !name.startsWith('sdd')), []);
+});
+
+test('leaves nothing behind when it is taken out', async () => {
+  await press('without');
+  await page.getByText('A page of the host').waitFor();
+  await page.getByText('mine, 0 routes').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.answers()), []);
+});
+
+test('nothing failed, and nothing was asked of another place', () => {
+  assert.deepEqual(problems, []);
+  assert.deepEqual(loaded.filter((url) => !/^(\/|blob:|data:)/.test(url) || /^\/(api|fs)\b/.test(url)), []);
+});

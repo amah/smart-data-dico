@@ -8,13 +8,18 @@
  *   - Regex tester shows green when the sample matches, red when it
  *     doesn't, amber on an invalid pattern ("Bad regex")
  *   - Save is draft-oriented: edits stay local until the user clicks
- *     Save, which writes the whole types[] list back (matches the
- *     existing PUT /api/config/types contract).
+ *     Save, which writes the whole types[] list back (as
+ *     `settings.saveTypes` wants it).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link, useSearchParams } from '../navigation';
-import { configApi, entityApi, type DerivedType, type ValueDomain, type ValueDomainKind } from '../services/api';
+import { useEdited } from '../hooks/useEdited';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { DerivedType, ValueDomain, ValueDomainKind } from '../types/settings';
+import { errorTexts } from '../utils/errorText';
 import { AttributeType } from '../types';
 import {
   Button,
@@ -33,37 +38,29 @@ interface UsedByRef {
   attributeName: string;
 }
 
+const NO_TYPES: DerivedType[] = [];
+
 const DerivedTypesPage = () => {
-  const [types, setTypes] = useState<DerivedType[]>([]);
+  const { answer: stored, refusal } = useAnswer('settings.types', []);
+  const { value: types, from, isDirty: dirty, edit: setTypes, saved } = useEdited(stored ?? NO_TYPES);
+  const loading = !stored && !refusal;
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  // Without what is stored, saving here would replace it with nothing.
+  const canSave = useMay('settings.saveTypes') && !!stored;
   const [search, setSearch] = useState('');
-  const [usedBy, setUsedBy] = useState<Record<string, UsedByRef[]>>({});
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErrors([]);
-    try {
-      const list = await configApi.getDerivedTypes();
-      setTypes(list);
-      // Honour a `?name=` deep-link (e.g. a clickable source link) when present.
-      const want = searchParams.get('name');
-      setSelectedName(want && list.some(t => t.name === want) ? want : (list[0]?.name ?? null));
-      setDirty(false);
-    } catch (e: any) {
-      setErrors([`Failed to load: ${e?.message || e}`]);
-    } finally {
-      setLoading(false);
-    }
+  // The type of a `?name=` address, such as one from an attribute, else the first.
+  useEffect(() => {
+    if (!stored) return;
+    const want = searchParams.get('name');
+    setSelectedName((now) => now ?? (want && stored.some(t => t.name === want) ? want : (stored[0]?.name ?? null)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [stored]);
 
-  useEffect(() => { load(); }, [load]);
 
   // Select a type and reflect it in the URL so the view is deep-linkable.
   const selectType = useCallback((name: string | null) => {
@@ -83,29 +80,19 @@ const DerivedTypesPage = () => {
   }, [searchParams, types]);
 
   // Build a usedBy map: derived type name → [{service, entity, attribute}].
-  useEffect(() => {
-    let cancelled = false;
-    entityApi.getAllPackages().then((pkgs) => {
-      if (cancelled) return;
-      const map: Record<string, UsedByRef[]> = {};
-      for (const pkg of pkgs) {
-        for (const entity of pkg.entities || []) {
-          for (const attr of entity.attributes || []) {
-            const t = attr.type as string;
-            if (!STANDARD_TYPES.includes(t)) {
-              (map[t] ||= []).push({
-                service: pkg.name,
-                entityName: entity.name,
-                attributeName: attr.name,
-              });
-            }
-          }
+  const { answer: packages } = useAnswer('packages.all', []);
+  const usedBy = useMemo(() => {
+    const map: Record<string, UsedByRef[]> = {};
+    for (const pkg of packages ?? []) {
+      for (const entity of pkg.entities ?? []) {
+        for (const attr of entity.attributes ?? []) {
+          const t = attr.type as string;
+          if (!STANDARD_TYPES.includes(t)) (map[t] ||= []).push({ service: pkg.name, entityName: entity.name, attributeName: attr.name });
         }
       }
-      setUsedBy(map);
-    }).catch(() => { /* best effort */ });
-    return () => { cancelled = true; };
-  }, []);
+    }
+    return map;
+  }, [packages]);
 
   const filteredTypes = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -125,9 +112,8 @@ const DerivedTypesPage = () => {
   const addType = () => {
     const name = `newType${types.length + 1}`;
     const next: DerivedType = { name, basedOn: 'string', description: '' };
-    setTypes([...types, next]);
+    setTypes(() => [...types, next]);
     setSelectedName(name);
-    setDirty(true);
   };
 
   const updateSelected = (patch: Partial<DerivedType>) => {
@@ -141,15 +127,13 @@ const DerivedTypesPage = () => {
     setTypes(prev => prev.map(t => t.name === original ? updated : t));
     // If the name changed, keep the selection pointed at it.
     if (patch.name && patch.name !== original) setSelectedName(patch.name);
-    setDirty(true);
   };
 
   const removeSelected = () => {
     if (!selected) return;
     const remaining = types.filter(t => t.name !== selected.name);
-    setTypes(remaining);
+    setTypes(() => remaining);
     setSelectedName(remaining[0]?.name ?? null);
-    setDirty(true);
   };
 
   const save = async () => {
@@ -157,14 +141,12 @@ const DerivedTypesPage = () => {
     setErrors([]);
     setMessage(null);
     try {
-      await configApi.putDerivedTypes(types);
+      await model().save('settings.saveTypes', [types], from);
+      saved(types);
       setMessage('Saved.');
-      setDirty(false);
       setTimeout(() => setMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setErrors(resp.errors);
-      else setErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setErrors(errorTexts(e, 'Save failed'));
     } finally {
       setSaving(false);
     }
@@ -189,11 +171,15 @@ const DerivedTypesPage = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {dirty && <Chip tone="warning" soft>unsaved</Chip>}
           {message && <Chip tone="success" soft>{message}</Chip>}
-          <Button size="md" variant="primary" icon="check" onClick={save} disabled={saving || !dirty}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="settings.saveTypes">
+            <Button size="md" variant="primary" icon="check" onClick={save} disabled={saving || !dirty}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
         </div>
       </div>
+
+      {!stored && refusal && <p role="alert" style={{ margin: 0, color: 'var(--danger)' }}>The types could not be loaded. {refusal.reason}</p>}
 
       {errors.length > 0 && (
         <div
@@ -256,7 +242,7 @@ const DerivedTypesPage = () => {
               onChange={(e) => setSearch(e.currentTarget.value)}
               width="100%"
             />
-            <Button size="sm" variant="secondary" icon="plus" onClick={addType} iconOnly aria-label="new type" />
+            {canSave && <Button size="sm" variant="secondary" icon="plus" onClick={addType} iconOnly aria-label="new type" />}
           </div>
           <div style={{ overflow: 'auto', flex: 1 }}>
             {loading ? (
@@ -338,13 +324,15 @@ const DerivedTypesPage = () => {
                 : 'Select a type from the list to edit it.'}
             </div>
           ) : (
-            <TypeEditor
-              type={selected}
-              siblings={types}
-              usedBy={usedBy[selected.name] || []}
-              onChange={updateSelected}
-              onRemove={removeSelected}
-            />
+            <fieldset disabled={!canSave} className="min-w-0">
+              <TypeEditor
+                type={selected}
+                siblings={types}
+                usedBy={usedBy[selected.name] || []}
+                onChange={updateSelected}
+                onRemove={removeSelected}
+              />
+            </fieldset>
           )}
         </section>
       </div>

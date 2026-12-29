@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Core } from 'cytoscape';
-import { servicesApi } from '../../services/api';
+import { model } from '../../model/access';
 import type { Entity, EntityKind } from '../../types';
 import type { UmlClassifier } from '../../types/uml';
 import { toNode, type DiagramNode } from './diagramModel';
@@ -72,6 +72,7 @@ export function useCytoscapeEntityCreation(
       suppressNextContextMenu();
       const pos = evt.position;
       const opts = optionsRef.current;
+      if (opts.packageOptions.length === 0) return;
       setError(null);
       setPending({
         packageOptions: opts.packageOptions,
@@ -120,7 +121,7 @@ export function useCytoscapeEntityCreation(
       };
 
       try {
-        await servicesApi.createEntity(data.packageName, entity);
+        await model().save('classes.add', [data.packageName, entity]);
       } catch (err) {
         console.error('Failed to create entity:', err);
         // The form may have been cancelled, or reopened, in the meantime.

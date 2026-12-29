@@ -11,8 +11,8 @@
  * inline boot script in index.html can hydrate the theme before React
  * mounts (avoids FOUC). Density + variant hydrate on first render.
  *
- * The existing single-key 'theme' is kept for back-compat with
- * pre-Phase-1 code; density + variant use their own keys.
+ * Every name starts with `sdd-`, because a host shares the storage with
+ * us. The boot script renames those that didn't.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -22,7 +22,7 @@ export type { Theme };
 export type Variant = 'calm' | 'bold';
 export type Density = 'comfortable' | 'compact' | 'dense';
 
-const KEY_THEME   = 'theme';
+const KEY_THEME   = 'sdd-theme';
 const KEY_VARIANT = 'sdd-variant';
 const KEY_DENSITY = 'sdd-density';
 

@@ -18,7 +18,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Core, NodeSingular } from 'cytoscape';
-import { servicesApi } from '../../services/api';
+import { model } from '../../model/access';
+import type { Refusal } from '../../model/operations';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { nodeLabel } from './umlLabel';
 
@@ -101,19 +102,17 @@ export function useFormatPainter(
     // 2) Persist the override (non-destructive system.style metadata). On failure,
     //    roll the canvas back and surface why — never leave a change that didn't save.
     try {
-      await servicesApi.setEntityStyle(service, entity, clear ? null : styleName);
+      await model().save('classes.style', [service, entity, clear ? null : styleName!]);
       setError(null);
       onAppliedRef.current?.(service, entity, clear ? null : styleName!);
     } catch (e: unknown) {
       if (prevStyle == null) node.removeData('styleName');
       else node.data('styleName', prevStyle);
       node.data('displayLabel', prevDisplay ?? ((node.data('label') as string) || ''));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const err = e as any;
-      const status = err?.response?.status;
-      const reason = status === 401 || status === 403 ? 'not authorised (need editor access)'
-        : status === 404 ? 'entity not found'
-        : (err?.response?.data?.message || err?.message || 'save failed');
+      const refusal = (e as { refusal?: Refusal })?.refusal;
+      const reason = refusal?.kind === 'forbidden' ? 'not authorised (need editor access)'
+        : refusal?.kind === 'missing' ? 'entity not found'
+        : refusal?.reason.replace(/\.$/, '') ?? 'save failed';
       setError(`Couldn't save style for "${entity}": ${reason}.`);
     }
   }, []);

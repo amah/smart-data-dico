@@ -40,14 +40,11 @@ import React from 'react';
 import { bootstrapApplication, host } from '../../kernel/bootstrap';
 import { CommandsDebugPage } from '../CommandsDebugPage';
 
-const TOTAL_COMMANDS = 19;
+const TOTAL_COMMANDS = 7;
 
 const SAMPLE_COMMAND_NAMES = [
-  'data-dictionary.stereotype.loadAll',
-  'data-dictionary.integrity.getReport',
-  'data-dictionary.quality.getReport',
   'data-dictionary.import-export.commitSqlDdl',
-  'search.search',
+  'data-dictionary.diff.getPhysicalAll',
 ] as const;
 
 beforeAll(async () => {
@@ -95,7 +92,7 @@ describe('CommandsDebugPage — stubbed host (all has → true)', () => {
 
   it('when one command returns has → false, one "not-registered" row appears', () => {
     const hasSpy = vi.spyOn(host.rootActivationCtx!.commands, 'has').mockImplementation(
-      (name: string) => name !== 'search.search',
+      (name: string) => name !== 'data-dictionary.diff.getPhysicalAll',
     );
 
     render(React.createElement(CommandsDebugPage));

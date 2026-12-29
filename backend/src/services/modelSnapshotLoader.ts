@@ -190,7 +190,7 @@ export async function loadUmlModel(ref: string): Promise<ModelReader> {
     // Read in the same way as a saved version, so that both sides are the same where nothing changed.
     return readerOf(readProject(config.dataDir).text, 'The current files');
   }
-  if (ref === EMPTY_TREE) return new ModelReader(UmlProject.open(new Map()).umlModel);
+  if (ref === EMPTY_TREE) return new ModelReader(UmlProject.nothing().umlModel);
   const tree = await resolveVersion(ref);
   const key = `${config.dataDir} ${tree}`;
   const known = readersAt.get(key);

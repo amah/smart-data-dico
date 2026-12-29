@@ -1,20 +1,20 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useMay } from '../../hooks/useCanEdit';
 import { useParams, useNavigate } from '../../navigation';
 import type { ElementDefinition } from 'cytoscape';
-import type { Stereotype } from '../../types';
 import type { UmlProperty } from '../../types/uml';
 import { ATTRIBUTES_SHOWN } from './DiagramBoundary';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import { useFetchGraphData } from '../../hooks/useFetchGraphData';
 import { useCreatedElements } from './useCreatedElements';
-import { configApi, servicesApi, stereotypeApi } from '../../services/api';
-import type { DiagramShape } from '../../utils/diagramShapes';
+import { model } from '../../model/access';
+import { useAnswer } from '../../model/hooks';
 import { useStoredState } from '../../hooks/useStoredState';
 import { MAX_DETAILED } from './umlBox';
-import { compileStyleRules, type ElementStyle, type StyleRule } from '../../utils/elementStyle';
+import { compileStyleRules, type ElementStyle } from '../../utils/elementStyle';
 import { isEmbeddable } from './physicalElements';
 import { buildViewElements } from './viewElementBuilders';
-import { stereotypesById, type StereotypesById } from '../../utils/uml';
+import { stereotypesById } from '../../utils/uml';
 import { useCytoscapeInstance } from './useCytoscapeInstance';
 import { useCytoscapeLayout } from './useCytoscapeLayout';
 import { useCytoscapeStyles } from './useCytoscapeStyles';
@@ -37,6 +37,9 @@ import CreateEntityModal from './CreateEntityModal';
 import DiagramViewportControl from './DiagramViewportControl';
 import DiagramContextMenu from './DiagramContextMenu';
 
+const NO_STYLES: ElementStyle[] = [];
+const NO_PACKAGES: string[] = [];
+
 export default function CytoscapeGraph({
   service: serviceProp,
   viewMode = 'structural',
@@ -58,27 +61,13 @@ export default function CytoscapeGraph({
   const [ormOverlay, setOrmOverlay] = useState(false);
 
   // Element Styles (#element-style): named styles + binding rules, fetched once.
-  const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
-  const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
-  const [shapes, setShapes] = useState<DiagramShape[]>();
-  const [stereotypes, setStereotypes] = useState<StereotypesById>(new Map());
-  useEffect(() => {
-    let alive = true;
-    Promise.all([
-      configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
-      configApi.getStyleRules().catch((): StyleRule[] => []),
-      configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
-      stereotypeApi.getAll('entity').catch((): Stereotype[] => []),
-    ]).then(([s, r, own, list]) => {
-      if (!alive) return;
-      setElementStyles(s);
-      setStyleRules(r);
-      setShapes(own);
-      setStereotypes(stereotypesById(list));
-    });
-    return () => { alive = false; };
-  }, []);
-  const compiledStyleRules = useMemo(() => compileStyleRules(styleRules), [styleRules]);
+  const { answer: elementStyles = NO_STYLES } = useAnswer('diagrams.styles', []);
+  const { answer: styleRules } = useAnswer('settings.styleRules', []);
+  const { answer: ownShapes, refusal: noShapes } = useAnswer('diagrams.shapes', []);
+  const shapes = useMemo(() => ownShapes ?? (noShapes ? [] : undefined), [ownShapes, noShapes]);
+  const { answer: stereotypeList } = useAnswer('stereotypes.all', ['entity']);
+  const stereotypes = useMemo(() => stereotypesById(stereotypeList ?? []), [stereotypeList]);
+  const compiledStyleRules = useMemo(() => compileStyleRules(styleRules ?? []), [styleRules]);
 
   // Fetch data
   const { nodes, edges, loading, error, services } = useFetchGraphData(service, entity);
@@ -175,6 +164,12 @@ export default function CytoscapeGraph({
     [navigate],
   );
 
+  const canAdd = useMay('classes.add');
+  const canStyle = useMay('classes.style');
+  const canHide = useMay('classes.hide');
+  const canMove = useMay('classes.move');
+  const canConnect = useMay('associations.add');
+
   // Format painter (#element-style) — style entities from the diagram: copy a
   // format from an entity or the list, then paint targets. Persists system.style.
   const painter = useFormatPainter(cy, elementStyles, service, (svc, name, styleName) => remember(svc, name, { styleName }));
@@ -227,10 +222,7 @@ export default function CytoscapeGraph({
   );
 
   // All package names, for the info panel's "Move to package" picker (#move-entity).
-  const [allPackages, setAllPackages] = useState<string[]>([]);
-  useEffect(() => {
-    servicesApi.getAllServices().then((r) => setAllPackages(r?.data ?? [])).catch(() => {});
-  }, []);
+  const { answer: allPackages = NO_PACKAGES } = useAnswer('packages.names', []);
 
   // Move the detailed entity to another package (#move-entity). The UUID is kept
   // so references survive; the node then lives elsewhere, so we drop it from this
@@ -239,7 +231,7 @@ export default function CytoscapeGraph({
     async (targetPackage: string) => {
       if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !cyRef.current) return;
       try {
-        await servicesApi.moveEntity(infoPanel.service, infoPanel.label, targetPackage);
+        await model().save('classes.move', [infoPanel.service, infoPanel.label, targetPackage]);
         remember(infoPanel.service, infoPanel.label, { isGone: true });
       } catch {
         return;
@@ -260,7 +252,7 @@ export default function CytoscapeGraph({
       if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !cyRef.current) return;
       const next = !infoPanel.hidden;
       try {
-        await servicesApi.setEntityHidden(infoPanel.service, infoPanel.label, next);
+        await model().save('classes.hide', [infoPanel.service, infoPanel.label, next]);
         remember(infoPanel.service, infoPanel.label, { hidden: next });
       } catch {
         return; // leave the panel state untouched on failure
@@ -304,7 +296,7 @@ export default function CytoscapeGraph({
     return Array.from(set).sort();
   }, [services, service]);
   const entityCreation = useCytoscapeEntityCreation(cy, {
-    packageOptions,
+    packageOptions: canAdd ? packageOptions : [],
     defaultPackage: service || packageOptions[0] || '',
     stereotypes,
     onEntityCreated: addNode,
@@ -381,8 +373,8 @@ export default function CytoscapeGraph({
         onLoadLayout={persistence.loadLayout}
         onDeleteLayout={persistence.deleteLayout}
         exportFilenameBase={service}
-        onAddEntity={packageOptions.length > 0 ? () => entityCreation.startCreate(service || packageOptions[0]) : undefined}
-        painter={painter}
+        onAddEntity={canAdd && packageOptions.length > 0 ? () => entityCreation.startCreate(service || packageOptions[0]) : undefined}
+        painter={canStyle ? painter : undefined}
         styles={elementStyles}
       />
 
@@ -453,14 +445,14 @@ export default function CytoscapeGraph({
             onNavigate={handleNodeClick}
             embeddables={embeddables}
             styles={elementStyles}
-            onApplyStyle={applyStyleFromPanel}
+            onApplyStyle={canStyle ? applyStyleFromPanel : undefined}
             onCopyFormat={(name) => painter.copyAndArm(name)}
             onPasteFormat={() => painter.clipboard && applyStyleFromPanel(painter.clipboard === CLEAR_STYLE ? null : painter.clipboard)}
             clipboard={painter.clipboard}
-            onToggleHidden={toggleHiddenFromPanel}
+            onToggleHidden={canHide ? toggleHiddenFromPanel : undefined}
             packages={allPackages}
-            onMoveEntity={moveEntityFromPanel}
-            onConnect={infoPanel.id && infoPanel.service
+            onMoveEntity={canMove ? moveEntityFromPanel : undefined}
+            onConnect={canConnect && infoPanel.id && infoPanel.service
               ? () => connectFrom(infoPanel.id!, infoPanel.label, infoPanel.service!)
               : undefined}
           />
@@ -472,7 +464,7 @@ export default function CytoscapeGraph({
             x={edgeCreation.contextMenu.x}
             y={edgeCreation.contextMenu.y}
             entityLabel={edgeCreation.contextMenu.nodeLabel}
-            onConnect={() => {
+            onConnect={!canConnect ? undefined : () => {
               const { nodeId, nodeLabel, nodeService } = edgeCreation.contextMenu!;
               connectFrom(nodeId, nodeLabel, nodeService);
             }}

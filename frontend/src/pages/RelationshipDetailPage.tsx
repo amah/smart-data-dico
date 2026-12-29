@@ -16,14 +16,8 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from '../navigation';
-import {
-  relationshipApi,
-  entityApi,
-} from '../services/api';
-import { useService } from '../kernel/useService';
-import { CASE_SERVICE_TOKEN, RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { CaseService } from '../plugins/data-dictionary/services/CaseService';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -60,85 +54,49 @@ interface EntityLookupEntry {
   // Rules-for-entity uuid — needed for fetching invariants at source/target.
 }
 
+const NO_RELATIONSHIPS: Relationship[] = [];
+const NO_CASES: Case[] = [];
+const NO_RULES: Rule[] = [];
+
 const RelationshipDetailPage = () => {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ '*': string }>();
   const { service, entityName, uuid } = parseParams(params['*'] || '');
 
-  const [rels, setRels] = useState<Relationship[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [entityMap, setEntityMap] = useState<Record<string, EntityLookupEntry>>({});
-  const [rules, setRules] = useState<Rule[]>([]);
-  const [cases, setCases] = useState<Case[]>([]);
+  const { answer, refusal } = useAnswer('associations.ofPackage', service ? [service] : undefined);
+  const rels = answer ?? NO_RELATIONSHIPS;
+  const loading = !answer && !refusal && !!service;
+  const error = !answer && refusal ? refusal.reason : null;
+  // The page stays with what it has when it can't be read again.
+  const stale = !!answer && !!refusal;
+  const { answer: packages } = useAnswer('packages.all', []);
+  // Needed for source/target display and cross-service detection.
+  const entityMap = useMemo(() => {
+    const map: Record<string, EntityLookupEntry> = {};
+    for (const pkg of packages ?? []) for (const e of pkg.entities ?? []) map[e.uuid] = { name: e.name, service: pkg.name, uuid: e.uuid };
+    return map;
+  }, [packages]);
+  const { answer: cases = NO_CASES } = useAnswer('cases.all', []);
   const { allColumns: metaColumns } = useStereotypeMetadata('relationship');
 
-  // The same association in the UML model, read again after each save.
-  const { list: stereotypeList, failed: listFailed } = useStereotypeList(rels);
-  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(service, entityName, rels);
+  // The same association in the UML model.
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList();
+  const { detail: uml, failed: umlFailed } = useUmlClassifier(service, entityName, undefined);
   const canEdit = useCanEdit();
-  const [stale, setStale] = useState(false);
   const inUml = stereotypeList?.canEdit ? uml?.associations.find(a => a.id === uuid) : undefined;
-
-  const load = useCallback(async (showLoader = true) => {
-    if (!service) return;
-    try {
-      if (showLoader) setLoading(true);
-      const list = await relationshipApi.getPackageRelationships(service);
-      setRels(list);
-      setStale(false);
-    } catch {
-      // After a save the page stays, with what it has.
-      if (showLoader) setError('Failed to load relationships.');
-      else setStale(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [service]);
-
-  useEffect(() => { load(); }, [load]);
-
-  // Load all packages once to build the entity lookup (needed for
-  // source/target display and cross-service detection).
-  useEffect(() => {
-    let cancelled = false;
-    entityApi.getAllPackages().then((pkgs) => {
-      if (cancelled) return;
-      const map: Record<string, EntityLookupEntry> = {};
-      for (const pkg of pkgs) {
-        for (const e of pkg.entities || []) {
-          map[e.uuid] = { name: e.name, service: pkg.name, uuid: e.uuid };
-        }
-      }
-      setEntityMap(map);
-    }).catch(() => { /* best effort */ });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    caseService.getAll().then(setCases).catch(() => setCases([]));
-  }, [caseService]);
 
   const rel = useMemo<Relationship | null>(
     () => rels.find(r => r.uuid === uuid) ?? null,
     [rels, uuid],
   );
 
-  // Pull rules for the source entity — then filter to those targeting this rel.
-  useEffect(() => {
-    if (!rel) return;
-    ruleService.getRulesForEntity(rel.source.entity)
-      .then(setRules)
-      .catch(() => setRules([]));
-  }, [rel?.source.entity, ruleService]);
+  // Those of the source entity; the ones about this association are taken from them.
+  const { answer: rules = NO_RULES } = useAnswer('classes.rules', rel ? [rel.source.entity] : undefined);
 
   const saveRelationship = useCallback(async (updater: (r: Relationship) => Relationship) => {
     if (!service || !rel) return;
     const updated = updater(rel);
-    await relationshipApi.updateRelationship(service, rel.uuid, updated);
-    await load(false);
-  }, [service, rel, load]);
+    await model().save('associations.save', [service, rel.uuid, updated], rel);
+  }, [service, rel]);
 
   if (loading) {
     return (
@@ -211,11 +169,11 @@ const RelationshipDetailPage = () => {
           />
         }
         meta={rel.type ? <Chip tone={rel.type === 'lineage' ? 'info' : 'meta'}>{rel.type}</Chip> : undefined}
-        actions={
+        actions={canEdit && (
           <Link to={`/packages/${service}/entities/${entityName}/relationships/${rel.uuid}/edit`}>
             <Button size="sm" variant="secondary" icon="edit">Form editor</Button>
           </Link>
-        }
+        )}
       />
 
       {/* Identity visual: source → target */}
@@ -262,7 +220,7 @@ const RelationshipDetailPage = () => {
           <Section title="Stereotypes" subtitle="How it is stored, and what your profiles add">
             {!inUml ? <ReadingNote what="The stereotypes" failed={listFailed || umlFailed || !!uml} />
               : !canEdit ? <StoredStereotypes element={inUml} list={stereotypeList!} />
-                : <ElementStereotypes key={rel.uuid} element={inUml} metaclass="Association" list={stereotypeList!} onSaved={async () => { await Promise.all([refreshUml(), load(false)]); }} />}
+                : <ElementStereotypes key={rel.uuid} element={inUml} metaclass="Association" list={stereotypeList!} />}
           </Section>
         )}
         {/* The same values in a project of the earlier format. */}
@@ -439,6 +397,7 @@ const Section = ({
   savingDisabled,
   children,
 }: SectionProps) => {
+  const canEdit = useCanEdit();
   const [open, setOpen] = useState(initiallyOpen);
   const isOpen = editing ? true : open;
   return (
@@ -498,7 +457,7 @@ const Section = ({
           </span>
         )}
         <div style={{ flex: 1 }} />
-        {editable && !editing && (
+        {editable && canEdit && !editing && (
           <Button size="sm" variant="ghost" icon="edit" onClick={onEditToggle}>Edit</Button>
         )}
         {editing && (

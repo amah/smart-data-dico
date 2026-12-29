@@ -4,8 +4,8 @@
  * missing id is worked out from the element's name: the same name always gives
  * the same id.
  */
-import { createHash } from 'crypto';
 import { joinName, packageScope } from './names.js';
+import { sha1 } from './sha1.js';
 import { isClassifier, isSystemElement, type UmlClassifier, type UmlConstraint, type UmlModel } from './types.js';
 
 interface Identified { id?: string }
@@ -18,7 +18,7 @@ const MOST = 200_000;
 export function idFrom(key: string): string {
   const known = made.get(key);
   if (known) return known;
-  const hex = createHash('sha1').update(`dico ${key}`).digest('hex').split('');
+  const hex = sha1(`dico ${key}`).split('');
   hex[12] = '5';
   hex[16] = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
   const s = hex.join('');

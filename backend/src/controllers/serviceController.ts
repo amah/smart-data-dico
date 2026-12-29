@@ -3,7 +3,7 @@ import { serviceService } from '../services/serviceService.js';
 import { logger } from '../utils/logger.js';
 import { sendFailure } from '../utils/sendFailure.js';
 import { Entity, Relationship } from '../models/EntitySchema.js';
-import { getSearchIndex, getSearchIndexHealth } from '../services/search/searchIndexService.js';
+import { getSearchIndex, getSearchIndexHealth } from '../services/search/currentIndex.js';
 import { modelToSearchDocs } from '../services/search/searchDocuments.js';
 import { readUmlModel } from '../services/umlModelService.js';
 
@@ -39,7 +39,7 @@ export const getAllServices = async (req: Request, res: Response) => {
  */
 export const getServiceEntities = async (req: Request, res: Response) => {
   try {
-    const startTime = process.hrtime();
+    const startTime = performance.now();
     const { service } = req.params;
 
     logger.info(`Starting to fetch entities for service: ${service}`);
@@ -48,8 +48,7 @@ export const getServiceEntities = async (req: Request, res: Response) => {
     const includeHidden = req.query.includeHidden === 'true';
     const entities = await serviceService.getVisibleServiceEntities(service, includeHidden);
 
-    const endTime = process.hrtime(startTime);
-    const executionTimeMs = Number((endTime[0] * 1e3 + endTime[1] / 1e6).toFixed(2));
+    const executionTimeMs = Number((performance.now() - startTime).toFixed(2));
 
     logger.info(`Fetched ${entities.length} entities for service: ${service} in ${executionTimeMs}ms`);
 
@@ -493,7 +492,7 @@ export const updateRelationship = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Failed to update relationship', errors: result.errors });
     }
 
-    res.json({ message: 'Relationship updated successfully' });
+    res.json({ message: 'Relationship updated successfully', data: { ...relationship, uuid } });
   } catch (error) {
     logger.error(`Error updating relationship: ${error}`);
     sendFailure(res, 'Error updating relationship', error);

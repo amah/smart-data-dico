@@ -25,7 +25,7 @@ import { Chip } from '../../../components/ui';
 import { processMentions } from '../../../components/EntityMention';
 import MermaidDiagram from './MermaidDiagram';
 import SqlRunModal from './SqlRunModal';
-import { getAllPackageHierarchies } from '../../../services/api';
+import { model } from '../../../model/access';
 import {
   SLASH_COMMANDS,
   SlashCommand,
@@ -240,7 +240,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
   const runSqlBlock = useCallback(async (sql: string) => {
     let pkg = location.pathname.match(/\/packages\/([^/?#]+)/)?.[1];
     if (!pkg) {
-      try { pkg = (await getAllPackageHierarchies())[0]?.name; } catch { /* ignore */ }
+      try { pkg = (await model().read('packages.all', []))[0]?.name; } catch { /* ignore */ }
     }
     if (!pkg) { setError('Open a package first to run SQL against its database.'); return; }
     setSqlToRun({ sql, packageName: pkg });

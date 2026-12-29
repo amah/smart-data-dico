@@ -7,8 +7,9 @@ import fs from 'fs';
 import path from 'path';
 import { dictionaryToUml, type Conversion } from './convert.js';
 import { CONFIG, UmlProject } from './project.js';
+export { newProject } from './project.js';
 import { isClassifier } from './types.js';
-import { isUmlFile, UML_VERSION } from './umlFiles.js';
+import { isUmlFile } from './umlFiles.js';
 
 const TEXT = /\.(ya?ml|json|md)$/i;
 const BACKUPS = '.dico/backups';
@@ -37,12 +38,6 @@ export function projectName(dir: string): string {
   const name = path.basename(full);
   return (name === 'data-dictionaries' ? path.basename(path.dirname(full)) : name) || 'model';
 }
-
-/** The files of a new, empty project. `bin/cli.js` and `desktop/src/dataDir.ts` write the same. */
-export const newProject = (name: string): Map<string, string> => new Map([
-  [CONFIG, `${JSON.stringify({ version: 1, format: 'uml' }, null, 2)}\n`],
-  ['model.uml.yaml', `model: ${JSON.stringify(name)}\numl: ${UML_VERSION}\n`],
-]);
 
 export interface ConversionPlan {
   name: string;

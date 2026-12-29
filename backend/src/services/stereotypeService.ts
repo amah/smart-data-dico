@@ -38,10 +38,9 @@ import { wsId, pathOf, type WorkspaceId, type Path } from '../storage/contract/t
 export { fromLegacyStereotypeView };
 
 export class StereotypeService {
-  private _storage?: IStorageBackend;
+  private readonly _storage?: IStorageBackend;
   private get storage(): IStorageBackend {
-    if (!this._storage) this._storage = storageRegistry.getBackend();
-    return this._storage;
+    return this._storage ?? storageRegistry.getBackend();
   }
 
   constructor(

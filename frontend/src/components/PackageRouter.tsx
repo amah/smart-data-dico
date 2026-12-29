@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react';
 import { Navigate, useParams, useSearchParams } from '../navigation';
 import EntityDetail from './EntityDetail';
 import AttributeEditor from './AttributeEditor';
@@ -7,8 +6,7 @@ import { urlIn } from '../utils/areas';
 import PackageDetailPage from '../pages/PackageDetailPage';
 import AttributeDetailPage from '../pages/AttributeDetailPage';
 import RelationshipDetailPage from '../pages/RelationshipDetailPage';
-import { servicesApi, relationshipApi } from '../services/api';
-import { Attribute, Relationship } from '../types';
+import { useAnswer, useAnswerAtOpening } from '../model/hooks';
 
 export default function PackageRouter() {
   const params = useParams();
@@ -126,21 +124,11 @@ function AttributeEditLoader({
   attributeName: string;
   isEdit: boolean;
 }) {
-  const [attribute, setAttribute] = useState<Attribute | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    servicesApi
-      .getEntitySchema(service, entityName)
-      .then((res) => {
-        const attr = res.data.attributes?.find(
-          (a: Attribute) => a.name === attributeName
-        );
-        setAttribute(attr || null);
-      })
-      .catch(() => setAttribute(null))
-      .finally(() => setLoading(false));
-  }, [service, entityName, attributeName]);
+  // As it was when the form opened: what is written in it stays when the model changes.
+  const { answer, isReading: loading } = useAnswerAtOpening('classes.one', [service, entityName]);
+  // Read again with the page, so that a save knows whether it is still the same.
+  useAnswer('classes.one', [service, entityName]);
+  const attribute = answer?.attributes?.find((a) => a.name === attributeName);
 
   if (loading) {
     return (
@@ -154,7 +142,7 @@ function AttributeEditLoader({
     <AttributeEditor
       key={`${service}-${entityName}-${attributeName}`}
       isEdit={isEdit}
-      initialData={attribute || undefined}
+      initialData={attribute}
       serviceProp={service}
       entityProp={entityName}
     />
@@ -174,18 +162,9 @@ function RelationshipEditLoader({
   entityName: string;
   relationshipUuid: string;
 }) {
-  const [rel, setRel] = useState<Relationship | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    relationshipApi
-      .getPackageRelationships(service)
-      .then((rels: Relationship[]) => {
-        setRel(rels.find(r => r.uuid === relationshipUuid) || null);
-      })
-      .catch(() => setRel(null))
-      .finally(() => setLoading(false));
-  }, [service, relationshipUuid]);
+  const { answer, isReading: loading } = useAnswerAtOpening('associations.ofPackage', [service]);
+  useAnswer('associations.ofPackage', [service]);
+  const rel = answer?.find((r) => r.uuid === relationshipUuid);
 
   if (loading) {
     return (
@@ -199,7 +178,7 @@ function RelationshipEditLoader({
     <RelationshipEditor
       key={`${service}-${entityName}-${relationshipUuid}`}
       isEdit
-      initialData={rel || undefined}
+      initialData={rel}
       serviceProp={service}
       entityProp={entityName}
     />

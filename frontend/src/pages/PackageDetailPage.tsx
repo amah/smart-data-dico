@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
-import { packageApi, servicesApi, stereotypeApi, configApi, type ElementStyle } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { ElementStyle } from '../utils/elementStyle';
+import { errorText, errorTexts } from '../utils/errorText';
 import type { Package, Entity, Stereotype, Breadcrumb } from '../types';
 import PackageForm from '../components/PackageForm';
 import Breadcrumbs from '../components/Breadcrumbs';
@@ -12,30 +16,40 @@ interface PackageDetailPageProps {
   packagePath: string[];
 }
 
+const NO_STEREOTYPES: Stereotype[] = [];
+const NO_STYLES: ElementStyle[] = [];
+const NO_PACKAGES: string[] = [];
+
 export default function PackageDetailPage({ packagePath }: PackageDetailPageProps) {
   const navigate = useNavigate();
-  const [pkg, setPkg] = useState<Package | null>(null);
+  const rootPackage = packagePath[0];
+  const subPath = packagePath.slice(1);
+  const packageUrl = `/packages/${packagePath.join('/')}`;
+  const { answer: pkg, refusal } = useAnswer('packages.one', rootPackage ? [rootPackage, subPath] : undefined);
   // Scroll container for the entity list, so an AI-applied change can
   // scroll-to + flash the changed entity row on arrival (#191 §B).
   const entityListRef = useRef<HTMLDivElement>(null);
   // Flash the row named by ?highlight= once entities have rendered.
   useHighlightOnArrival(entityListRef, pkg?.entities);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const loading = !!rootPackage && !pkg && !refusal;
+  const [problem, setError] = useState<string | null>(null);
+  const error = problem ?? (pkg ? null : refusal?.reason);
   const [showCreateSub, setShowCreateSub] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  /** As it was when its form opened. */
+  const [editedPackage, setEditedPackage] = useState<Package>();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showBatchCreate, setShowBatchCreate] = useState(false);
   const [batchText, setBatchText] = useState('');
   const [batchCreating, setBatchCreating] = useState(false);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
+  const { answer: stereotypes = NO_STEREOTYPES } = useAnswer('stereotypes.all', ['entity']);
   const [entityFilter, setEntityFilter] = useState('');
   // Bulk style application (#element-style): select entities → apply a style to all.
   // Keys are "<packagePath>::<entityName>" so selection can span sub-packages.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Collapsed sub-package group paths in the entity table (empty = all expanded).
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
+  const { answer: elementStyles = NO_STYLES } = useAnswer('diagrams.styles', []);
   const [bulkApplying, setBulkApplying] = useState(false);
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
   const [entitySort, setEntitySort] = useState<{ key: 'name' | 'description' | 'attributes'; dir: 'asc' | 'desc' }>({
@@ -44,37 +58,10 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   });
 
   // All package names, for the per-entity "Move to package" picker (#move-entity).
-  const [allPackages, setAllPackages] = useState<string[]>([]);
+  const { answer: allPackages = NO_PACKAGES } = useAnswer('packages.names', []);
 
-  useEffect(() => {
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-    configApi.getEffectiveElementStyles().then(setElementStyles).catch(() => {});
-    servicesApi.getAllServices().then((r) => setAllPackages(r?.data ?? [])).catch(() => {});
-  }, []);
-
-  const rootPackage = packagePath[0];
-  const subPath = packagePath.slice(1);
-  const packageUrl = `/packages/${packagePath.join('/')}`;
-
-  useEffect(() => {
-    if (packagePath.length === 0) return;
-
-    const fetchPackage = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await packageApi.getPackageByPath(rootPackage, subPath);
-        setPkg(data);
-      } catch (err: any) {
-        setError(err.response?.data?.message || 'Failed to load package');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPackage();
-    setSelected(new Set()); // reset selection when navigating between packages
-  }, [rootPackage, subPath.join('/')]);
+  // The selection is of this package.
+  useEffect(() => { setSelected(new Set()); setError(null); }, [packageUrl]);
 
   // Selection is keyed by "<packagePath>::<entityName>" so a bulk action can span
   // this package AND its sub-packages (each descendant carries its own package path).
@@ -95,11 +82,11 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   });
 
   // Run an async op over every selected (package, entity), tolerating per-item
-  // failures, then refresh once. Shared by the bulk style/hide handlers so both
+  // failures; the page is read again once. Shared by the bulk style/hide handlers so both
   // operate across descendants living in sub-packages.
   const runBulk = async (
     verbLabel: (ok: number, total: number, failed: string[]) => string,
-    op: (pkg: string, name: string) => Promise<unknown>,
+    op: (pkg: string, name: string) => Promise<{ saved: boolean }>,
   ) => {
     if (selected.size === 0 || bulkApplying) return;
     (document.activeElement as HTMLElement | null)?.blur(); // close any open dropdown
@@ -107,14 +94,12 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBulkMsg(null);
     const keys = [...selected];
     const failed: string[] = [];
-    for (const key of keys) {
-      const { pkg, name } = parseKey(key);
-      try { await op(pkg, name); } catch { failed.push(name); }
-    }
-    try {
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch { /* keep current view */ }
+    await model().together(async () => {
+      for (const key of keys) {
+        const { pkg, name } = parseKey(key);
+        if (!(await op(pkg, name)).saved) failed.push(name);
+      }
+    });
     setBulkMsg(verbLabel(keys.length - failed.length, keys.length, failed));
     setSelected(new Set());
     setBulkApplying(false);
@@ -128,7 +113,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       (ok, total, failed) => failed.length
         ? `Applied ${label} to ${ok}/${total} — failed: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
         : `Applied ${label} to ${ok} ${ok === 1 ? 'entity' : 'entities'}.`,
-      (pkg, name) => servicesApi.setEntityStyle(pkg, name, style || null),
+      (pkg, name) => model().change('classes.style', [pkg, name, style || null]),
     );
   };
 
@@ -139,7 +124,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       (ok, total, failed) => failed.length
         ? `${verb} ${ok}/${total} — failed: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
         : `${verb} ${ok} ${ok === 1 ? 'entity' : 'entities'}.`,
-      (pkg, name) => servicesApi.setEntityHidden(pkg, name, hidden),
+      (pkg, name) => model().change('classes.hide', [pkg, name, hidden]),
     );
   };
 
@@ -150,12 +135,10 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBulkApplying(true);
     setBulkMsg(null);
     try {
-      await servicesApi.moveEntity(pkg, name, targetPackage);
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
+      await model().save('classes.move', [pkg, name, targetPackage]);
       setBulkMsg(`Moved "${name}" to ${targetPackage}.`);
-    } catch (err: any) {
-      const detail = err?.response?.data?.errors?.[0] || err?.response?.data?.message || err?.message || 'unknown error';
+    } catch (err) {
+      const [detail] = errorTexts(err, 'unknown error');
       setBulkMsg(`Failed to move "${name}": ${detail}`);
     }
     setBulkApplying(false);
@@ -164,45 +147,40 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
 
   const handleCreateSubPackage = async (data: { name: string; description: string; type: string }) => {
     try {
-      await packageApi.createSubPackage(rootPackage, [...subPath, data.name], {
+      await model().save('packages.add', [{
         name: data.name,
         description: data.description,
         type: data.type,
-      });
+      }, rootPackage, [...subPath, data.name]]);
       setShowCreateSub(false);
-      // Refresh
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create sub-package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to create sub-package'));
     }
   };
 
   const handleUpdatePackage = async (data: { name: string; description: string; type: string }) => {
     try {
-      await packageApi.updatePackage(rootPackage, subPath, {
+      await model().save('packages.save', [rootPackage, subPath, {
         description: data.description,
         type: data.type,
-      });
+      }], editedPackage);
       setShowEdit(false);
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to update package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to update package'));
     }
   };
 
   const handleDeletePackage = async () => {
     try {
-      await packageApi.deletePackage(rootPackage, subPath);
+      await model().save('packages.delete', [rootPackage, subPath]);
       // Navigate to parent
       if (subPath.length > 0) {
         navigate(`/packages/${[rootPackage, ...subPath.slice(0, -1)].join('/')}`);
       } else {
         navigate('/flat/packages');
       }
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to delete package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to delete package'));
       setShowDeleteConfirm(false);
     }
   };
@@ -212,7 +190,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBatchCreating(true);
     try {
       const lines = batchText.split('\n').filter(l => l.trim());
-      for (const line of lines) {
+      await model().together(async () => { for (const line of lines) {
         const parts = line.split('|').map(s => s.trim());
         const name = parts[0];
         if (!name) continue;
@@ -226,15 +204,12 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
           stereotype: stereotype && stereotypes.some(s => s.id === stereotype) ? stereotype : undefined,
           attributes: [],
         };
-        await servicesApi.createEntity(rootPackage, entity);
-      }
+        await model().save('classes.add', [rootPackage, entity]);
+      } });
       setShowBatchCreate(false);
       setBatchText('');
-      // Refresh
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create entities');
+    } catch (err) {
+      setError(errorText(err, 'Failed to create entities'));
     } finally {
       setBatchCreating(false);
     }
@@ -290,8 +265,8 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         description={pkg.description}
         actions={
           <>
-            <Button size="sm" variant="ghost" icon="edit" onClick={() => setShowEdit(true)}>Edit</Button>
-            <Button size="sm" variant="danger" icon="close" onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
+            <Only may="packages.save"><Button size="sm" variant="ghost" icon="edit" onClick={() => { setEditedPackage(pkg); setShowEdit(true); }}>Edit</Button></Only>
+            <Only may="packages.delete"><Button size="sm" variant="danger" icon="close" onClick={() => setShowDeleteConfirm(true)}>Delete</Button></Only>
           </>
         }
       />
@@ -327,15 +302,21 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                   onChange={(e) => setEntityFilter(e.target.value)}
                 />
               )}
-              <button className="btn btn-sm btn-outline" onClick={() => setShowBatchCreate(true)}>
-                Batch Add
-              </button>
-              <Link to={`${packageUrl}/entities/create`} className="btn btn-sm btn-primary">
-                Add Entity
-              </Link>
-              <Link to="/cases/create" className="btn btn-sm btn-primary">
-                Add Case
-              </Link>
+              <Only may="classes.add">
+                <button className="btn btn-sm btn-outline" onClick={() => setShowBatchCreate(true)}>
+                  Batch Add
+                </button>
+              </Only>
+              <Only may="classes.add">
+                <Link to={`${packageUrl}/entities/create`} className="btn btn-sm btn-primary">
+                  Add Entity
+                </Link>
+              </Only>
+              <Only may="cases.add">
+                <Link to="/cases/create" className="btn btn-sm btn-primary">
+                  Add Case
+                </Link>
+              </Only>
             </div>
           </div>
           {(entityCount === 0 && subPackageCount === 0) ? (
@@ -410,35 +391,41 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                     <span className="text-sm font-medium">{selected.size} selected</span>
                     {/* Pick a style → applies to all selected immediately (no Apply button).
                         Each option is a visual excerpt of the style, not just its name. */}
-                    <div className="dropdown">
-                      <label tabIndex={0} className={`btn btn-sm btn-primary ${bulkApplying ? 'btn-disabled' : ''}`}>
-                        {bulkApplying ? 'Applying…' : 'Set style ▾'}
-                      </label>
-                      <ul tabIndex={0} className="dropdown-content menu z-50 mt-1 p-1 shadow-lg bg-base-100 rounded-box w-64 max-h-80 overflow-y-auto flex-nowrap">
-                        <li>
-                          <button className="flex items-center gap-2" onClick={() => applyBulkStyle('')}>
-                            <span className="inline-flex items-center justify-center w-11 h-7 shrink-0 rounded border border-dashed border-base-300 text-base-content/40 text-xs">none</span>
-                            <span>Default (clear override)</span>
-                          </button>
-                        </li>
-                        {elementStyles.map((s) => (
-                          <li key={s.name}>
-                            <button className="flex items-center gap-2" onClick={() => applyBulkStyle(s.name)}>
-                              <StyleSwatch style={s} />
-                              <span className="truncate">{s.label || s.name}</span>
+                    <Only may="classes.style">
+                      <div className="dropdown">
+                        <label tabIndex={0} className={`btn btn-sm btn-primary ${bulkApplying ? 'btn-disabled' : ''}`}>
+                          {bulkApplying ? 'Applying…' : 'Set style ▾'}
+                        </label>
+                        <ul tabIndex={0} className="dropdown-content menu z-50 mt-1 p-1 shadow-lg bg-base-100 rounded-box w-64 max-h-80 overflow-y-auto flex-nowrap">
+                          <li>
+                            <button className="flex items-center gap-2" onClick={() => applyBulkStyle('')}>
+                              <span className="inline-flex items-center justify-center w-11 h-7 shrink-0 rounded border border-dashed border-base-300 text-base-content/40 text-xs">none</span>
+                              <span>Default (clear override)</span>
                             </button>
                           </li>
-                        ))}
-                      </ul>
-                    </div>
+                          {elementStyles.map((s) => (
+                            <li key={s.name}>
+                              <button className="flex items-center gap-2" onClick={() => applyBulkStyle(s.name)}>
+                                <StyleSwatch style={s} />
+                                <span className="truncate">{s.label || s.name}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </Only>
                     {/* Bulk hide / unhide — toggles the reserved system.hidden flag on all selected. */}
                     <span className="w-px h-5 bg-base-300" aria-hidden />
-                    <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => applyBulkHidden(true)} disabled={bulkApplying}>
-                      Hide
-                    </Button>
-                    <Button size="sm" variant="secondary" icon="eye" onClick={() => applyBulkHidden(false)} disabled={bulkApplying}>
-                      Unhide
-                    </Button>
+                    <Only may="classes.hide">
+                      <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => applyBulkHidden(true)} disabled={bulkApplying}>
+                        Hide
+                      </Button>
+                    </Only>
+                    <Only may="classes.hide">
+                      <Button size="sm" variant="secondary" icon="eye" onClick={() => applyBulkHidden(false)} disabled={bulkApplying}>
+                        Unhide
+                      </Button>
+                    </Only>
                     <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} disabled={bulkApplying}>
                       Clear
                     </Button>
@@ -532,40 +519,42 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                               : <span className="text-base-content/40">—</span>}
                           </td>
                           <td className="text-right">
-                            <Menu
-                              align="end"
-                              width={220}
-                              trigger={({ toggle }) => (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  icon="moreV"
-                                  iconOnly
-                                  aria-label={`Actions for ${r.entity.name}`}
-                                  onClick={toggle}
-                                />
-                              )}
-                            >
-                              {({ close }) => (
-                                <div className="p-1">
-                                  <div className="px-2 py-1 text-xs font-semibold opacity-70">Move to package</div>
-                                  {moveTargetsFor(r.pkg).length === 0 ? (
-                                    <div className="px-2 py-1 text-xs opacity-50">No other packages</div>
-                                  ) : (
-                                    moveTargetsFor(r.pkg).map((p) => (
-                                      <button
-                                        key={p}
-                                        className="block w-full text-left px-2 py-1 text-sm rounded hover:bg-base-200 font-mono"
-                                        disabled={bulkApplying}
-                                        onClick={() => { close(); moveEntity(r.pkg, r.entity.name, p); }}
-                                      >
-                                        {p}
-                                      </button>
-                                    ))
-                                  )}
-                                </div>
-                              )}
-                            </Menu>
+                            <Only may="classes.move">
+                              <Menu
+                                align="end"
+                                width={220}
+                                trigger={({ toggle }) => (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    icon="moreV"
+                                    iconOnly
+                                    aria-label={`Actions for ${r.entity.name}`}
+                                    onClick={toggle}
+                                  />
+                                )}
+                              >
+                                {({ close }) => (
+                                  <div className="p-1">
+                                    <div className="px-2 py-1 text-xs font-semibold opacity-70">Move to package</div>
+                                    {moveTargetsFor(r.pkg).length === 0 ? (
+                                      <div className="px-2 py-1 text-xs opacity-50">No other packages</div>
+                                    ) : (
+                                      moveTargetsFor(r.pkg).map((p) => (
+                                        <button
+                                          key={p}
+                                          className="block w-full text-left px-2 py-1 text-sm rounded hover:bg-base-200 font-mono"
+                                          disabled={bulkApplying}
+                                          onClick={() => { close(); moveEntity(r.pkg, r.entity.name, p); }}
+                                        >
+                                          {p}
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                )}
+                              </Menu>
+                            </Only>
                           </td>
                         </tr>
                       ))}
@@ -590,9 +579,11 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title text-lg">Sub-packages</h2>
-            <button className="btn btn-sm btn-primary" onClick={() => setShowCreateSub(true)}>
-              Add Sub-package
-            </button>
+            <Only may="packages.add">
+              <button className="btn btn-sm btn-primary" onClick={() => setShowCreateSub(true)}>
+                Add Sub-package
+              </button>
+            </Only>
           </div>
           {subPackageCount === 0 ? (
             <p className="text-base-content/50">No sub-packages.</p>

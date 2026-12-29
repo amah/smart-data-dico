@@ -1,4 +1,4 @@
-import * as crypto from 'crypto';
+import { generateUUID } from '../utils/uuid.js';
 import type {
   Documentation,
   DocumentationChunk,
@@ -8,6 +8,7 @@ import type {
   DocumentationScope,
   DocumentationStatus,
 } from '../models/Documentation.js';
+import { documentationChanged } from './search/currentIndex.js';
 import { chunkDocumentation } from './documentation/documentationChunker.js';
 import { DocumentationRepository, type DocumentationInput } from './documentation/documentationRepository.js';
 
@@ -163,7 +164,7 @@ export class DocumentationService {
   }
 
   async createDocument(input: DocumentationInput): Promise<Documentation> {
-    const uuid = input.uuid ?? crypto.randomUUID();
+    const uuid = input.uuid ?? generateUUID();
     if (await this.getDocument(uuid)) throw new DocumentationConflictError(`Documentation ${uuid} already exists`);
     const document = await this.repository.write({ ...input, uuid });
     await this.refreshSearchIndex();
@@ -189,10 +190,7 @@ export class DocumentationService {
   }
 
   private async refreshSearchIndex(): Promise<void> {
-    // Dynamic import avoids the search-index startup cycle: its initial build
-    // loads this service to discover authored documentation.
-    const { reindexDocumentation } = await import('./search/searchIndexService.js');
-    await reindexDocumentation();
+    await documentationChanged();
   }
 }
 

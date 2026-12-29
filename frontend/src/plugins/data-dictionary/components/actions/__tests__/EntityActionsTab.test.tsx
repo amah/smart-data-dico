@@ -98,14 +98,14 @@ describe('EntityActionsTab', () => {
     expect(screen.getByText('internal')).toBeInTheDocument();
   });
 
-  it('switches an expanded action between list and diagram views', () => {
+  it('switches an expanded action between list and diagram views', async () => {
     const classifier: UmlClassifier = { metaclass: 'Class', name: 'Order', package: 'orders', ownedOperations: [{ id: 'act-001', name: 'cancel' }] };
     render(<EntityActionsTab entity={entity} actions={[makeAction()]} classifier={classifier} onActionsChanged={noop} />);
 
     fireEvent.click(screen.getByText('cancel'));
     fireEvent.click(screen.getByRole('button', { name: 'Diagram' }));
 
-    expect(screen.getByTestId('activity-diagram')).toHaveTextContent('activity of cancel');
+    expect(await screen.findByTestId('activity-diagram')).toHaveTextContent('activity of cancel');
     expect(screen.getByRole('button', { name: 'Diagram' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'List' }));

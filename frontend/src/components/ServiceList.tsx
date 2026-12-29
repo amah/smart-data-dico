@@ -1,18 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 
-import { getAllPackageHierarchies, packageApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import { errorText } from '../utils/errorText';
+import { lazyPage } from '../utils/lazyPage';
 import { Entity, Package } from '../types';
-import CytoscapeGraph from './CytoscapeGraph';
 import EntityFlatTable from './EntityFlatTable';
 import { Button, EmptyState, Input, Modal, Toolbar } from './ui';
+
+/** Only with the diagram, not with the list. */
+const CytoscapeGraph = lazyPage(() => import('./CytoscapeGraph'));
 
 type ViewMode = 'table' | 'tree' | 'diagram';
 
 const ServiceList = () => {
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { answer, refusal, refresh } = useAnswer('packages.all', []);
+  const packages: Package[] = answer ?? [];
+  const loading = !answer && !refusal;
+  const error = !answer && refusal ? refusal.reason : null;
   const [viewMode, setViewMode] = useState<ViewMode>('tree');
   // Create-package modal (#blocker: there was no UI to create a package).
   const [showCreate, setShowCreate] = useState(false);
@@ -21,24 +28,7 @@ const ServiceList = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const navigate = useNavigate();
-
-  const fetchPackages = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await getAllPackageHierarchies();
-      setPackages(data);
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching package tree:', err);
-      setError('Failed to load package hierarchy. Please try again later.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchPackages();
-  }, [fetchPackages]);
+  const canAdd = useMay('packages.add');
 
   const openCreate = () => {
     setCreateError(null);
@@ -56,18 +46,11 @@ const ServiceList = () => {
     try {
       setCreating(true);
       setCreateError(null);
-      await packageApi.createPackage({ name, description: newDescription.trim() || undefined });
+      await model().save('packages.add', [{ name, description: newDescription.trim() || undefined }]);
       setShowCreate(false);
-      await fetchPackages();
       navigate(`/packages/${name}`);
     } catch (err) {
-      const e = err as { response?: { data?: { errors?: string[]; message?: string } }; message?: string };
-      setCreateError(
-        e.response?.data?.errors?.join(' ') ||
-        e.response?.data?.message ||
-        e.message ||
-        'Failed to create package.',
-      );
+      setCreateError(errorText(err, 'Failed to create package.'));
     } finally {
       setCreating(false);
     }
@@ -83,7 +66,7 @@ const ServiceList = () => {
         kind="error"
         title="Failed to load packages"
         message={error}
-        action={{ label: 'Retry', icon: 'sparkle', onClick: () => window.location.reload() }}
+        action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
       />
     );
   }
@@ -102,9 +85,11 @@ const ServiceList = () => {
           Package Hierarchy
         </h1>
         <Toolbar.Spacer />
-        <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
-          New package
-        </Button>
+        <Only may="packages.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
+            New package
+          </Button>
+        </Only>
         <ViewModeSwitcher value={viewMode} onChange={setViewMode} />
       </Toolbar>
 
@@ -115,8 +100,8 @@ const ServiceList = () => {
           <EmptyState
             kind="empty"
             title="No packages"
-            message="No packages found. Create a new package to get started."
-            action={{ label: 'New package', icon: 'plus', onClick: openCreate }}
+            message={canAdd ? 'No packages found. Create a new package to get started.' : 'This model has no packages.'}
+            action={canAdd ? { label: 'New package', icon: 'plus', onClick: openCreate } : undefined}
           />
         ) : (
           <div
@@ -133,7 +118,7 @@ const ServiceList = () => {
         )
       ) : (
         <div style={{ height: 700 }}>
-          <CytoscapeGraph mode="organization" packages={packages} />
+          <Suspense fallback={<EmptyState kind="loading" title="Loading the diagram…" inline />}><CytoscapeGraph mode="organization" packages={packages} /></Suspense>
         </div>
       )}
 

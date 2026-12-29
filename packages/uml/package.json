@@ -1,0 +1,38 @@
+{
+  "name": "@hamak/smart-data-dico-uml",
+  "version": "1.0.0",
+  "description": "Reads, checks and writes the UML models of Smart Data Dictionary, from and to texts",
+  "type": "module",
+  "sideEffects": [
+    "./dist/engine.js",
+    "./dist/*-*.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/types/uml/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/uml/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./dist/types/engine/index.d.ts",
+      "default": "./dist/engine.js"
+    }
+  },
+  "files": [
+    "dist/"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amah/smart-data-dico.git",
+    "directory": "packages/uml"
+  },
+  "license": "MIT"
+}

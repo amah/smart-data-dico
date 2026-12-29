@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from '../navigation';
-import { projectApi } from '../services/api';
+import { projectApi } from '../services/ownServer';
 
 /** Files of the project that can't be read. The app shows the rest, and saves nothing until they are fixed. */
 const ProjectProblems = () => {

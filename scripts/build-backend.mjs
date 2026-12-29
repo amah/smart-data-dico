@@ -53,6 +53,9 @@ const common = {
     'fsevents',
   ],
 
+  // The build of `yaml` for Node looks into the environment at every word it reads, which takes more time than reading.
+  alias: { yaml: join(root, 'backend', 'node_modules', 'yaml', 'browser', 'index.js') },
+
   define: {},
 
   banner: {

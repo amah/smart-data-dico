@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useCanEdit } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
-import { Attribute, AttributeType, Entity, Rule, RuleSeverityValue } from '../types';
+import { Attribute, AttributeType, Rule, RuleSeverityValue } from '../types';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -9,10 +10,9 @@ import {
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import RulesSidePanel from '../plugins/data-dictionary/components/rules/RulesSidePanel';
 import AttributeSidePanel from './AttributeSidePanel';
-import { servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
-import { useService } from '../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { DerivedType, ValueDomainKind } from '../types/settings';
 import {
   BatchActionBar,
   Button,
@@ -36,7 +36,7 @@ import type { ColumnDef } from './ui';
  *
  * Edit pattern for Calm: side-panel slide-over from the right (480px).
  * Inline-editing has been retired; all writes go through the panel,
- * which delegates to the same `servicesApi.updateEntity` call that
+ * which delegates to the same save of the entity that
  * the old inline cells used, so every backend path is preserved.
  */
 
@@ -46,7 +46,6 @@ interface AttributeListProps {
   /** UUID of the parent entity — required to fetch rules touching this entity (#76) */
   entityUuid?: string;
   serviceName: string;
-  onAttributeUpdated?: () => void;
   /** Type and multiplicity as UML writes them, by attribute uuid. */
   umlTypes?: ReadonlyMap<string, string>;
 }
@@ -81,8 +80,9 @@ const SEVERITY_TONE: Record<RuleSeverityValue, 'danger' | 'warning' | 'info'> = 
   info:    'info',
 };
 
-const ATTR_COL_KEY = 'attribute-list-columns-v2';
-const ATTR_OPTIONAL_COL_KEY = 'attribute-list-optional-columns-v1';
+const ATTR_COL_KEY = 'sdd-attribute-list-columns-v2';
+const NO_TYPES: DerivedType[] = [];
+const ATTR_OPTIONAL_COL_KEY = 'sdd-attribute-list-optional-columns-v1';
 
 /**
  * Standard columns that are rendered as inline decorators on the name
@@ -160,15 +160,15 @@ const emptyDraft = (): DraftAttribute => ({
   required: false,
 });
 
+const NO_RULES: Rule[] = [];
+
 const AttributeList = ({
   attributes,
   entityName,
   entityUuid,
   serviceName,
-  onAttributeUpdated,
   umlTypes,
 }: AttributeListProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<AttributeType | 'all'>('all');
   const { allColumns } = useStereotypeMetadata('attribute');
@@ -199,10 +199,7 @@ const AttributeList = ({
   // Derived types — used to resolve an attribute's value domain (#TBD) for the
   // Values column (enum / codelist → link to the type details + hover values;
   // reference → link only when the source is a URL or a known type).
-  const [derivedTypes, setDerivedTypes] = useState<DerivedType[]>([]);
-  useEffect(() => {
-    configApi.getDerivedTypes().then(setDerivedTypes).catch(() => { /* project may not be open */ });
-  }, []);
+  const { answer: derivedTypes = NO_TYPES } = useAnswer('settings.types', []);
 
   const resolveDomainInfo = useMemo(() => {
     const byName = new Map(derivedTypes.map((t) => [t.name, t] as const));
@@ -251,30 +248,18 @@ const AttributeList = ({
   }, [metaVisible]);
 
   // Rules for this entity (#76).
-  const [entityRules, setEntityRules] = useState<Rule[]>([]);
+  const { answer: entityRules = NO_RULES } = useAnswer('classes.rules', entityUuid ? [entityUuid] : undefined);
   const [sidePanelAttr, setSidePanelAttr] = useState<Attribute | null>(null);
-  const [editAttr, setEditAttr] = useState<Attribute | null>(null);
+  const [editing, setEditing] = useState<string>();
+  /** As it is now: the panel stays open after a save. */
+  const editAttr = attributes.find((a) => a.uuid === editing);
 
   // Drafts are added via the side-panel "Add attribute" button.
   const [drafts, setDrafts] = useState<DraftAttribute[]>([]);
   const [saving, setSaving] = useState(false);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
+  const canEdit = useCanEdit();
   const [bulkSaving, setBulkSaving] = useState(false);
-
-  const fetchEntityRules = useCallback(async () => {
-    if (!entityUuid) return;
-    try {
-      const rules = await ruleService.getRulesForEntity(entityUuid);
-      setEntityRules(rules);
-    } catch (err) {
-      console.error('Failed to fetch entity rules:', err);
-      setEntityRules([]);
-    }
-  }, [entityUuid, ruleService]);
-
-  useEffect(() => {
-    fetchEntityRules();
-  }, [fetchEntityRules]);
 
   const rulesByAttrUuid = useMemo(() => {
     const map = new Map<string, Rule[]>();
@@ -309,14 +294,12 @@ const AttributeList = ({
     attr: Attribute,
     updater: (a: Attribute) => Attribute,
   ) => {
-    const response = await servicesApi.getEntitySchema(serviceName, entityName);
-    const entity: Entity = response.data;
+    const entity = await model().read('classes.one', [serviceName, entityName]);
     const attrIndex = entity.attributes.findIndex(a => a.uuid === attr.uuid);
     if (attrIndex < 0) throw new Error('Attribute not found');
     entity.attributes[attrIndex] = updater(entity.attributes[attrIndex]);
-    await servicesApi.updateEntity(serviceName, entityName, entity);
-    onAttributeUpdated?.();
-  }, [serviceName, entityName, onAttributeUpdated]);
+    await model().save('classes.save', [serviceName, entityName, entity], entity);
+  }, [serviceName, entityName]);
 
   const handleMetadataChange = useCallback(async (
     attr: Attribute,
@@ -338,8 +321,7 @@ const AttributeList = ({
     if (valid.length === 0) return;
     setSaving(true);
     try {
-      const response = await servicesApi.getEntitySchema(serviceName, entityName);
-      const entity = response.data;
+      const entity = await model().read('classes.one', [serviceName, entityName]);
       for (const draft of valid) {
         entity.attributes.push({
           uuid: crypto.randomUUID(),
@@ -349,15 +331,14 @@ const AttributeList = ({
           required: draft.required,
         });
       }
-      await servicesApi.updateEntity(serviceName, entityName, entity);
+      await model().save('classes.save', [serviceName, entityName, entity], entity);
       setDrafts([]);
-      onAttributeUpdated?.();
     } catch (err) {
       console.error('Failed to save attributes:', err);
     } finally {
       setSaving(false);
     }
-  }, [drafts, serviceName, entityName, onAttributeUpdated]);
+  }, [drafts, serviceName, entityName]);
 
   // Drop stale uuids from the selection when attributes refresh — either
   // because the user deleted them or because another client did.
@@ -387,8 +368,7 @@ const AttributeList = ({
     if (selection.size === 0) return;
     setBulkSaving(true);
     try {
-      const response = await servicesApi.getEntitySchema(serviceName, entityName);
-      const entity: Entity = response.data;
+      const entity = await model().read('classes.one', [serviceName, entityName]);
       const targets = new Set(Array.from(selection).map(String));
       const nextAttrs: Attribute[] = [];
       for (const a of entity.attributes) {
@@ -400,14 +380,13 @@ const AttributeList = ({
         if (next !== null) nextAttrs.push(next);
       }
       entity.attributes = nextAttrs;
-      await servicesApi.updateEntity(serviceName, entityName, entity);
-      onAttributeUpdated?.();
+      await model().save('classes.save', [serviceName, entityName, entity], entity);
     } catch (err) {
       console.error('Bulk update failed:', err);
     } finally {
       setBulkSaving(false);
     }
-  }, [selection, serviceName, entityName, onAttributeUpdated]);
+  }, [selection, serviceName, entityName]);
 
   const handleBulkSetRequired = useCallback((required: boolean) => {
     return applyToSelection(a => ({ ...a, required }));
@@ -670,23 +649,23 @@ const AttributeList = ({
           onChange={handleVisibleChange}
         />
         <Toolbar.Spacer />
-        <Button
+        {canEdit && <Button
           size="md"
           variant="secondary"
           icon="plus"
           onClick={() => setDrafts(prev => [...prev, emptyDraft()])}
         >
           Add row
-        </Button>
-        <Button
+        </Button>}
+        {canEdit && <Button
           size="md"
           variant="primary"
           icon="edit"
           disabled={attributes.length === 0}
-          onClick={() => setEditAttr(attributes[0] ?? null)}
+          onClick={() => setEditing(attributes[0]?.uuid)}
         >
           Quick edit
-        </Button>
+        </Button>}
       </Toolbar>
 
       <DataTable<Attribute>
@@ -695,15 +674,15 @@ const AttributeList = ({
         getRowKey={(a) => a.uuid}
         visibleColumns={allVisibleKeys}
         onVisibleColumnsChange={handleVisibleChange}
-        onRowClick={(a) => setEditAttr(a)}
-        selection={selection}
+        onRowClick={canEdit ? (a) => setEditing(a.uuid) : undefined}
+        selection={canEdit ? selection : undefined}
         onSelectionChange={setSelection}
         resizeKey="attribute-list"
         showFilterRow
         attached
         emptyMessage={
           attributes.length === 0
-            ? 'No attributes yet. Click "Add row" to create one.'
+            ? `No attributes yet.${canEdit ? ' Click "Add row" to create one.' : ''}`
             : 'No attributes match these filters.'
         }
       />
@@ -802,11 +781,12 @@ const AttributeList = ({
       {/* Side panel — the Calm edit pattern. */}
       {editAttr && (
         <AttributeSidePanel
+          key={editAttr.uuid}
           attr={editAttr}
           metaColumns={allColumns}
           entityName={entityName}
           serviceName={serviceName}
-          onClose={() => setEditAttr(null)}
+          onClose={() => setEditing(undefined)}
           onSave={async (patch) => {
             await saveAttributeField(editAttr, (a) => ({ ...a, ...patch }));
           }}
@@ -820,10 +800,6 @@ const AttributeList = ({
         rules={sidePanelAttr ? rulesByAttrUuid.get(sidePanelAttr.uuid) || [] : []}
         open={sidePanelAttr !== null}
         onClose={() => setSidePanelAttr(null)}
-        onRulesChanged={() => {
-          fetchEntityRules();
-          onAttributeUpdated?.();
-        }}
       />
     </div>
   );

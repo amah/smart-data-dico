@@ -2,11 +2,14 @@
  * The metamodel: the UML core, and the profiles that extend it with
  * stereotypes. Project profiles are edited here as YAML (or JSON) text.
  */
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { Button, Chip, EmptyState, Toolbar } from '../components/ui';
-import { useCommand } from '../kernel/useCommand';
-import { metamodelApi, type Metamodel, type MetamodelProfile } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { MetamodelProfile } from '../types/metamodel';
+import { errorTexts } from '../utils/errorText';
 
 const CORE = 'uml';
 const DRAFT = '(new)';
@@ -33,27 +36,19 @@ const box: CSSProperties = { border: '1px solid var(--border)', borderRadius: 'v
 const small: CSSProperties = { fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' };
 const cell: CSSProperties = { padding: '6px 10px', textAlign: 'left', verticalAlign: 'top', borderTop: '1px solid var(--border)' };
 
-const errorsOf = (e: unknown): string[] => {
-  const data = (e as { response?: { data?: { errors?: string[]; message?: string } } })?.response?.data;
-  return data?.errors?.length ? data.errors : [data?.message ?? 'The server could not be reached. Try again.'];
-};
+const NO_ANSWER = 'The server could not be reached. Try again.';
 
 export default function MetamodelPage() {
-  const run = useCommand();
-  const [metamodel, setMetamodel] = useState<Metamodel | null>(null);
+  const { answer: metamodel, refusal } = useAnswer('profiles.all', []);
   const [selected, setSelected] = useState<string>(CORE);
   const [draft, setDraft] = useState<string | null>(null); // edited text, null when untouched
+  /** The profile as it was when its text was first changed. */
+  const [before, setBefore] = useState<MetamodelProfile>();
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setMetamodel(await metamodelApi.get());
-    } catch (e) {
-      setErrors(errorsOf(e));
-    }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const canSave = useMay('profiles.save');
+  const canApply = useMay('profiles.apply');
+  const canDelete = useMay('profiles.delete');
 
   const select = (name: string) => {
     if (draft !== null && !confirm('Discard your unsaved changes?')) return;
@@ -70,19 +65,16 @@ export default function MetamodelPage() {
       await action();
       setDraft(null);
       setSelected(then);
-      await load();
-      // The Stereotypes page keeps its list; a failure there shows its own message.
-      await run('data-dictionary.stereotype.loadAll').catch(() => {});
     } catch (e) {
-      setErrors(errorsOf(e));
+      setErrors(errorTexts(e, NO_ANSWER));
     } finally {
       setSaving(false);
     }
   };
 
   if (!metamodel) {
-    return errors.length > 0
-      ? <Problems items={errors} />
+    return refusal
+      ? <Problems items={[refusal.reason]} />
       : <EmptyState kind="loading" message="Loading the metamodel…" />;
   }
 
@@ -95,11 +87,11 @@ export default function MetamodelPage() {
       setErrors([`There is already a profile named '${name}'`]);
       return;
     }
-    void change(() => metamodelApi.saveProfile(name, text), name);
+    void change(() => model().save('profiles.save', [name, text], selected === DRAFT ? undefined : before), name);
   };
   const toggleApplied = (p: MetamodelProfile) => {
     const next = metamodel.applied.includes(p.name) ? metamodel.applied.filter((n) => n !== p.name) : [...metamodel.applied, p.name];
-    void change(() => metamodelApi.apply(next), p.name);
+    void change(() => model().save('profiles.apply', [next]), p.name);
   };
 
   return (
@@ -112,7 +104,7 @@ export default function MetamodelPage() {
           </p>
         </div>
         <Toolbar.Spacer />
-        <Button variant="primary" icon="plus" style={{ whiteSpace: 'nowrap' }} onClick={() => select(DRAFT)}>New profile</Button>
+        <Only may="profiles.save"><Button variant="primary" icon="plus" style={{ whiteSpace: 'nowrap' }} onClick={() => select(DRAFT)}>New profile</Button></Only>
       </Toolbar>
 
       <div className="flex flex-col md:flex-row" style={{ gap: 12 }}>
@@ -164,12 +156,12 @@ export default function MetamodelPage() {
                 {profile.builtIn ? (
                   profile.active && !metamodel.applied.includes(profile.name)
                     ? <span style={small}>Active because another profile extends it</span>
-                    : <Button variant={profile.active ? 'secondary' : 'primary'} disabled={saving} onClick={() => toggleApplied(profile)}>
+                    : canApply && <Button variant={profile.active ? 'secondary' : 'primary'} disabled={saving} onClick={() => toggleApplied(profile)}>
                         {profile.active ? 'Stop applying' : 'Apply to this project'}
                       </Button>
-                ) : (
+                ) : canDelete && (
                   <Button variant="danger" disabled={saving} onClick={() => {
-                    if (confirm(`Delete profile "${profile.name}"? Elements keep the stereotypes they have.`)) void change(() => metamodelApi.deleteProfile(profile.name), CORE);
+                    if (confirm(`Delete profile "${profile.name}"? Elements keep the stereotypes they have.`)) void change(() => model().save('profiles.delete', [profile.name]), CORE);
                   }}>Delete</Button>
                 )}
               </div>
@@ -180,13 +172,13 @@ export default function MetamodelPage() {
           {(profile || selected === DRAFT) && (
             <div style={{ ...box, padding: 12 }}>
               <label htmlFor="profile-source" style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
-                {profile?.builtIn ? 'Definition (read-only)' : 'Definition, in YAML or JSON'}
+                {profile?.builtIn || !canSave ? 'Definition (read-only)' : 'Definition, in YAML or JSON'}
               </label>
               <textarea
                 id="profile-source"
                 value={text}
-                readOnly={profile?.builtIn}
-                onChange={(e) => setDraft(e.target.value)}
+                readOnly={profile?.builtIn || !canSave}
+                onChange={(e) => { if (draft === null) setBefore(profile); setDraft(e.target.value); }}
                 spellCheck={false}
                 rows={Math.min(28, Math.max(14, text.split('\n').length + 1))}
                 style={{
@@ -195,7 +187,7 @@ export default function MetamodelPage() {
                   background: 'var(--bg-subtle)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
                 }}
               />
-              {!profile?.builtIn && (
+              {!profile?.builtIn && canSave && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                   <Button variant="primary" disabled={saving || draft === null} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
                   {draft !== null && <Button variant="ghost" disabled={saving} onClick={() => { setDraft(null); setErrors([]); if (selected === DRAFT) setSelected(CORE); }}>Cancel</Button>}

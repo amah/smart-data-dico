@@ -5,7 +5,7 @@
  * pinned visible with `system.hidden: "false"`. Keep in sync with the backend
  * `visibilityService`.
  */
-import type { HideRule } from '../services/api';
+import type { HideRule } from '../types/settings';
 
 export const HIDDEN_META_KEY = 'system.hidden';
 

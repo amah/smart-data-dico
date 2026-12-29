@@ -10,10 +10,12 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { StateMachine, SMState, Transition, Entity } from '../../../../types';
-import { stateMachinesApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
+import { errorText } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
-import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import { BehaviorDiagramInPage } from '../../../../components/BehaviorDiagram/BehaviorDiagramInPage';
 import type { UmlClassifier } from '../../../../types/uml';
 
 interface EntityStateMachinesTabProps {
@@ -21,7 +23,8 @@ interface EntityStateMachinesTabProps {
   machines: StateMachine[];
   /** The entity in the UML model, which the diagrams are drawn from. */
   classifier?: UmlClassifier;
-  onMachinesChanged: () => void;
+  /** After a save. What is shown is read again without it. */
+  onMachinesChanged?: () => void;
 }
 
 // ── Side-panel editor ─────────────────────────────────────────────────────────
@@ -30,7 +33,7 @@ interface StateMachinePanelProps {
   machine: StateMachine | null;
   entityUuid: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }
 
 function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachinePanelProps) {
@@ -76,14 +79,14 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
         transitions,
       };
       if (isNew) {
-        await stateMachinesApi.create(payload);
+        await model().save('stateMachines.add', [payload]);
       } else if (machine) {
-        await stateMachinesApi.update(machine.uuid, payload);
+        await model().save('stateMachines.save', [machine.uuid, payload], machine);
       }
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to save state machine');
+      setError(errorText(e, 'Failed to save state machine'));
     } finally {
       setSaving(false);
     }
@@ -270,7 +273,7 @@ function MachineSummary({ sm, classifier }: { sm: StateMachine; classifier?: Uml
         {sm.transitions.length} transition{sm.transitions.length !== 1 ? 's' : ''}
       </div>
 
-      {behavior && <BehaviorDiagram behavior={behavior} owner={classifier?.name} height={300} />}
+      {behavior && <BehaviorDiagramInPage behavior={behavior} owner={classifier?.name} height={300} />}
 
       {/* Transitions table */}
       {sm.transitions.length > 0 && (
@@ -320,8 +323,8 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
     if (!confirm(`Delete state machine "${sm.name}"? This cannot be undone.`)) return;
     setDeleting(sm.uuid);
     try {
-      await stateMachinesApi.delete(sm.uuid);
-      onMachinesChanged();
+      await model().save('stateMachines.delete', [sm.uuid]);
+      onMachinesChanged?.();
     } catch {
       // ignore
     } finally {
@@ -334,9 +337,11 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
 
       {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button size="sm" variant="primary" icon="plus" onClick={() => setPanelMachine('new')}>
-          New state machine
-        </Button>
+        <Only may="stateMachines.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setPanelMachine('new')}>
+            New state machine
+          </Button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -379,16 +384,18 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
                 {sm.description}
               </span>
             )}
-            <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-              <Button size="sm" variant="ghost" icon="edit" onClick={e => { e.stopPropagation(); setPanelMachine(sm); }} />
-              <Button
-                size="sm"
-                variant="danger"
-                icon="close"
-                disabled={deleting === sm.uuid}
-                onClick={e => { e.stopPropagation(); handleDelete(sm); }}
-              />
-            </div>
+            <Only may="stateMachines.save">
+              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                <Button size="sm" variant="ghost" icon="edit" onClick={e => { e.stopPropagation(); setPanelMachine(sm); }} />
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon="close"
+                  disabled={deleting === sm.uuid}
+                  onClick={e => { e.stopPropagation(); handleDelete(sm); }}
+                />
+              </div>
+            </Only>
           </div>
 
           {/* Card body */}

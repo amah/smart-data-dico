@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
 import { Link } from '../navigation';
-import { servicesApi } from '../services/api';
-import type { LineageResult, LineageNode } from '../types';
+import { useAnswer } from '../model/hooks';
+import type { LineageNode } from '../types';
 
 interface LineageViewProps {
   entityUuid: string;
@@ -26,19 +25,9 @@ function LineageNodeCard({ node }: { node: LineageNode }) {
 }
 
 export default function LineageView({ entityUuid }: LineageViewProps) {
-  const [lineage, setLineage] = useState<LineageResult | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { answer: lineage, isReading } = useAnswer('classes.lineage', [entityUuid]);
 
-  useEffect(() => {
-    if (!entityUuid) return;
-    setLoading(true);
-    servicesApi.getLineage(entityUuid)
-      .then(setLineage)
-      .catch(() => setLineage(null))
-      .finally(() => setLoading(false));
-  }, [entityUuid]);
-
-  if (loading) return <span className="loading loading-spinner loading-sm" />;
+  if (isReading && !lineage) return <span className="loading loading-spinner loading-sm" />;
 
   if (!lineage) return <p className="text-sm text-base-content/50">Failed to load lineage data.</p>;
 

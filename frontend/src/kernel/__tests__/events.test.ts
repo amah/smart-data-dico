@@ -23,30 +23,30 @@ import { createHooks } from '@hamak/microkernel-impl';
 import { emit, on } from '../events';
 
 describe('events — typed emit/on round-trip', () => {
-  it('emit + on round-trip for object-payload event (stereotype.changed)', () => {
+  it('emit + on round-trip for object-payload event (store-fs:ready)', () => {
     const hooks = createHooks();
-    const received: Array<{ id: string; op: string }> = [];
+    const received: Array<{ workspace: string }> = [];
 
-    on(hooks, 'stereotype.changed', (payload) => {
+    on(hooks, 'store-fs:ready', (payload) => {
       received.push(payload);
     });
 
-    emit(hooks, 'stereotype.changed', { id: 'x', op: 'create' });
+    emit(hooks, 'store-fs:ready', { workspace: 'x' });
 
     expect(received).toHaveLength(1);
-    expect(received[0]).toEqual({ id: 'x', op: 'create' });
+    expect(received[0]).toEqual({ workspace: 'x' });
   });
 
   it('emit + on round-trip: handler receives exactly one arg (not spread)', () => {
     const hooks = createHooks();
     const handler = vi.fn();
 
-    on(hooks, 'stereotype.changed', handler);
-    emit(hooks, 'stereotype.changed', { id: 'y', op: 'update' });
+    on(hooks, 'store-fs:ready', handler);
+    emit(hooks, 'store-fs:ready', { workspace: 'y' });
 
     // Should be called with a single argument (the payload object), not spread
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler).toHaveBeenCalledWith({ id: 'y', op: 'update' });
+    expect(handler).toHaveBeenCalledWith({ workspace: 'y' });
   });
 
   it('emit + on round-trip for import-export.committed payload', () => {
@@ -76,19 +76,6 @@ describe('events — typed emit/on round-trip', () => {
     });
   });
 
-  it('emit + on round-trip for quality.report.refreshed payload', () => {
-    const hooks = createHooks();
-    let captured: unknown;
-
-    on(hooks, 'quality.report.refreshed', (payload) => {
-      captured = payload;
-    });
-
-    emit(hooks, 'quality.report.refreshed', { service: 'user-service', overall: 87 });
-
-    expect(captured).toEqual({ service: 'user-service', overall: 87 });
-  });
-
   it('emit + on round-trip for void-payload event (auth:session-restored)', () => {
     const hooks = createHooks();
     const handler = vi.fn();
@@ -107,21 +94,21 @@ describe('events — typed emit/on round-trip', () => {
     const handlerA = vi.fn();
     const handlerB = vi.fn();
 
-    on(hooks, 'stereotype.changed', handlerA);
-    on(hooks, 'stereotype.changed', handlerB);
+    on(hooks, 'store-fs:ready', handlerA);
+    on(hooks, 'store-fs:ready', handlerB);
 
-    emit(hooks, 'stereotype.changed', { id: 'z', op: 'delete' });
+    emit(hooks, 'store-fs:ready', { workspace: 'z' });
 
-    expect(handlerA).toHaveBeenCalledWith({ id: 'z', op: 'delete' });
-    expect(handlerB).toHaveBeenCalledWith({ id: 'z', op: 'delete' });
+    expect(handlerA).toHaveBeenCalledWith({ workspace: 'z' });
+    expect(handlerB).toHaveBeenCalledWith({ workspace: 'z' });
   });
 
   it('on handler registered AFTER emit does NOT receive the payload (no replay)', () => {
     const hooks = createHooks();
     const handler = vi.fn();
 
-    emit(hooks, 'stereotype.changed', { id: 'early', op: 'create' });
-    on(hooks, 'stereotype.changed', handler);
+    emit(hooks, 'store-fs:ready', { workspace: 'early' });
+    on(hooks, 'store-fs:ready', handler);
 
     expect(handler).not.toHaveBeenCalled();
   });

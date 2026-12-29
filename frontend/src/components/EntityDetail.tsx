@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { flatPackages } from '../utils/packages';
 import { useParams, Link, useNavigate, useSearchParams } from '../navigation';
-import { servicesApi, relationshipApi, stereotypeApi, actionsApi, eventsApi, stateMachinesApi, entityApi, umlApi } from '../services/api';
-import { Entity, Relationship, Stereotype, ImpactAnalysis, Rule, Action, Event, StateMachine } from '../types';
+import { model } from '../model/access';
+import { useAnswer, useAnswers } from '../model/hooks';
+import { errorText } from '../utils/errorText';
+import { Entity, Relationship, Stereotype, Rule } from '../types';
 import OrmMappingSection from './OrmMappingSection';
 import OrmInheritancePanel, { type EntityRef } from './OrmInheritancePanel';
 import EntityPhysicalSection from './EntityPhysicalSection';
@@ -24,12 +26,9 @@ import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { typeText } from '../utils/umlElement';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { useStereotypeList } from '../hooks/useStereotypeList';
-import { useCanEdit } from '../hooks/useCanEdit';
+import { useCanEdit, useMay, Only } from '../hooks/useCanEdit';
 import { ClassifierFacts, ReadingNote } from './definition/StoredValues';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
-import { useService } from '../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import { Button, Chip, EmptyState, Icon, PageHeader } from './ui';
 import Breadcrumbs from './Breadcrumbs';
 
@@ -61,43 +60,63 @@ interface TabDef {
   count?: number;
 }
 
+const NO_STEREOTYPES: Stereotype[] = [];
+const NO_RULES: Rule[] = [];
+
 const EntityDetail = (props: EntityDetailProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ service: string; entity: string }>();
   const service = props.serviceProp || params.service;
   const entity = props.entityProp || params.entity;
-  const [entityData, setEntityData] = useState<Entity | null>(null);
+  const isCreatePath = window.location.pathname.endsWith('/create');
+  const isCreateMode = entity === 'create' || (isCreatePath && !entity);
+  const reading = useAnswer('classes.one', service && entity && !isCreateMode ? [service, entity] : undefined);
+  // One that no longer exists isn't shown as it was.
+  const isGone = reading.refusal?.kind === 'missing';
+  const entityData = (!isGone && reading.answer) || null;
   // All entities across packages — for the orm.extends picker + inheritance panel.
-  const [ormEntities, setOrmEntities] = useState<EntityRef[]>([]);
+  const { answer: allPackages } = useAnswer('packages.all', []);
+  const ormEntities = useMemo(() => flatPackages(allPackages ?? []).flatMap((p) => (p.entities ?? []).map((e): EntityRef => ({ entity: e, service: p.name }))), [allPackages]);
   // The ORM mapping form is shown only when ORM is "enabled" on the entity
   // (it already has orm.* metadata) or the user clicked Enable for this entity.
   const [showOrm, setShowOrm] = useState(false);
-  // The same entity in the UML model, read again after each load of the entity and each save of its behaviour.
-  const [behaviorSaves, setBehaviorSaves] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const umlVersion = useMemo(() => ({}), [entityData, behaviorSaves]);
-  const { list: stereotypeList, failed: listFailed } = useStereotypeList(umlVersion);
+  // The same entity in the UML model.
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList();
   const canEdit = useCanEdit();
-  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, umlVersion);
+  const canSubmit = useMay('classes.submit');
+  const canApprove = useMay('classes.approve');
+  const { detail: uml, failed: umlFailed } = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, undefined);
   const umlTypes = useMemo(() => new Map((uml?.classifier.ownedAttributes ?? []).map((a) => [a.id ?? '', typeText(a)])), [uml]);
   // Those of its package first, then those stored in other packages.
-  const [relationships, setRelationships] = useState<Relationship[]>([]);
   const packageOfRelationship = useMemo(() => new Map((uml?.associations ?? []).map((a) => [a.id ?? '', a.package])), [uml]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // An association can be stored in the package of either end, or in another.
+  const { answers: stored } = useAnswers('associations.ofPackage', service && entityData ? [...new Set([service, ...packageOfRelationship.values()])].map((p) => [p]) : []);
+  // While the packages are found out, the ones known stay.
+  const lastStored = useRef<Relationship[][]>([]);
+  if (stored) lastStored.current = stored;
+  const lists = stored ?? lastStored.current;
+  const relationships = useMemo(() => {
+    const uuid = entityData?.uuid;
+    const own = lists.flat().filter((r) => r.source.entity === uuid || r.target.entity === uuid);
+    return [...new Map(own.map((r) => [r.uuid, r])).values()];
+  }, [lists, entityData?.uuid]);
+  const [isAdding, setIsAdding] = useState(false);
+  const loading = isAdding || (!isCreateMode && !!service && !reading.answer && !reading.refusal);
+  const [reviewProblem, setReviewProblem] = useState<string | null>(null);
+  const [problem, setError] = useState<string | null>(null);
+  const error = problem ?? (!entityData && !isGone && reading.refusal ? reading.refusal.reason : null);
   // In the address, so that search results lead to a tab, and Back returns to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') ?? 'attributes') as TabId;
-  const [impact, setImpact] = useState<ImpactAnalysis | null>(null);
-  const [impactLoading, setImpactLoading] = useState(false);
-  const [isCreateMode, setIsCreateMode] = useState(false);
+  const { answer: impact, isReading: impactReading } = useAnswer('classes.impact', activeTab === 'impact' && entityData ? [entityData.uuid] : undefined);
+  const impactLoading = impactReading && !impact;
   const [newEntityName, setNewEntityName] = useState('');
   const [newEntityDescription, setNewEntityDescription] = useState('');
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
-  const [entityRules, setEntityRules] = useState<Rule[]>([]);
-  const [entityActions, setEntityActions] = useState<Action[]>([]);
-  const [entityEvents, setEntityEvents] = useState<Event[]>([]);
-  const [entityStateMachines, setEntityStateMachines] = useState<StateMachine[]>([]);
+  const { answer: stereotypes = NO_STEREOTYPES } = useAnswer('stereotypes.all', ['entity']);
+  const ofEntity: [string] | undefined = entityData ? [entityData.uuid] : undefined;
+  const { answer: entityActions = [] } = useAnswer('classes.actions', ofEntity);
+  const { answer: entityEvents = [] } = useAnswer('classes.events', ofEntity);
+  const { answer: entityStateMachines = [] } = useAnswer('classes.stateMachines', ofEntity);
+  const { answer: entityRules = NO_RULES } = useAnswer('classes.rules', ofEntity);
   const navigate = useNavigate();
   // Flash the changed element when arriving via ?highlight=<key> after an AI
   // mutation. The container ref spans the whole entity view so the hook can
@@ -107,118 +126,6 @@ const EntityDetail = (props: EntityDetailProps) => {
   const contentRef = useRef<HTMLDivElement>(null);
   useHighlightOnArrival(contentRef, entityData);
 
-  useEffect(() => {
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-  }, []);
-
-  const fetchEntityData = useCallback(async (showLoader = true) => {
-    if (!service || !entity) return;
-    try {
-      if (showLoader) setLoading(true);
-      const response = await servicesApi.getEntitySchema(service, entity);
-      setEntityData(response.data);
-
-      setError(null);
-    } catch (err) {
-      // A 404 means the entity genuinely doesn't exist (a stale/bad deep link,
-      // or an AI navigate to a name that was never created). Surface the
-      // dedicated "Entity not found" state (entityData stays null, no error
-      // banner) rather than the transient "try again later" message, which is
-      // reserved for real load failures (network / 5xx).
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status === 404) {
-        setEntityData(null);
-        setError(null);
-      } else {
-        console.error(`Error fetching entity ${entity} for service ${service}:`, err);
-        setError('Failed to load entity details. Please try again later.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [service, entity]);
-
-  // An association can be stored in the package of either end, or in another.
-  useEffect(() => {
-    const uuid = entityData?.uuid;
-    if (!service || !uuid) return;
-    let cancelled = false;
-    const packages = [...new Set([service, ...packageOfRelationship.values()])];
-    Promise.all(packages.map((p) => relationshipApi.getPackageRelationships(p).catch(() => [] as Relationship[]))).then((lists) => {
-      if (cancelled) return;
-      const own = lists.flat().filter((r) => r.source.entity === uuid || r.target.entity === uuid);
-      setRelationships([...new Map(own.map((r) => [r.uuid, r])).values()]);
-    });
-    return () => { cancelled = true; };
-  }, [service, entityData, packageOfRelationship]);
-
-  useEffect(() => {
-    const isCreatePath = window.location.pathname.endsWith('/create');
-    if (entity === 'create' || (isCreatePath && !entity)) {
-      setIsCreateMode(true);
-      setLoading(false);
-      return;
-    }
-    fetchEntityData();
-  }, [service, entity]);
-
-  const fetchEntityRules = useCallback(async () => {
-    if (!entityData?.uuid) return;
-    try {
-      const rules = await ruleService.getRulesForEntity(entityData.uuid);
-      setEntityRules(rules);
-    } catch (err) {
-      console.error('Failed to fetch entity rules:', err);
-      setEntityRules([]);
-    }
-  }, [entityData?.uuid, ruleService]);
-
-  useEffect(() => {
-    fetchEntityRules();
-  }, [fetchEntityRules]);
-
-  const fetchEntityActions = useCallback(async () => {
-    if (!entityData?.uuid) return;
-    try {
-      const actions = await actionsApi.getForEntity(entityData.uuid);
-      setEntityActions(actions);
-    } catch {
-      setEntityActions([]);
-    }
-  }, [entityData?.uuid]);
-
-  useEffect(() => {
-    fetchEntityActions();
-  }, [fetchEntityActions]);
-
-  const fetchEntityEvents = useCallback(async () => {
-    if (!entityData?.uuid) return;
-    try {
-      const events = await eventsApi.getForEntity(entityData.uuid);
-      setEntityEvents(events);
-    } catch {
-      setEntityEvents([]);
-    }
-  }, [entityData?.uuid]);
-
-  useEffect(() => {
-    fetchEntityEvents();
-  }, [fetchEntityEvents]);
-
-  const fetchEntityStateMachines = useCallback(async () => {
-    if (!entityData?.uuid) return;
-    try {
-      const machines = await stateMachinesApi.getForEntity(entityData.uuid);
-      setEntityStateMachines(machines);
-    } catch {
-      setEntityStateMachines([]);
-    }
-  }, [entityData?.uuid]);
-
-  useEffect(() => {
-    fetchEntityStateMachines();
-  }, [fetchEntityStateMachines]);
-
   const handleCreateEntity = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!service || !newEntityName) {
@@ -226,7 +133,7 @@ const EntityDetail = (props: EntityDetailProps) => {
       return;
     }
     try {
-      setLoading(true);
+      setIsAdding(true);
       const currentDate = new Date().toISOString();
       const newEntity: Entity = {
         uuid: crypto.randomUUID(),
@@ -237,20 +144,12 @@ const EntityDetail = (props: EntityDetailProps) => {
         createdAt: currentDate,
         updatedAt: currentDate,
       };
-      try {
-        await servicesApi.createEntity(service, newEntity);
-        navigate(`/packages/${service}/entities/${newEntityName}`);
-      } catch (err: any) {
-        if (err.response) {
-          setError(`API error: ${err.response.data?.message || err.message || 'Unknown error'}`);
-        } else {
-          setError(`Error: ${err.message || 'Unknown error'}`);
-        }
-        setLoading(false);
-      }
-    } catch {
-      setError('Failed to create entity. Please try again.');
-      setLoading(false);
+      await model().save('classes.add', [service, newEntity]);
+      navigate(`/packages/${service}/entities/${newEntityName}`);
+    } catch (err) {
+      setError(errorText(err, 'Failed to create entity. Please try again.'));
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -271,53 +170,25 @@ const EntityDetail = (props: EntityDetailProps) => {
           uuid: crypto.randomUUID(),
         })),
       };
-      await servicesApi.createEntity(service, cloned);
+      await model().save('classes.add', [service, cloned]);
       navigate(`/packages/${service}/entities/${clonedName}`);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to clone entity');
+    } catch (err) {
+      setError(errorText(err, 'Failed to clone entity'));
     }
   };
 
-  useEffect(() => {
-    const uuid = entityData?.uuid;
-    if (activeTab !== 'impact' || !uuid) return;
-    let cancelled = false;
-    setImpact(null);
-    setImpactLoading(true);
-    servicesApi.getImpactAnalysis(uuid)
-      .then((found) => { if (!cancelled) setImpact(found); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setImpactLoading(false); });
-    return () => { cancelled = true; };
-  }, [activeTab, entityData?.uuid]);
-
-  const refreshEntity = async () => {
-    if (!service || !entity) return;
-    try {
-      const r = await servicesApi.getEntitySchema(service, entity);
-      setEntityData(r.data);
-    } catch { /* ignore */ }
+  /** Sends it on in its review; what stands in the way is told above the page's content. */
+  const decide = async (step: 'classes.submit' | 'classes.approve' | 'classes.return', place: [string, string, string?]) => {
+    const result = await model().change(step, place);
+    setReviewProblem(result.saved ? null : result.refusal.reason);
   };
 
   /** Saves what differs from what was loaded, on the entity as it is now: others may have commented or added rules since. */
   const saveChanges = async (next: Entity) => {
     if (!service || !entityData) return;
-    const latest: Entity = (await servicesApi.getEntitySchema(service, entityData.name)).data;
-    await servicesApi.updateEntity(service, next.name, withChanges(latest, entityData, next));
-    await refreshEntity();
+    const latest = await model().read('classes.one', [service, entityData.name]);
+    await model().save('classes.save', [service, next.name, withChanges(latest, entityData, next)], latest);
   };
-
-  // All entities (for the orm.extends picker + inheritance panel).
-  useEffect(() => {
-    let cancelled = false;
-    entityApi.getAllPackages().then((pkgs) => {
-      if (cancelled) return;
-      const refs: EntityRef[] = [];
-      for (const p of flatPackages(pkgs)) for (const e of p.entities || []) refs.push({ entity: e, service: p.name });
-      setOrmEntities(refs);
-    }).catch(() => { /* best effort */ });
-    return () => { cancelled = true; };
-  }, []);
 
   // Reset the "enable ORM" reveal when switching to another entity.
   useEffect(() => { setShowOrm(false); }, [entity]);
@@ -467,26 +338,26 @@ const EntityDetail = (props: EntityDetailProps) => {
           description={entityData?.description}
           actions={
             <>
-              {(statusValue === 'draft' || statusValue === 'returned') && (
+              {canSubmit && (statusValue === 'draft' || statusValue === 'returned') && (
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
                     if (!service || !entity) return;
-                    try { await servicesApi.submitEntity(service, entity); await refreshEntity(); } catch { /* ignore */ }
+                    await decide('classes.submit', [service, entity]);
                   }}
                 >
                   Submit
                 </Button>
               )}
-              {statusValue === 'submitted' && (
+              {canApprove && statusValue === 'submitted' && (
                 <>
                   <Button
                     size="sm"
                     variant="secondary"
                     onClick={async () => {
                       if (!service || !entity) return;
-                      try { await servicesApi.approveEntity(service, entity); await refreshEntity(); } catch { /* ignore */ }
+                      await decide('classes.approve', [service, entity]);
                     }}
                   >
                     Approve
@@ -497,17 +368,19 @@ const EntityDetail = (props: EntityDetailProps) => {
                     onClick={async () => {
                       const comment = prompt('Return comment (optional):');
                       if (!service || !entity) return;
-                      try { await servicesApi.returnEntity(service, entity, comment || undefined); await refreshEntity(); } catch { /* ignore */ }
+                      await decide('classes.return', [service, entity, comment || undefined]);
                     }}
                   >
                     Return
                   </Button>
                 </>
               )}
-              <Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button>
-              <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
-                <Button size="sm" variant="primary" icon="edit">Edit</Button>
-              </Link>
+              <Only may="classes.add"><Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button></Only>
+              <Only may="classes.save">
+                <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
+                  <Button size="sm" variant="primary" icon="edit">Edit</Button>
+                </Link>
+              </Only>
             </>
           }
         />
@@ -580,6 +453,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           borderRadius: '0 0 var(--radius-md) var(--radius-md)',
         }}
       >
+        {reviewProblem && <p role="alert" style={{ margin: '0 0 12px', color: 'var(--danger)' }}>{reviewProblem}</p>}
         {activeTab === 'attributes' && entityData && (
           <AttributeList
             attributes={entityData.attributes}
@@ -587,7 +461,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityUuid={entityData.uuid}
             serviceName={service || ''}
             umlTypes={umlTypes}
-            onAttributeUpdated={() => fetchEntityData(false)}
           />
         )}
 
@@ -598,7 +471,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityUuid={entityData.uuid}
             entityName={entityData.name}
             serviceName={service || ''}
-            onRelationshipUpdated={() => fetchEntityData(false)}
           />
         )}
 
@@ -616,10 +488,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                 classifier={uml.classifier}
                 all={ormEntities.map((r) => r.entity)}
                 list={stereotypeList}
-                onSave={async (patch) => {
-                  await umlApi.saveClassifier(uml.classifier.id!, patch);
-                  await Promise.all([refreshUml(), refreshEntity()]);
-                }}
+                onSave={(patch) => model().save('classes.define', [uml.classifier.id!, patch], uml.classifier)}
               />
             )) : <EntityDefinitionEditor
               key={entityData.uuid}
@@ -749,10 +618,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entityName={entityData.name}
             attributes={entityData.attributes || []}
             rules={entityRules}
-            onRulesChanged={() => {
-              fetchEntityRules();
-              fetchEntityData(false);
-            }}
           />
         )}
 
@@ -762,7 +627,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             actions={entityActions}
             events={entityEvents}
             classifier={uml?.classifier}
-            onActionsChanged={() => { fetchEntityActions(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
 
@@ -770,7 +634,6 @@ const EntityDetail = (props: EntityDetailProps) => {
           <EntityEventsTab
             entity={entityData}
             events={entityEvents}
-            onEventsChanged={() => { fetchEntityEvents(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
 
@@ -779,7 +642,6 @@ const EntityDetail = (props: EntityDetailProps) => {
             entity={entityData}
             machines={entityStateMachines}
             classifier={uml?.classifier}
-            onMachinesChanged={() => { fetchEntityStateMachines(); setBehaviorSaves((n) => n + 1); }}
           />
         )}
       </div>

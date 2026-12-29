@@ -10,8 +10,8 @@
  *   - the user's favorites and recent items, above the packages
  *
  * KPI data sources:
- *   - Quality      → commands.run('data-dictionary.quality.getReport') → overall %
- *   - Integrity    → commands.run('data-dictionary.integrity.getReport') → count of severity=error
+ *   - Quality      → 'quality.report' → overall %
+ *   - Integrity    → 'integrity.report' → count of severity=error
  *   - Unsaved      → commands.run('data-dictionary.git.getStatus') → uncommitted file count
  *   - Physical sync → placeholder (— "not run") until the Phase 6
  *     drift job is wired up
@@ -19,7 +19,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from '../navigation';
-import { entityApi } from '../services/api';
+import { useAnswer, useOffers } from '../model/hooks';
+import { isOffered } from '../utils/offered';
 import { useCommand } from '../kernel/useCommand';
 import { BookmarkRow } from '../components/BookmarkMenu';
 import { useBookmarks } from '../hooks/useBookmarks';
@@ -80,107 +81,40 @@ const scoreTone = (score: number): 'success' | 'warning' | 'danger' => {
 };
 
 const HomePage = () => {
-  const [packages, setPackages] = useState<PackageCard[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [kpis, setKpis] = useState<Kpis>({
-    quality: null,
-    integrityErrors: null,
-    openDiff: null,
-    physicalSync: 'not-run',
-  });
+  const [openDiff, setOpenDiff] = useState<number | null>(null);
 
   const run = useCommand();
+  const canAdd = useOffers('packages.add');
 
-  // Load packages + per-package quality breakdown in parallel.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        // One bulk /packages/all call instead of getAllServices + an N+1 fan-out
-        // of per-package getPackageByPath fetches (was 1 + 20 round-trips for a
-        // 20-package project). /packages/all returns the same per-package
-        // entities/relationships/cases the cards need, in a single request.
-        const [allPackages, qualityReport] = await Promise.all([
-          entityApi.getAllPackages(),
-          run('data-dictionary.quality.getReport', { service: undefined }).catch(() => null),
-        ]);
-
-        const pkgResults: PackageCard[] = (allPackages || []).map((pkg) => {
-          const entities = pkg.entities || [];
-          const rels = pkg.relationships || [];
-          const cases = pkg.cases || [];
-          const attrCount = entities.reduce(
-            (s: number, e: any) => s + (e.attributes?.length || 0),
-            0,
-          );
-          return {
-            name: pkg.name,
-            description: pkg.description,
-            type: (pkg.type as string) || undefined,
-            entityCount: entities.length,
-            attributeCount: attrCount,
-            relationshipCount: rels.length,
-            entities: entities.map(e => ({
-              name: e.name,
-              stereotypes: stereotypesOf(e),
-              description: e.description,
-            })),
-            cases: (cases as Array<{ uuid: string; name: string; description?: string }>).map(c => ({
-              uuid: c.uuid,
-              name: c.name,
-              description: c.description,
-            })),
-          } as PackageCard;
-        });
-
-        if (cancelled) return;
-
-        // Fold quality scores into each card (map by name).
-        const qualityByName: Record<string, number> = {};
-        if (qualityReport && Array.isArray(qualityReport.packages)) {
-          for (const p of qualityReport.packages) {
-            qualityByName[p.name] = p.overallScore;
-          }
-        }
-        const withQuality = pkgResults.map(p => ({
-          ...p,
-          qualityScore: qualityByName[p.name],
-        }));
-        setPackages(withQuality);
-
-        setKpis(prev => ({
-          ...prev,
-          quality: qualityReport?.overall ?? null,
-        }));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, [run]);
-
-  // Integrity is a whole-model calculation. Defer it until the package +
-  // quality snapshot has finished so it can reuse the backend package cache
-  // instead of competing with initial Home loading (#218/#219).
-  useEffect(() => {
-    if (loading) return;
-    let cancelled = false;
-    run('data-dictionary.integrity.getReport')
-      .then((report) => {
-        if (cancelled) return;
-        const errors = (report.rules || []).filter((r: any) => r.severity === 'error').length;
-        setKpis(prev => ({ ...prev, integrityErrors: errors }));
-      })
-      .catch(() => { /* best effort */ });
-
-    return () => { cancelled = true; };
-  }, [run, loading]);
+  const { answer: allPackages, refusal } = useAnswer('packages.all', []);
+  const { answer: quality } = useAnswer('quality.report', isOffered('/quality') ? [] : undefined);
+  // A calculation over the whole model: asked once the packages are there, so that the page isn't held up (#218/#219).
+  const { answer: integrity } = useAnswer('integrity.report', allPackages && isOffered('/integrity') ? [] : undefined);
+  const loading = !allPackages && !refusal;
+  const packages = useMemo(() => (allPackages ?? []).map((pkg): PackageCard => ({
+    name: pkg.name,
+    description: pkg.description,
+    type: (pkg.type as string) || undefined,
+    entityCount: pkg.entities?.length ?? 0,
+    attributeCount: (pkg.entities ?? []).reduce((sum, e) => sum + (e.attributes?.length || 0), 0),
+    relationshipCount: pkg.relationships?.length ?? 0,
+    entities: (pkg.entities ?? []).map((e) => ({ name: e.name, stereotypes: stereotypesOf(e), description: e.description })),
+    cases: ((pkg.cases ?? []) as PackageCardCase[]).map((c) => ({ uuid: c.uuid, name: c.name, description: c.description })),
+    qualityScore: quality?.packages?.find((p) => p.name === pkg.name)?.overallScore,
+  })), [allPackages, quality]);
+  const kpis: Kpis = {
+    quality: quality?.overall ?? null,
+    integrityErrors: integrity ? (integrity.rules ?? []).filter((r) => r.severity === 'error').length : null,
+    openDiff,
+    physicalSync: 'not-run',
+  };
 
   // Git status is cheap and independent, so it can populate immediately.
+  const hasVersions = useOffers('versions');
   useEffect(() => {
+    if (!hasVersions) return;
     let cancelled = false;
     run('data-dictionary.git.getStatus')
       .then((status: any) => {
@@ -191,12 +125,12 @@ const HomePage = () => {
             (status?.not_added?.length || 0) +
             (status?.created?.length || 0) +
             (status?.deleted?.length || 0));
-        setKpis(prev => ({ ...prev, openDiff: dirty }));
+        setOpenDiff(dirty);
       })
       .catch(() => { /* best effort */ });
 
     return () => { cancelled = true; };
-  }, [run]);
+  }, [run, hasVersions]);
 
   const totalEntities = packages.reduce((sum, pkg) => sum + pkg.entityCount, 0);
   const totalRels = packages.reduce((sum, pkg) => sum + pkg.relationshipCount, 0);
@@ -245,9 +179,11 @@ const HomePage = () => {
             {packages.length} packages · {totalEntities} entities · {totalRels} relationships
           </p>
         </div>
-        <Link to="/packages">
-          <Button size="md" variant="primary" icon="plus">New package</Button>
-        </Link>
+        {canAdd && (
+          <Link to="/packages">
+            <Button size="md" variant="primary" icon="plus">New package</Button>
+          </Link>
+        )}
       </div>
 
       {/* KPI strip */}
@@ -258,7 +194,7 @@ const HomePage = () => {
           gap: 12,
         }}
       >
-        <KpiTile
+        {isOffered('/quality') && <KpiTile
           label="Quality"
           icon="chart"
           valueRender={() => kpis.quality === null
@@ -266,8 +202,8 @@ const HomePage = () => {
             : <span style={{ color: `var(--${scoreTone(kpis.quality)})` }}>{kpis.quality}%</span>}
           href="/quality"
           extra={kpis.quality !== null && <ProgressBar value={kpis.quality} tone={scoreTone(kpis.quality)} />}
-        />
-        <KpiTile
+        />}
+        {isOffered('/integrity') && <KpiTile
           label="Integrity"
           icon="shield"
           valueRender={() => kpis.integrityErrors === null
@@ -283,8 +219,8 @@ const HomePage = () => {
               {kpis.integrityErrors === 0 ? 'no errors' : `${kpis.integrityErrors} to review`}
             </span>
           )}
-        />
-        <KpiTile
+        />}
+        {isOffered('/version/save') && <KpiTile
           label="Unsaved changes"
           icon="branch"
           valueRender={() => kpis.openDiff === null
@@ -296,8 +232,8 @@ const HomePage = () => {
               {kpis.openDiff === 0 ? 'everything is saved' : `file${kpis.openDiff === 1 ? '' : 's'} to save`}
             </span>
           )}
-        />
-        <KpiTile
+        />}
+        {isOffered('/diff/physical') && <KpiTile
           label="Physical sync"
           icon="layers"
           valueRender={() => <Unknown />}
@@ -307,7 +243,7 @@ const HomePage = () => {
               drift report not run
             </span>
           }
-        />
+        />}
       </div>
 
       {loading ? (
@@ -764,8 +700,8 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
             <div>
               <MenuItem href={`/packages/${pkg.name}`} onClose={close}>Open</MenuItem>
               <MenuItem href={urlIn('diagrams', { package: pkg.name })} onClose={close}>Diagram</MenuItem>
-              <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>
-              <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>
+              {isOffered('/quality') && <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>}
+              {isOffered('/version/history') && <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>}
             </div>
           )}
         </Menu>

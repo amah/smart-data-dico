@@ -1,5 +1,6 @@
 /** Tables of use cases and actors, components, or nodes and artifacts. `?of=` is the one whose details are open. */
 import { useMemo, useState } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { Link, useNavigate, useSearchParams } from '../navigation';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import { useSystemModel } from '../hooks/useSystemModel';
@@ -62,7 +63,7 @@ export default function SystemFlatTable({ view }: { view: SystemView }) {
     <div className="flex flex-col min-h-0" style={{ flex: 1 }}>
       <TableHeader title={title} shown={model && rows.length} total={model && all.length} search={text} onSearch={setText}>
         <PackageFilter value={packageName} packages={packages} onChange={setPackageName} />
-        {model?.canHold && <AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} />}
+        {model?.canHold && <Only may="system.save"><AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} /></Only>}
       </TableHeader>
       {error ? <EmptyState kind="error" title="The model could not be read" message={error} action={{ label: 'Try again', onClick: () => void load() }} />
         : !model ? <EmptyState kind="loading" message={`Loading ${many}…`} />

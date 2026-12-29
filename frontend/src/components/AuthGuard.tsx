@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Navigate, useLocation } from '../navigation';
-import { authApi } from '../services/api';
+import { authApi } from '../services/ownServer';
 import { LOGIN_ENDED } from '../services/httpClient';
 import { User } from '../types';
 import { useAppMode } from '../hooks/useAppMode';

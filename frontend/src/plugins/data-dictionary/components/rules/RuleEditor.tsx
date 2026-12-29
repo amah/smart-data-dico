@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
-import { entityApi, stereotypeApi } from '../../../../services/api';
-import { useService } from '../../../../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { RuleService } from '../../services/RuleService';
+import { Only } from '../../../../hooks/useCanEdit';
+import { model } from '../../../../model/access';
+import { useAnswer } from '../../../../model/hooks';
+import { errorText, errorTexts } from '../../../../utils/errorText';
 import type {
   Rule,
   RuleScope,
@@ -46,8 +46,10 @@ const stereotypeTargetsForScope = (scope: RuleScope): StereotypeTarget[] => {
  * Side-by-side markdown editor with live preview. Target picker is
  * single-entity for v1 — multi-target and complex pickers come later.
  */
+const NO_PACKAGES: Package[] = [];
+const NO_STEREOTYPES: Stereotype[] = [];
+
 const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const isNew = rule === null;
   const [name, setName] = useState(rule?.name || '');
   const [description, setDescription] = useState(rule?.description || '');
@@ -58,8 +60,8 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
   const [packageName, setPackageName] = useState(rule?.packageName || '');
   const [entityUuid, setEntityUuid] = useState(rule?.entityUuid || '');
   const [caseUuid] = useState(rule?.caseUuid || '');
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
+  const { answer: packages = NO_PACKAGES } = useAnswer('packages.all', []);
+  const { answer: stereotypes = NO_STEREOTYPES } = useAnswer('stereotypes.all', []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -71,16 +73,6 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
     (rule?.metadata || []).find(m => m.name === STAGE_VALUE_KEY)?.value as string | undefined;
   const [stageField, setStageField] = useState<string>(initialStageField || '');
   const [stageValue, setStageValue] = useState<string>(initialStageValue || '');
-
-  // Load packages for the picker
-  useEffect(() => {
-    entityApi.getAllPackages().then(setPackages).catch(() => setPackages([]));
-  }, []);
-
-  // Load stereotypes (used by the process-stage field picker)
-  useEffect(() => {
-    stereotypeApi.getAll().then(setStereotypes).catch(() => setStereotypes([]));
-  }, []);
 
   /**
    * Distinct metadata field names from stereotypes whose `appliesTo` is
@@ -169,14 +161,13 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
         metadata: metadata.length > 0 ? metadata : undefined,
       };
       if (isNew) {
-        await ruleService.create(payload);
+        await model().save('rules.add', [payload]);
       } else {
-        await ruleService.update(rule!.uuid, payload);
+        await model().save('rules.save', [rule!.uuid, payload], rule!);
       }
       onSaved();
-    } catch (err: any) {
-      const msg = err?.response?.data?.errors?.join(', ') || err?.response?.data?.message || 'Failed to save rule.';
-      setError(msg);
+    } catch (err) {
+      setError(errorTexts(err, 'Failed to save rule.').join(', '));
     } finally {
       setSaving(false);
     }
@@ -187,10 +178,10 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
     if (!window.confirm(`Delete rule "${rule.name}"? This cannot be undone.`)) return;
     setSaving(true);
     try {
-      await ruleService.delete(rule.uuid);
+      await model().save('rules.delete', [rule.uuid]);
       onSaved();
-    } catch {
-      setError('Failed to delete rule.');
+    } catch (err) {
+      setError(errorText(err, 'Failed to delete rule.'));
       setSaving(false);
     }
   };
@@ -431,16 +422,20 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
       >
         <div>
           {!isNew && (
-            <Button size="sm" variant="danger" icon="close" onClick={handleDelete} disabled={saving}>
-              Delete
-            </Button>
+            <Only may="rules.delete">
+              <Button size="sm" variant="danger" icon="close" onClick={handleDelete} disabled={saving}>
+                Delete
+              </Button>
+            </Only>
           )}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button size="md" variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button size="md" variant="primary" icon="check" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="rules.save">
+            <Button size="md" variant="primary" icon="check" onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
         </div>
       </div>
     </Modal>

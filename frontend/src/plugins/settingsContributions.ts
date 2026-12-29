@@ -1,20 +1,21 @@
-/**
- * Settings-section contribution slot.
- *
- * Lets a plugin add its own section to the Settings page WITHOUT editing
- * Settings.tsx. Plugins register a self-contained component at import time; the
- * Settings page renders whatever is registered. Keeps feature config with the
- * feature.
- */
+/** Sections that plugins add to the Settings page, so that the page doesn't know them. */
 import type { ComponentType } from 'react';
+import type { Feature } from '../model/operations';
 
-const sections: ComponentType[] = [];
-
-/** Register a Settings section component (idempotent by reference). */
-export function registerSettingsSection(component: ComponentType): void {
-  if (!sections.includes(component)) sections.push(component);
+interface SettingsSection {
+  Section: ComponentType;
+  /** Shown only where this is offered. */
+  needs: Feature;
+  /** The lowest comes first. */
+  order: number;
 }
 
-export function getSettingsSections(): ComponentType[] {
-  return sections;
+const sections: SettingsSection[] = [];
+
+/** Call it when the plugin is imported. The same component is added once. */
+export function registerSettingsSection(Section: ComponentType, needs: Feature, order: number): void {
+  if (!sections.some((one) => one.Section === Section)) sections.push({ Section, needs, order });
+  sections.sort((a, b) => a.order - b.order);
 }
+
+export const getSettingsSections = (): readonly SettingsSection[] => sections;

@@ -7,12 +7,14 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Action, ActionKind, Event, FlowStep, ActionParam, FlowStepKind, Entity } from '../../../../types';
 import { FLOW_STEP_KINDS, ACTION_KINDS } from '../../../../types';
-import { actionsApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
+import { errorText } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
 import { ActionFlowList } from './ActionFlowList';
-import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import { BehaviorDiagramInPage } from '../../../../components/BehaviorDiagram/BehaviorDiagramInPage';
 import type { UmlClassifier } from '../../../../types/uml';
 
 type FlowView = 'list' | 'diagram';
@@ -71,7 +73,8 @@ interface EntityActionsTabProps {
   events?: Event[];
   /** The entity in the UML model, which the diagrams are drawn from. */
   classifier?: UmlClassifier;
-  onActionsChanged: () => void;
+  /** After a save. What is shown is read again without it. */
+  onActionsChanged?: () => void;
 }
 
 // ── Action side panel ─────────────────────────────────────────────────────────
@@ -81,7 +84,7 @@ interface ActionPanelProps {
   entityUuid: string;
   events: Event[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }
 
 function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPanelProps) {
@@ -116,14 +119,14 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
         flow,
       };
       if (isNew) {
-        await actionsApi.create(payload);
+        await model().save('actions.add', [payload]);
       } else if (action) {
-        await actionsApi.update(action.uuid, payload);
+        await model().save('actions.save', [action.uuid, payload], action);
       }
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to save action');
+      setError(errorText(e, 'Failed to save action'));
     } finally {
       setSaving(false);
     }
@@ -520,8 +523,8 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
     if (!confirm(`Delete action "${action.name}"? This cannot be undone.`)) return;
     setDeleting(action.uuid);
     try {
-      await actionsApi.delete(action.uuid);
-      onActionsChanged();
+      await model().save('actions.delete', [action.uuid]);
+      onActionsChanged?.();
     } catch (e) {
       console.error('Failed to delete action:', e);
     } finally {
@@ -534,14 +537,16 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
 
       {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button
-          size="sm"
-          variant="primary"
-          icon="plus"
-          onClick={() => setSelectedAction('new')}
-        >
-          New action
-        </Button>
+        <Only may="actions.add">
+          <Button
+            size="sm"
+            variant="primary"
+            icon="plus"
+            onClick={() => setSelectedAction('new')}
+          >
+            New action
+          </Button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -607,21 +612,23 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                     {action.description}
                   </span>
                 )}
-                <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="edit"
-                    onClick={(e) => { e.stopPropagation(); setSelectedAction(action); }}
-                  />
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    icon="close"
-                    disabled={deleting === action.uuid}
-                    onClick={(e) => { e.stopPropagation(); handleDelete(action); }}
-                  />
-                </div>
+                <Only may="actions.save">
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="edit"
+                      onClick={(e) => { e.stopPropagation(); setSelectedAction(action); }}
+                    />
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon="close"
+                      disabled={deleting === action.uuid}
+                      onClick={(e) => { e.stopPropagation(); handleDelete(action); }}
+                    />
+                  </div>
+                </Only>
               </div>
 
               {/* Expanded detail */}
@@ -667,7 +674,7 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                       <ActionFlowList flow={action.flow ?? []} />
                     ) : (
                       operationOf.has(action.uuid) && (
-                        <BehaviorDiagram
+                        <BehaviorDiagramInPage
                           behavior={operationOf.get(action.uuid)!}
                           owner={classifier?.name}
                           height={300}

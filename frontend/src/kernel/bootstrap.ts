@@ -5,6 +5,8 @@
  * The host manages plugin lifecycle and dependency injection.
  */
 
+import { ANSWERS, answersReducer } from '../model/access';
+import { setCommandRunner } from './commandRunner';
 import { Host } from '@hamak/microkernel-impl';
 import { STORE_MANAGER_TOKEN, REDUCER_REGISTRY_TOKEN } from '@hamak/ui-store/api';
 import { createAppStorePlugin, createAppStoreFsPlugin } from '../plugins/store';
@@ -22,22 +24,15 @@ import { createReverseEngineerPlugin } from '../plugins/reverse-engineer/reverse
 import type { IStoreManager } from '@hamak/ui-store/api';
 
 // Domain Redux slices
-import authReducer from '../store/slices/authSlice';
-import servicesReducer from '../store/slices/servicesSlice';
-import entityReducer from '../store/slices/entitySlice';
-import dictionaryReducer from '../store/slices/dictionarySlice';
-import diagramReducer from '../store/slices/diagramSlice';
-import packagesReducer from '../store/slices/packagesSlice';
-import stereotypesReducer from '../store/slices/stereotypesSlice';
-import casesReducer from '../plugins/data-dictionary/slices/casesSlice';
-import rulesReducer from '../plugins/data-dictionary/slices/rulesSlice';
-import actionsReducer from '../plugins/data-dictionary/slices/actionsSlice';
-import stateMachinesReducer from '../plugins/data-dictionary/slices/stateMachinesSlice';
 
 /**
  * Create and configure the microkernel host
  */
 export const host = new Host([], undefined, { debug: false });
+setCommandRunner(() => {
+  const ctx = host.rootActivationCtx;
+  return ctx && ((name, ...args) => ctx.commands.run(name, ...args));
+});
 
 /**
  * Track bootstrap state to prevent double initialization
@@ -77,17 +72,7 @@ export function registerPlugins() {
       // Register domain reducers
       const reducerRegistry = ctx.resolve(REDUCER_REGISTRY_TOKEN);
       if (reducerRegistry) {
-        reducerRegistry.register('auth', authReducer);
-        reducerRegistry.register('services', servicesReducer);
-        reducerRegistry.register('entity', entityReducer);
-        reducerRegistry.register('dictionary', dictionaryReducer);
-        reducerRegistry.register('diagram', diagramReducer);
-        reducerRegistry.register('packages', packagesReducer);
-        reducerRegistry.register('stereotypes', stereotypesReducer);
-        reducerRegistry.register('cases', casesReducer);
-        reducerRegistry.register('rules', rulesReducer);
-        reducerRegistry.register('actions', actionsReducer);
-        reducerRegistry.register('stateMachines', stateMachinesReducer);
+        reducerRegistry.register(ANSWERS, answersReducer);
       }
     },
     async activate(ctx: any) {
@@ -120,11 +105,10 @@ export function registerPlugins() {
     createAuthPlugin()
   );
 
-  // Feature plugins (depends on: store, store-fs, git) — 'auth' dropped: AUTH_SERVICE_TOKEN never resolved
   host.registerPlugin(
     'data-dictionary',
-    { name: 'data-dictionary', version: '1.0.0', entry: '', dependsOn: ['store', 'store-fs', 'git'] },
-    createDataDictionaryPlugin({ workingFolder: ['dictionaries'] })
+    { name: 'data-dictionary', version: '1.0.0', entry: '', dependsOn: ['git'] },
+    createDataDictionaryPlugin()
   );
 
   // Visualization plugin — no DI token resolves (only registers routes)
@@ -136,8 +120,8 @@ export function registerPlugins() {
 
   host.registerPlugin(
     'search',
-    { name: 'search', version: '1.0.0', entry: '', dependsOn: ['store', 'store-fs'] },
-    createSearchPlugin({ workingFolder: ['dictionaries', '.dico', 'search'] })
+    { name: 'search', version: '1.0.0', entry: '' },
+    createSearchPlugin()
   );
 
   // Remote FS plugin (depends on: store)

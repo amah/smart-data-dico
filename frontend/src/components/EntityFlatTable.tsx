@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { flatPackages } from '../utils/packages';
-import { entityApi, servicesApi, configApi } from '../services/api';
-import type { HideRule } from '../services/api';
+import { usePanelForm } from '../hooks/usePanelForm';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import { Entity, Package } from '../types';
 import {
   compileHideRules,
   isEntityHidden,
-  HIDDEN_META_KEY,
-  type CompiledRule,
 } from '../utils/visibility';
 import {
   resolveElementStyle,
   styleableEntity,
   compileStyleRules,
   type ElementStyle,
-  type StyleRule,
-  type CompiledStyleRule,
 } from '../utils/elementStyle';
 import {
   useStereotypeMetadata,
@@ -64,20 +62,24 @@ interface EntityFlat {
   packageName: string;
 }
 
-const ENTITY_COL_KEY = 'entity-flat-columns-v2';
+const NO_STYLES: ElementStyle[] = [];
+const ENTITY_COL_KEY = 'sdd-entity-flat-columns-v2';
 const SHOW_HIDDEN_KEY = 'sdd-show-hidden';
 
 const EntityFlatTable = () => {
-  const [rows, setRows] = useState<EntityFlat[]>([]);
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { answer: all, refusal, refresh } = useAnswer('packages.all', []);
+  const packages = useMemo<Package[]>(() => flatPackages(all ?? []), [all]);
+  const rows = useMemo(() => packages.flatMap((pkg) => (pkg.entities ?? []).map((entity): EntityFlat => ({ entity, packageName: pkg.name }))), [packages]);
+  const loading = !all && !refusal;
+  const error = !all && refusal ? refusal.reason : null;
   const [searchTerm, setSearchTerm] = useState('');
   const [pkgFilter, setPkgFilter] = usePackageParam();
 
-  const [compiledRules, setCompiledRules] = useState<CompiledRule[]>([]);
-  const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
-  const [compiledStyleRules, setCompiledStyleRules] = useState<CompiledStyleRule[]>([]);
+  const { answer: hideRules } = useAnswer('settings.hideRules', []);
+  const compiledRules = useMemo(() => compileHideRules(hideRules ?? []), [hideRules]);
+  const { answer: elementStyles = NO_STYLES } = useAnswer('diagrams.styles', []);
+  const { answer: styleRules } = useAnswer('settings.styleRules', []);
+  const compiledStyleRules = useMemo(() => compileStyleRules(styleRules ?? []), [styleRules]);
   const [showHidden, setShowHidden] = useState<boolean>(() => {
     try { return localStorage.getItem(SHOW_HIDDEN_KEY) === 'true'; } catch { return false; }
   });
@@ -105,41 +107,12 @@ const EntityFlatTable = () => {
     () => (openKey && rows.find(r => entityKey(r.packageName, r.entity.name) === openKey)) || null,
     [rows, openKey],
   );
+  const canDelete = useMay('classes.delete');
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EntityFlat | null>(null);
-
-  const fetchEntities = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [pkgs, rules, styles, styleRules] = await Promise.all([
-        entityApi.getAllPackages().then(flatPackages),
-        configApi.getHideRules().catch((): HideRule[] => []),
-        configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
-        configApi.getStyleRules().catch((): StyleRule[] => []),
-      ]);
-      setCompiledRules(compileHideRules(rules));
-      setElementStyles(styles);
-      setCompiledStyleRules(compileStyleRules(styleRules));
-      setPackages(pkgs);
-      const next: EntityFlat[] = [];
-      for (const pkg of pkgs) {
-        for (const entity of pkg.entities ?? []) {
-          next.push({ entity, packageName: pkg.name });
-        }
-      }
-      setRows(next);
-    } catch {
-      setError('Failed to load entities. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchEntities(); }, [fetchEntities]);
 
   // Auto-populate visible metadata columns from the data on first load.
   useEffect(() => {
@@ -207,59 +180,32 @@ const EntityFlatTable = () => {
     packageName: string,
     originalName: string,
     next: Entity,
+    before: Entity,
   ) => {
-    await servicesApi.updateEntity(packageName, originalName, next);
-    setRows(prev => prev.map(r => {
-      if (r.entity.uuid === next.uuid && r.packageName === packageName) {
-        return { ...r, entity: next };
-      }
-      return r;
-    }));
-    setPackages(prev => prev.map(p => {
-      if (p.name !== packageName) return p;
-      return {
-        ...p,
-        entities: p.entities?.map(e => e.uuid === next.uuid ? next : e),
-      };
-    }));
+    await model().save('classes.save', [packageName, originalName, next], before);
   }, []);
 
   const handleCreateEntity = async (draft: { name: string; description: string; packageName: string }) => {
-    await servicesApi.createEntity(draft.packageName, {
+    await model().save('classes.add', [draft.packageName, {
       uuid: crypto.randomUUID(),
       name: draft.name,
       description: draft.description || undefined,
       attributes: [],
-    });
+    }]);
     setCreateOpen(false);
-    fetchEntities();
   };
 
   const handleDeleteEntity = async (target: EntityFlat) => {
-    await servicesApi.deleteEntity(target.packageName, target.entity.name);
+    await model().save('classes.delete', [target.packageName, target.entity.name]);
     setDeleteTarget(null);
     setOpenKey(null);
-    fetchEntities();
   };
 
   const handleToggleHidden = useCallback(async (target: EntityFlat) => {
     const currentlyHidden = isEntityHidden(target.entity, compiledRules, target.packageName);
     const nextHidden = !currentlyHidden;
     try {
-      await servicesApi.setEntityHidden(target.packageName, target.entity.name, nextHidden);
-      // Mirror the backend write locally so the row flips without a full reload.
-      setRows(prev => prev.map(r => {
-        if (r.entity.uuid === target.entity.uuid && r.packageName === target.packageName) {
-          return {
-            ...r,
-            entity: {
-              ...r.entity,
-              metadata: setMetadataValue(r.entity.metadata, HIDDEN_META_KEY, String(nextHidden)),
-            },
-          };
-        }
-        return r;
-      }));
+      await model().save('classes.hide', [target.packageName, target.entity.name, nextHidden]);
     } catch (err) {
       console.error('Failed to toggle entity visibility:', err);
     }
@@ -275,17 +221,16 @@ const EntityFlatTable = () => {
     setBulkDeleting(true);
     try {
       const targets = rows.filter(r => selection.has(r.entity.uuid));
-      const results = await Promise.allSettled(
-        targets.map(t => servicesApi.deleteEntity(t.packageName, t.entity.name)),
-      );
-      const failed = results.filter(r => r.status === 'rejected').length;
+      const results = await model().together(() => Promise.all(
+        targets.map(t => model().change('classes.delete', [t.packageName, t.entity.name])),
+      ));
+      const failed = results.filter(r => !r.saved).length;
       if (failed > 0) console.error(`Bulk delete: ${failed}/${n} entities failed`);
       setSelection(new Set());
-      fetchEntities();
     } finally {
       setBulkDeleting(false);
     }
-  }, [selection, rows, fetchEntities]);
+  }, [selection, rows]);
 
   // ──────────────── Columns ────────────────
 
@@ -423,7 +368,7 @@ const EntityFlatTable = () => {
         >
           {hiddenCount > 0 && hiddenCount}
         </Button>
-        <AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} />
+        <Only may="classes.add"><AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} /></Only>
       </TableHeader>
 
       {loading ? (
@@ -433,7 +378,7 @@ const EntityFlatTable = () => {
           kind="error"
           title="Failed to load entities"
           message={error}
-          action={{ label: 'Retry', icon: 'sparkle', onClick: fetchEntities }}
+          action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
         />
       ) : (
         <DataTable<EntityFlat>
@@ -443,7 +388,7 @@ const EntityFlatTable = () => {
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
           onRowClick={(r) => setOpenKey(entityKey(r.packageName, r.entity.name))}
-          selection={selection}
+          selection={canDelete ? selection : undefined}
           onSelectionChange={setSelection}
           resizeKey="entity-flat"
           stickyHeader
@@ -455,23 +400,27 @@ const EntityFlatTable = () => {
             const hidden = hiddenSet.has(r.entity.uuid);
             return (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={hidden ? 'eye' : 'eyeOff'}
-                  iconOnly
-                  aria-label={`${hidden ? 'Unhide' : 'Hide'} ${r.entity.name}`}
-                  title={hidden ? 'Unhide' : 'Hide'}
-                  onClick={() => handleToggleHidden(r)}
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="close"
-                  iconOnly
-                  aria-label={`Delete ${r.entity.name}`}
-                  onClick={() => setDeleteTarget(r)}
-                />
+                <Only may="classes.hide">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={hidden ? 'eye' : 'eyeOff'}
+                    iconOnly
+                    aria-label={`${hidden ? 'Unhide' : 'Hide'} ${r.entity.name}`}
+                    title={hidden ? 'Unhide' : 'Hide'}
+                    onClick={() => handleToggleHidden(r)}
+                  />
+                </Only>
+                <Only may="classes.delete">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="close"
+                    iconOnly
+                    aria-label={`Delete ${r.entity.name}`}
+                    onClick={() => setDeleteTarget(r)}
+                  />
+                </Only>
               </span>
             );
           }}
@@ -507,12 +456,13 @@ const EntityFlatTable = () => {
 
       {editing && (
         <EntitySidePanel
+          key={editing.entity.uuid}
           flat={editing}
           metaColumns={allColumns}
           onClose={() => setOpenKey(null)}
           onSave={async (patch) => {
             const next: Entity = { ...editing.entity, ...patch };
-            await saveEntity(editing.packageName, editing.entity.name, next);
+            await saveEntity(editing.packageName, editing.entity.name, next, editing.entity);
             if (next.name !== editing.entity.name) setOpenKey(entityKey(editing.packageName, next.name));
           }}
           onMetadataChange={async (col, value) => {
@@ -520,7 +470,7 @@ const EntityFlatTable = () => {
               ...editing.entity,
               metadata: setMetadataValue(editing.entity.metadata, col.name, value),
             };
-            await saveEntity(editing.packageName, editing.entity.name, next);
+            await saveEntity(editing.packageName, editing.entity.name, next, editing.entity);
           }}
           onDelete={() => setDeleteTarget(editing)}
         />
@@ -632,31 +582,9 @@ const EntitySidePanel = ({
   onDelete,
 }: EntitySidePanelProps) => {
   const { entity, packageName } = flat;
-  const [name, setName] = useState(entity.name);
-  const [description, setDescription] = useState(entity.description ?? '');
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    setName(entity.name);
-    setDescription(entity.description ?? '');
-    setSavedAt(null);
-  }, [entity.uuid]);
-
-  const dirty = name !== entity.name || description !== (entity.description ?? '');
-
-  const handleSave = async () => {
-    if (!dirty) return;
-    setSaving(true);
-    try {
-      await onSave({ name, description });
-      setSavedAt(Date.now());
-    } catch (err) {
-      console.error('Failed to save entity:', err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { fields: { name, description }, set, isDirty: dirty, saving, problem, isSaved, save: handleSave } = usePanelForm(
+    { name: entity.name, description: entity.description ?? '' }, onSave,
+  );
 
   return (
     <>
@@ -677,7 +605,7 @@ const EntitySidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 'min(480px, 100vw)',
+          width: 'min(480px, 100%)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',
@@ -738,7 +666,7 @@ const EntitySidePanel = ({
               type="text"
               value={name}
               aria-label="Name"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
               style={fieldStyleMono}
             />
           </Field>
@@ -746,7 +674,7 @@ const EntitySidePanel = ({
             <textarea
               value={description}
               aria-label="Description"
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               rows={4}
               style={{ ...fieldStyle, minHeight: 72, padding: '6px 8px', fontFamily: 'inherit' }}
             />
@@ -797,23 +725,28 @@ const EntitySidePanel = ({
             gap: 8,
           }}
         >
-          <Button
-            size="md"
-            variant="primary"
-            icon="check"
-            onClick={handleSave}
-            disabled={!dirty || saving}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="classes.save">
+            <Button
+              size="md"
+              variant="primary"
+              icon="check"
+              onClick={handleSave}
+              disabled={!dirty || saving}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          {savedAt && !dirty && (
+          {problem && <p role="alert" style={{ flex: 1, margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{problem}</p>}
+          {isSaved && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)' }}>Saved</span>
           )}
           <div style={{ flex: 1 }} />
-          <Button size="sm" variant="danger" icon="close" onClick={onDelete}>
-            Delete
-          </Button>
+          <Only may="classes.delete">
+            <Button size="sm" variant="danger" icon="close" onClick={onDelete}>
+              Delete
+            </Button>
+          </Only>
         </div>
       </aside>
     </>

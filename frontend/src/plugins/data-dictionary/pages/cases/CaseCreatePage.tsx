@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '../../../../navigation';
-import { useService } from '../../../../kernel/useService';
-import { useCommand } from '../../../../kernel/useCommand';
-import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { CaseService } from '../../services/CaseService';
+import { model } from '../../../../model/access';
+import { useAnswer } from '../../../../model/hooks';
+import { errorTexts } from '../../../../utils/errorText';
 import CaseEntityPicker from '../../components/cases/CaseEntityPicker';
 import MetadataEditor from '../../../../components/MetadataEditor';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { PageHeader } from '../../../../components/ui';
-import type { MetadataEntry } from '../../../../types';
+import type { Case, MetadataEntry } from '../../../../types';
 
 export default function CaseCreatePage() {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const run = useCommand();
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = !!id;
@@ -25,17 +22,23 @@ export default function CaseCreatePage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(!isEdit);
+  /** As it was when the form was filled. */
+  const [before, setBefore] = useState<Case>();
+  // Read again with the page, so that a save knows whether it is still the same.
+  const { answer: stored, refusal } = useAnswer('cases.one', isEdit ? [id] : undefined);
 
   // Load existing case for edit mode
-  if (isEdit && !loaded) {
-    caseService.getById(id).then((c) => {
-      setName(c.name);
-      setDescription(c.description || '');
-      setRootEntities(c.rootEntities);
-      setMaxDepth(c.maxDepth ?? 10);
-      setMetadata(c.metadata || []);
-      setLoaded(true);
-    }).catch(() => { setError('The case could not be loaded. Reload the page to try again.'); setLoaded(true); });
+  if (!loaded && stored) {
+    setBefore(stored);
+    setName(stored.name);
+    setDescription(stored.description || '');
+    setRootEntities(stored.rootEntities);
+    setMaxDepth(stored.maxDepth ?? 10);
+    setMetadata(stored.metadata || []);
+    setLoaded(true);
+  } else if (!loaded && refusal) {
+    setError('The case could not be loaded. Reload the page to try again.');
+    setLoaded(true);
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,16 +52,14 @@ export default function CaseCreatePage() {
     setError(null);
     try {
       if (isEdit) {
-        // Route through the command (not the service directly) so the
-        // `case.changed` hook fires and listeners like the sidebar refresh.
-        await run('data-dictionary.case.update', { id, data: { name, description, rootEntities, maxDepth, metadata } });
+        await model().save('cases.save', [id, { name, description, rootEntities, maxDepth, metadata }], before);
         navigate(`/cases/${id}`);
       } else {
-        const result = await run('data-dictionary.case.create', { data: { name, description, rootEntities, maxDepth, metadata } });
-        navigate(`/cases/${result.data.uuid}`);
+        const added = await model().save('cases.add', [{ name, description, rootEntities, maxDepth, metadata }]);
+        navigate(`/cases/${added.uuid}`);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.errors?.[0] || 'The case could not be saved. Try again.');
+    } catch (err) {
+      setError(errorTexts(err, 'The case could not be saved. Try again.')[0]);
     } finally {
       setSaving(false);
     }

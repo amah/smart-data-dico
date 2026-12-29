@@ -1,24 +1,25 @@
-import { useState, useEffect } from 'react';
-import { servicesApi } from '../services/api';
-import { useCommand } from '../kernel/useCommand';
+import { useState } from 'react';
+import { useAnswer } from '../model/hooks';
+import { model } from '../model/access';
 import SchemaImportWizard from '../components/SchemaImportWizard';
 import Breadcrumbs from '../components/Breadcrumbs';
 import { PageHeader } from '../components/ui';
 
 export default function ImportExportPage() {
-  const run = useCommand();
-  const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>('wizard');
-  const [services, setServices] = useState<string[]>([]);
+  const access = model();
+  const canImport = access.offers('packages.importJsonSchema') || access.offers('packages.importSql');
+  const canExport = access.offers('packages.asJsonSchema') || access.offers('packages.asMarkdown');
+  // The wizard compares with a database or a script on our own server.
+  const tabs = ([['wizard', 'Wizard', access.offers('database')], ['import', 'Import', canImport], ['export', 'Export', canExport]] as const)
+    .filter(([, , isOffered]) => isOffered).map(([id, label]) => ({ id, label }));
+  const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>(tabs[0]?.id ?? 'wizard');
+  const { answer: services = [] } = useAnswer('packages.names', []);
   const [selectedService, setSelectedService] = useState('');
   const [importFormat, setImportFormat] = useState<'json-schema' | 'sql-ddl'>('json-schema');
   const [importText, setImportText] = useState('');
   const [exportFormat, setExportFormat] = useState<'json-schema' | 'markdown'>('json-schema');
   const [result, setResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    servicesApi.getAllServices().then(r => setServices(r.data)).catch(() => {});
-  }, []);
 
   const handleImport = async () => {
     if (!importText.trim() || !selectedService) return;
@@ -28,12 +29,12 @@ export default function ImportExportPage() {
       let res;
       if (importFormat === 'json-schema') {
         const schema = JSON.parse(importText);
-        res = await run('data-dictionary.import-export.importJsonSchema', { schema, service: selectedService });
+        res = await model().save('packages.importJsonSchema', [selectedService, schema]);
       } else {
-        res = await run('data-dictionary.import-export.importSqlDdl', { sql: importText, service: selectedService });
+        res = await model().save('packages.importSql', [selectedService, importText]);
       }
-      const count = res.data?.entities?.length || 0;
-      const errors = res.data?.errors || [];
+      const count = res.entities?.length || 0;
+      const errors = res.errors || [];
       setResult({
         type: errors.length > 0 ? 'error' : 'success',
         text: `Imported ${count} entities.${errors.length > 0 ? ` Errors: ${errors.join(', ')}` : ''}`,
@@ -51,11 +52,11 @@ export default function ImportExportPage() {
     setResult(null);
     try {
       if (exportFormat === 'json-schema') {
-        const schema = await run('data-dictionary.import-export.exportJsonSchema', { service: selectedService });
+        const schema = await model().read('packages.asJsonSchema', [selectedService]);
         const blob = new Blob([JSON.stringify(schema, null, 2)], { type: 'application/json' });
         downloadBlob(blob, `${selectedService}-schema.json`);
       } else {
-        const md = await run('data-dictionary.import-export.exportMarkdown', { service: selectedService });
+        const md = await model().read('packages.asMarkdown', [selectedService]);
         const blob = new Blob([md], { type: 'text/markdown' });
         downloadBlob(blob, `${selectedService}-data-dictionary.md`);
       }
@@ -107,11 +108,7 @@ export default function ImportExportPage() {
               gap: 2,
             }}
           >
-            {([
-              { id: 'wizard', label: 'Wizard' },
-              { id: 'import', label: 'Import' },
-              { id: 'export', label: 'Export' },
-            ] as const).map((t) => {
+            {tabs.map((t) => {
               const active = activeTab === t.id;
               return (
                 <button
@@ -146,10 +143,6 @@ export default function ImportExportPage() {
       {activeTab === 'wizard' && (
         <SchemaImportWizard
           services={services}
-          onComplete={() => {
-            // Refresh service list in case the import created new services
-            servicesApi.getAllServices().then(r => setServices(r.data)).catch(() => {});
-          }}
         />
       )}
 
