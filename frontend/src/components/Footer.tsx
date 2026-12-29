@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import SearchIndexStatus from './SearchIndexStatus';
 
 const Footer = () => {

@@ -1,6 +1,6 @@
 /** Everything the case could be extended with, in one list, with what was hidden from it. */
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../../../navigation';
 import { Button, Icon, Menu, TOOL_BUTTON } from '../../../../components/ui';
 import type { ResolvedCase, ResolvedNode } from '../../../../types';
 import { isOut, linkOf } from './caseTree';

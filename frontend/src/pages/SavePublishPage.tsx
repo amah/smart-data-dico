@@ -3,7 +3,7 @@
  * beside the form that saves it, so nobody saves something they haven't seen.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import ChangeTree from '../components/changes/ChangeTree';
 import { Button, EmptyState } from '../components/ui';
 import ChangesHeader from '../components/versions/ChangesHeader';

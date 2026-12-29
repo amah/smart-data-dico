@@ -4,7 +4,7 @@
  * block where it is edited.
  */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import type { ClassifierDetail, StereotypeList, UmlAssociation } from '../types/uml';
 import { Row, storedOf, Values, type Stored } from './definition/StoredValues';
 import { blockId, STEREOTYPES_ID } from './definition/StereotypeBlock';

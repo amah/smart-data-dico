@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { servicesApi } from '../services/api';
 import type { LineageResult, LineageNode } from '../types';
 

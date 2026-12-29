@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '../navigation';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { packageApi, servicesApi, stereotypeApi, configApi, type ElementStyle } from '../services/api';
 import type { Package, Entity, Stereotype, Breadcrumb } from '../types';

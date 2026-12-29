@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../navigation';
 import { Breadcrumb } from '../types';
 import { placeAt, urlIn } from '../utils/areas';
 

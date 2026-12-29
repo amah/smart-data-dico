@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route } from './navigation';
 import ShellLayout from './plugins/shell/ShellLayout';
 import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -50,7 +50,7 @@ import PackageRouter from './components/PackageRouter';
 // Auth Guard Component
 import AuthGuard from './components/AuthGuard';
 import { useAppMode } from './hooks/useAppMode';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from './navigation';
 
 // Preserves the splat so /perspectives/<uuid>/edit → /cases/<uuid>/edit, etc.
 function LegacyPerspectiveRedirect() {

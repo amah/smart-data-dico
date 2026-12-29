@@ -1,6 +1,6 @@
 /** The details of an actor, use case, component, artifact or node: what it says about others and they about it. */
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../../navigation';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { umlApi } from '../../services/api';
 import type { SystemElement, SystemModel } from '../../types/system';

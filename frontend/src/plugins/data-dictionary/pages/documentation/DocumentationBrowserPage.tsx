@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useParams } from 'react-router-dom';
+import { useParams } from '../../../../navigation';
 import { useService } from '../../../../kernel/useService';
 import { DOCUMENTATION_SERVICE_TOKEN } from '../../../../kernel/tokens';
 import type { DocumentationService } from '../../services/DocumentationService';

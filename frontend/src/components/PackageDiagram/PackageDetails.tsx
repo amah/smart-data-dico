@@ -1,5 +1,5 @@
 /** Beside the package diagram: one package, where to go from it, and what it needs or is needed by. */
-import { Link } from 'react-router-dom';
+import { Link } from '../../navigation';
 import type { PackageDependency } from '../../types/uml';
 import { urlIn } from '../../utils/areas';
 import { Button, Icon } from '../ui';

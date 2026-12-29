@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { useService } from '../kernel/useService';
 import { STEREOTYPE_SERVICE_TOKEN } from '../kernel/tokens';
 import type { StereotypeService } from '../plugins/data-dictionary/services/StereotypeService';

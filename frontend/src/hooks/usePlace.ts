@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from '../navigation';
 import { placeAt, type Place } from '../utils/areas';
 
 /** The area, package and entity the current page shows, or null for other pages. */

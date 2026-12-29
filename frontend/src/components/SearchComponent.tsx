@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from '../navigation';
 import { servicesApi, stereotypeApi } from '../services/api';
 import { useCommand } from '../kernel/useCommand';
 import { useService } from '../kernel/useService';

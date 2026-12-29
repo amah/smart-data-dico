@@ -1,3 +1,4 @@
+import { lookRoot } from '../look';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { authApi, modelMetadataApi, stereotypeApi } from '../services/api';
@@ -203,12 +204,12 @@ const Settings = () => {
       
       // Apply theme change
       if (data.theme === 'light') {
-        document.documentElement.setAttribute('data-theme', 'light');
+        lookRoot().setAttribute('data-theme', 'light');
       } else if (data.theme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
+        lookRoot().setAttribute('data-theme', 'dark');
       } else {
         // System theme
-        document.documentElement.removeAttribute('data-theme');
+        lookRoot().removeAttribute('data-theme');
       }
     } catch (err: any) {
       console.error('Settings update error:', err);

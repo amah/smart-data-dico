@@ -9,6 +9,7 @@ import type { ChangeNode } from '../../types/changes';
 import type { VersionChangePreview as Preview } from '../../plugins/data-dictionary/services/PublishService';
 import { errorText } from '../../utils/errorText';
 import { sentencesOf } from '../../utils/changeTree';
+import { Link } from '../../navigation';
 import { comparisonLink } from '../../utils/versionLinks';
 
 export type VersionChange = { type: 'merge'; source: string } | { type: 'undo'; commit: string };
@@ -97,9 +98,9 @@ export default function VersionChangePreview({ preview, changes: tree, error }: 
         </p>
       )}
       {changes.length > 0 && (
-        <a href={comparisonLink(preview.head, preview.result)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+        <Link to={comparisonLink(preview.head, preview.result)} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
           {changes.length > SHOWN ? `See all ${changes.length} changes` : 'See the details'} (new tab)
-        </a>
+        </Link>
       )}
     </div>
   );

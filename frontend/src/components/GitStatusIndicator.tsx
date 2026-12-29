@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { useCommand } from '../kernel/useCommand';
 import { VERSIONS_CHANGED } from '../utils/versionLinks';
 import { Button, Chip, Icon, Menu } from './ui';

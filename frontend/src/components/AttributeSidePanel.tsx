@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { Attribute, AttributeType } from '../types';
 import { getMetadataValue, type MetadataColumn } from '../hooks/useStereotypeMetadata';
 import ElementLinks from './ElementLinks';

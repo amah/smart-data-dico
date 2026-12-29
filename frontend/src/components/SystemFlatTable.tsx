@@ -1,6 +1,6 @@
 /** Tables of use cases and actors, components, or nodes and artifacts. `?of=` is the one whose details are open. */
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from '../navigation';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import { useSystemModel } from '../hooks/useSystemModel';
 import type { SystemElement, SystemListKey, SystemMetaclass, SystemModel } from '../types/system';

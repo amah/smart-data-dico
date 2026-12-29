@@ -19,7 +19,7 @@
  * out, so the page is ready the moment status starts flowing.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '../navigation';
 import { useCommand } from '../kernel/useCommand';
 import type { PhysicalConstraint, Rule, RuleSeverityValue } from '../types';
 import {

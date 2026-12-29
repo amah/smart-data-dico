@@ -19,7 +19,7 @@
  */
 
 import { useEffect, type RefObject } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../navigation';
 
 const FLASH_CLASS = 'sdd-flash';
 // How long to keep polling for the target row to mount before giving up and

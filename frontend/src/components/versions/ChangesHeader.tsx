@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../../navigation';
 
 const PAGES = [
   ['/diff/logical', 'Compare versions'],

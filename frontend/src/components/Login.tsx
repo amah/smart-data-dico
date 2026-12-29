@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from '../navigation';
 import { authApi } from '../services/api';
 import { errorText } from '../utils/errorText';
 import { Field } from './ui/Field';

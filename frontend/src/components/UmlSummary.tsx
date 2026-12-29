@@ -4,7 +4,7 @@
  * other elements refer to it. Read-only.
  */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import type { ClassifierDetail, TypeRef } from '../types/uml';
 import { tableConstraints } from '../utils/umlElement';
 import { constraintRow } from './CytoscapeGraph/nodeInfo';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { flatPackages } from '../utils/packages';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { entityApi, packageApi } from '../services/api';
 import { Package } from '../types';
 import { urlIn } from '../utils/areas';

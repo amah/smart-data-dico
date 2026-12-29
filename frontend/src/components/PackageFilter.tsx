@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../navigation';
 import type { Package } from '../types';
 import { Icon } from './ui';
 

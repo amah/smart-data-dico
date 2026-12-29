@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from '../../../navigation';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -1859,8 +1859,8 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
           <div className="w-px h-4 bg-base-300 mx-1"></div>
           {/* Auto-approve is now per-category (#59). The Settings page
               owns the controls; the panel only shows where to find them. */}
-          <a
-            href="/settings#ai-auto-approve"
+          <Link
+            to="/settings#ai-auto-approve"
             className="btn btn-ghost btn-xs"
             title="Auto-approve policy (Settings)"
             data-testid="ai-policy-link"
@@ -1868,7 +1868,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
             <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
             </svg>
-          </a>
+          </Link>
           {messages.length > 0 && (
             <div className="join rounded-md border border-base-content/20 bg-base-200">
               <button
@@ -1969,7 +1969,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
           <div className="p-3 space-y-3">
             {aiAvailable === false && (
               <div className="bg-warning/10 border border-warning/30 rounded px-3 py-2 text-xs">
-                AI not configured. Go to <a href="/settings" className="link link-primary">Settings</a> to set up your provider.
+                AI not configured. Go to <Link to="/settings" className="link link-primary">Settings</Link> to set up your provider.
               </div>
             )}
 
@@ -2429,6 +2429,9 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
                       <Markdown
                         remarkPlugins={[remarkGfm]}
                         components={{
+                          a: ({ href, children }) => (href?.startsWith('/')
+                            ? <Link to={href}>{children}</Link>
+                            : <a href={href}>{children}</a>),
                           code({ inline, className, children, ...rest }: any) {
                             const lang = /language-(\w+)/.exec(className || '')?.[1];
                             if (inline || !lang) {
@@ -2584,12 +2587,12 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
                     )}
                     {errorDetails?.upstreamStatus === 402 && (
                       <div className="mt-1 text-base-content/60 italic">
-                        Tip: top up your provider account, lower <code>max_tokens</code>, or switch to a free model in <a href="/settings#ai" className="link">Settings</a>.
+                        Tip: top up your provider account, lower <code>max_tokens</code>, or switch to a free model in <Link to="/settings#ai" className="link">Settings</Link>.
                       </div>
                     )}
                     {errorDetails?.upstreamStatus === 401 && (
                       <div className="mt-1 text-base-content/60 italic">
-                        Tip: your API key was rejected — check it in <a href="/settings#ai" className="link">Settings</a>.
+                        Tip: your API key was rejected — check it in <Link to="/settings#ai" className="link">Settings</Link>.
                       </div>
                     )}
                     {errorDetails?.upstreamStatus === 429 && (

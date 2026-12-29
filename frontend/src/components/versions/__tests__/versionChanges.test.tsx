@@ -80,7 +80,7 @@ describe('merging a workspace', () => {
 describe('undoing a version', () => {
   it('does nothing before it is confirmed', async () => {
     const onDone = vi.fn();
-    render(<UndoVersionDialog commit={commit} onClose={() => {}} onDone={onDone} />);
+    render(<UndoVersionDialog commit={commit} onClose={() => {}} onDone={onDone} />, { wrapper: MemoryRouter });
     await screen.findByText(/Added class Invoice/);
     expect(sent.some(([path]) => path === '/revert')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo version' }));

@@ -13,10 +13,10 @@
  *
  * Drift note: the patterns array MUST be kept in lock-step with
  * `frontend/src/App.tsx`. A small unit test asserts that every
- * top-level Route path in App.tsx appears here.
+ * Route path right under the shell in App.tsx appears here.
  */
 
-import { matchPath } from 'react-router-dom';
+import { matchPath } from '../../../navigation';
 
 /**
  * Flat list of valid route patterns, mirroring the JSX <Route> tree in
@@ -49,6 +49,15 @@ export const ROUTE_PATTERNS: readonly string[] = [
   '/flat/packages',
   '/flat/entities',
   '/flat/attributes',
+  '/flat/state-machines',
+  '/flat/activities',
+  '/flat/events',
+  '/flat/use-cases',
+  '/flat/components',
+  '/flat/deployment',
+  '/documentation',
+  '/documentation/:uuid',
+  '/reverse-engineer',
   '/rules',
   '/integrity',
   '/diff/logical',

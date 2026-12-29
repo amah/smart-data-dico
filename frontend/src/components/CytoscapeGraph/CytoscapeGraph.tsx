@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from '../../navigation';
 import type { ElementDefinition } from 'cytoscape';
 import type { Stereotype } from '../../types';
 import type { UmlProperty } from '../../types/uml';

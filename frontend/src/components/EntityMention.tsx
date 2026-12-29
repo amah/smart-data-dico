@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, ReactNode, useRef, useState, useSyncExternalStore, MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useBrowserAddress, useNavigate } from '../navigation';
 import { authHeader } from '../utils/authHeader';
 import { stereotypesOf } from '../utils/uml';
 
@@ -102,6 +102,7 @@ interface EntityMentionProps {
  */
 export default function EntityMention({ name }: EntityMentionProps) {
   const navigate = useNavigate();
+  const address = useBrowserAddress();
   const [hover, setHover] = useState(false);
   const hasResolved = useRef(false);
 
@@ -145,7 +146,7 @@ export default function EntityMention({ name }: EntityMentionProps) {
       onFocus={triggerResolve}
     >
       <a
-        href={resolved ? `/packages/${encodeURIComponent(resolved.packageName)}/entities/${encodeURIComponent(resolved.name)}` : '#'}
+        href={resolved ? address(`/packages/${encodeURIComponent(resolved.packageName)}/entities/${encodeURIComponent(resolved.name)}`) : '#'}
         onClick={onClick}
         className="text-primary font-medium hover:underline cursor-pointer"
         data-testid="entity-mention"

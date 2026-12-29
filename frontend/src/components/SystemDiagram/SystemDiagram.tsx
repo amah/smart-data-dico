@@ -1,6 +1,6 @@
 /** Use case, component and deployment diagrams (UML), of a package or of the whole model. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from '../../navigation';
 import type { ElementDefinition, EventObject, NodeSingular, StylesheetStyle } from 'cytoscape';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { useSystemModel } from '../../hooks/useSystemModel';

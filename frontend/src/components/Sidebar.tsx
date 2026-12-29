@@ -7,7 +7,7 @@
  * its size; the package list scrolls on its own.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from '../navigation';
 import { usePlace } from '../hooks/usePlace';
 import { isBehaviorView, isSystemView, urlIn } from '../utils/areas';
 import { Icon, type IconName } from './ui';

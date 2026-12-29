@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../navigation';
 
 /** `?entity=`: the entity (`<package>/<name>`) whose details are open. */
 export function useEntityParam(): [string | null, (key: string | null) => void] {

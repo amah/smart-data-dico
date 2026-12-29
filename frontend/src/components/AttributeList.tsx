@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { Attribute, AttributeType, Entity, Rule, RuleSeverityValue } from '../types';
 import {
   useStereotypeMetadata,

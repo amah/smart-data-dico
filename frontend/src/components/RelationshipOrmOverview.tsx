@@ -8,7 +8,7 @@
  * entity mapping, with a link to edit each one.
  */
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { Chip, Icon } from './ui';
 import type { Relationship } from '../types';
 import { useOrmVocabulary } from '../hooks/useOrmVocabulary';

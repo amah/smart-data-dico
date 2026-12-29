@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../navigation';
 import { Relationship, RelationshipType, type AggregationKind } from '../types';
 import { aggregationOf, multiplicityOf, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import MultiplicityInput from './MultiplicityInput';
