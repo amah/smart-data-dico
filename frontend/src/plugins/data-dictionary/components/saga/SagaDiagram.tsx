@@ -13,7 +13,7 @@ import { resolveColor } from '../../../../utils/lookColor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
 import type { Action, Event, ActionKind } from '../../../../types';
-import { actionsApi, eventsApi } from '../../../../services/api';
+import { useAnswer } from '../../../../model/hooks';
 import { useCytoscapeInstance } from '../../../../components/CytoscapeGraph/useCytoscapeInstance';
 import { useCytoscapeLayout } from '../../../../components/CytoscapeGraph/useCytoscapeLayout';
 import { actionsToSagaGraph, type SagaGraph } from './actionsToSagaGraph';
@@ -218,37 +218,15 @@ function SagaLegend({ hidden, onToggle }: { hidden: Hidden; onToggle: (c: 'comma
 
 // ── Component ────────────────────────────────────────────────────────────────
 
+const NO_ACTIONS: Action[] = [];
+const NO_EVENTS: Event[] = [];
+
 export function SagaDiagram({ service }: SagaDiagramProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [actions, setActions] = useState<Action[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { answer: actions = NO_ACTIONS, refusal: noActions } = useAnswer('actions.ofPackage', service ? [service] : undefined);
+  const { answer: events = NO_EVENTS, refusal: noEvents } = useAnswer('events.all', service ? [service] : undefined);
+  const loading = !!service && ((actions === NO_ACTIONS && !noActions) || (events === NO_EVENTS && !noEvents));
   const [hidden, setHidden] = useState<Hidden>({});
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!service) {
-      setActions([]);
-      setEvents([]);
-      return;
-    }
-    setLoading(true);
-    Promise.all([actionsApi.getForPackage(service), eventsApi.getAll(service)])
-      .then(([a, e]) => {
-        if (cancelled) return;
-        setActions(a);
-        setEvents(e);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setActions([]);
-        setEvents([]);
-      })
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [service]);
 
   const graph = useMemo(() => actionsToSagaGraph(actions, events), [actions, events]);
   const elements = useMemo(() => sagaGraphToElements(graph, hidden), [graph, hidden]);

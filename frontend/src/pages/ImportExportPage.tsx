@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { servicesApi } from '../services/api';
+import { useState } from 'react';
+import { useAnswer } from '../model/hooks';
 import { useCommand } from '../kernel/useCommand';
 import SchemaImportWizard from '../components/SchemaImportWizard';
 import Breadcrumbs from '../components/Breadcrumbs';
@@ -8,17 +8,13 @@ import { PageHeader } from '../components/ui';
 export default function ImportExportPage() {
   const run = useCommand();
   const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>('wizard');
-  const [services, setServices] = useState<string[]>([]);
+  const { answer: services = [], refresh } = useAnswer('packages.names', []);
   const [selectedService, setSelectedService] = useState('');
   const [importFormat, setImportFormat] = useState<'json-schema' | 'sql-ddl'>('json-schema');
   const [importText, setImportText] = useState('');
   const [exportFormat, setExportFormat] = useState<'json-schema' | 'markdown'>('json-schema');
   const [result, setResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    servicesApi.getAllServices().then(r => setServices(r.data)).catch(() => {});
-  }, []);
 
   const handleImport = async () => {
     if (!importText.trim() || !selectedService) return;
@@ -146,10 +142,8 @@ export default function ImportExportPage() {
       {activeTab === 'wizard' && (
         <SchemaImportWizard
           services={services}
-          onComplete={() => {
-            // Refresh service list in case the import created new services
-            servicesApi.getAllServices().then(r => setServices(r.data)).catch(() => {});
-          }}
+          // The import can have created packages.
+          onComplete={() => { void refresh(); }}
         />
       )}
 

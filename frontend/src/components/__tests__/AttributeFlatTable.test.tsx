@@ -132,7 +132,8 @@ describe('AttributeFlatTable', () => {
     render(<MemoryRouter><AttributeFlatTable /></MemoryRouter>);
 
     await waitFor(() => {
-      expect(screen.getByText('Failed to load attributes. Please try again.')).toBeInTheDocument();
+      expect(screen.getByText('Failed to load attributes')).toBeInTheDocument();
+      expect(screen.getByText('The server answered with an error (500).')).toBeInTheDocument();
     });
   });
 

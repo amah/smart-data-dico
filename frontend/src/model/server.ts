@@ -1,6 +1,6 @@
 /** Our own server behind the interface of the model. Nothing else sends it a request about the model. */
 import {
-  actionsApi, bookmarksApi, configApi, diagramApi, entityApi, eventsApi, metamodelApi, modelMetadataApi, ormApi,
+  actionsApi, authApi, bookmarksApi, configApi, diagramApi, entityApi, eventsApi, metamodelApi, modelMetadataApi, ormApi,
   packageApi, relationshipApi, searchApi, servicesApi, stateMachinesApi, stereotypeApi, umlApi,
 } from '../services/api';
 import { CaseService } from '../plugins/data-dictionary/services/CaseService';
@@ -32,6 +32,17 @@ const integrity = new IntegrityService();
 /** Some routes answer with the value, others with `{ data }`. */
 const unwrap = (answer: any) => (answer && typeof answer === 'object' && !Array.isArray(answer) && 'data' in answer ? answer.data : answer);
 const done = async (request: Promise<unknown>): Promise<void> => { await request; };
+
+/** Asked once for each login. */
+let known: { token: string | null; answer: Promise<boolean> } | undefined;
+function canEdit(): Promise<boolean> {
+  const token = localStorage.getItem('auth_token');
+  if (known?.token !== token) {
+    const answer = authApi.getCurrentUser().then((user) => user.role !== 'viewer', (e) => { known = undefined; throw e; });
+    known = { token, answer };
+  }
+  return known!.answer;
+}
 
 const operations: Required<OperationTable> = {
   'packages.all': () => entityApi.getAllPackages(),
@@ -89,8 +100,10 @@ const operations: Required<OperationTable> = {
   'system.delete': (id) => umlApi.deleteSystemElement(id),
 
   'diagrams.content': (scope) => umlApi.getDiagram(scope),
+  'diagrams.layouts': async (pkg) => unwrap(await diagramApi.listDiagramLayouts(pkg)) ?? [],
   'diagrams.layout': async (id) => unwrap(await diagramApi.loadDiagramLayout(id)),
-  'diagrams.saveLayout': async (id, layout) => unwrap(await (id ? diagramApi.updateDiagramLayout(id, layout) : diagramApi.saveDiagramLayout(layout))),
+  'diagrams.addLayout': async (layout) => unwrap(await diagramApi.saveDiagramLayout(layout)),
+  'diagrams.deleteLayout': (id) => done(diagramApi.deleteDiagramLayout(id)),
   'diagrams.styles': () => configApi.getEffectiveElementStyles(),
   'diagrams.shapes': () => configApi.getEffectiveShapes(),
 
@@ -143,6 +156,7 @@ const operations: Required<OperationTable> = {
   'search.status': () => searchApi.getStatus(),
   'versions.changes': (before, after) => diff.getChanges(before, after),
 
+  'session.canEdit': canEdit,
   'bookmarks.all': () => bookmarksApi.get(),
   'bookmarks.add': (target) => bookmarksApi.add(target),
   'bookmarks.remove': (key) => bookmarksApi.remove(key),

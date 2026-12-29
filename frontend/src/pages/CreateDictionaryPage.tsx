@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from '../navigation';
-import { dictionaryApi } from '../services/api';
+import { dictionaryApi } from '../services/ownServer';
 
 const CreateDictionaryPage = () => {
   const navigate = useNavigate();

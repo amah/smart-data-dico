@@ -1,7 +1,7 @@
 /** Adds or changes an actor, use case, component, artifact or node. */
 import { useId, useState } from 'react';
 import { usePackageOverview } from '../../hooks/usePackageOverview';
-import { umlApi } from '../../services/api';
+import { model as modelAccess } from '../../model/access';
 import type { NamedElement, SystemElement, SystemElementInput, SystemListKey, SystemMetaclass, SystemModel } from '../../types/system';
 import { errorText } from '../../utils/errorText';
 import { choicesFor, isNode, KIND_LABEL, linkedTo, linksOf, LISTS, NODES } from '../../utils/system';
@@ -50,12 +50,12 @@ export default function SystemForm({ model, metaclass, element, packageName, onC
     setBusy(true);
     setError(undefined);
     try {
-      const id = await umlApi.saveSystemElement({
+      const id = await modelAccess().save('system.save', [{
         id: element?.id, metaclass: kind, package: at, name, description, ...lists,
         ...((kind === 'Actor' || kind === 'UseCase') && { isAbstract }),
         ...(kind === 'UseCase' && { extensionPoints: points.split(',').map((p) => p.trim()).filter(Boolean), extends: extended.filter((x) => x.extendedCase) }),
         ...(links && { linked }),
-      });
+      }]);
       window.dispatchEvent(new Event(VERSIONS_CHANGED));
       await onSaved(id);
     } catch (e) {

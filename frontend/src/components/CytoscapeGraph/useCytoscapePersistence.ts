@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { Core } from 'cytoscape';
 import type { DiagramLayout } from '../../types';
-import { diagramApi } from '../../services/api';
+import { model } from '../../model/access';
 
 interface PersistenceResult {
   layouts: DiagramLayout[];
@@ -20,9 +20,7 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
   const loadLayouts = useCallback(async (service?: string) => {
     try {
       setLoading(true);
-      const response = await diagramApi.listDiagramLayouts(service);
-      const data = response.data ?? response;
-      setLayouts(Array.isArray(data) ? data : []);
+      setLayouts(await model().read('diagrams.layouts', [service]));
     } catch (err) {
       console.warn('Could not load diagram layouts:', err);
     } finally {
@@ -79,8 +77,8 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
       };
 
       try {
-        const saved = await diagramApi.saveDiagramLayout(layout);
-        setLayouts((prev) => [...prev, saved.data ?? saved]);
+        const saved = await model().save('diagrams.addLayout', [layout]);
+        setLayouts((prev) => [...prev, saved]);
       } catch (err) {
         console.error('Failed to save layout:', err);
       }
@@ -91,9 +89,7 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
   const loadLayout = useCallback(
     async (id: string) => {
       try {
-        const response = await diagramApi.loadDiagramLayout(id);
-        const layout = response.data ?? response;
-        applyLayout(layout);
+        applyLayout(await model().read('diagrams.layout', [id]));
       } catch (err) {
         console.error('Failed to load layout:', err);
       }
@@ -103,7 +99,7 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
 
   const deleteLayout = useCallback(async (id: string) => {
     try {
-      await diagramApi.deleteDiagramLayout(id);
+      await model().save('diagrams.deleteLayout', [id]);
       setLayouts((prev) => prev.filter((l) => l.id !== id));
     } catch (err) {
       console.error('Failed to delete layout:', err);

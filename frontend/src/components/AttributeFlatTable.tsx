@@ -2,7 +2,9 @@ import { isIn } from '../utils/behaviors';
 import { flatPackages } from '../utils/packages';
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from '../navigation';
-import { entityApi, servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { DerivedType, ValueDomainKind } from '../types/settings';
 import { Attribute, Package, Entity, AttributeType } from '../types';
 import {
   useStereotypeMetadata,
@@ -32,7 +34,7 @@ import type { ColumnDef } from './ui';
  * controlled multi-select so bulk actions (Required, Mark PII) reach
  * attributes regardless of which entity owns them.
  *
- * Writes still land through `servicesApi.updateEntity` — the flat view
+ * Writes still land through the save of its entity — the flat view
  * groups selected rows by entity and fires one PUT per affected entity
  * instead of one per attribute (N+1 → at most N, where N is the entity
  * count, not the attribute count).
@@ -54,13 +56,16 @@ const DomainKindChip = ({ kind }: { kind: ValueDomainKind }) => (
   </Chip>
 );
 
+const NO_TYPES: DerivedType[] = [];
 const ATTR_COL_KEY = 'attribute-flat-columns-v2';
 
 const AttributeFlatTable = () => {
-  const [flatAttrs, setFlatAttrs] = useState<FlatAttribute[]>([]);
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { answer: all, refusal, refresh } = useAnswer('packages.all', []);
+  const packages = useMemo<Package[]>(() => flatPackages(all ?? []), [all]);
+  const flatAttrs = useMemo(() => packages.flatMap((pkg) => (pkg.entities ?? []).flatMap((entity) =>
+    (entity.attributes ?? []).map((attribute): FlatAttribute => ({ attribute, entityName: entity.name, entityUuid: entity.uuid, packageName: pkg.name })))), [packages]);
+  const loading = !all && !refusal;
+  const error = !all && refusal ? refusal.reason : null;
   const [searchTerm, setSearchTerm] = useState('');
   const [pkgFilter, setPkgFilter] = usePackageParam();
   const { allColumns } = useStereotypeMetadata('attribute');
@@ -74,11 +79,7 @@ const AttributeFlatTable = () => {
   const [editing, setEditing] = useState<FlatAttribute | null>(null);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkSaving, setBulkSaving] = useState(false);
-  const [derivedTypes, setDerivedTypes] = useState<DerivedType[]>([]);
-
-  useEffect(() => {
-    configApi.getDerivedTypes().then(setDerivedTypes).catch(() => { /* project may not be open */ });
-  }, []);
+  const { answer: derivedTypes = NO_TYPES } = useAnswer('settings.types', []);
 
   // Resolve an attribute's `type` to its value domain (#TBD), walking the
   // derivation chain to the nearest type that declares one. `source` is the
@@ -109,37 +110,6 @@ const AttributeFlatTable = () => {
   useEffect(() => {
     localStorage.setItem(ATTR_COL_KEY, JSON.stringify([...metaVisible]));
   }, [metaVisible]);
-
-  const fetchAttributes = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const pkgs: Package[] = flatPackages(await entityApi.getAllPackages());
-      setPackages(pkgs);
-      const next: FlatAttribute[] = [];
-      for (const pkg of pkgs) {
-        for (const entity of pkg.entities ?? []) {
-          for (const attr of entity.attributes ?? []) {
-            next.push({
-              attribute: attr,
-              entityName: entity.name,
-              entityUuid: entity.uuid,
-              packageName: pkg.name,
-            });
-          }
-        }
-      }
-      setFlatAttrs(next);
-    } catch {
-      setError('Failed to load attributes. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchAttributes();
-  }, [fetchAttributes]);
 
   // Auto-populate visible metadata columns from the data on first load.
   useEffect(() => {
@@ -185,8 +155,7 @@ const AttributeFlatTable = () => {
 
   // ──────────────── Save paths ────────────────
   //
-  // Single-attribute save (used by the side panel). Reads from local
-  // `packages` state so we don't need a round-trip GET for every save.
+  // Single-attribute save (used by the side panel), on the entity as the table has it.
   const saveAttribute = useCallback(async (
     packageName: string,
     entityName: string,
@@ -202,23 +171,7 @@ const AttributeFlatTable = () => {
       a.uuid === attrUuid ? updater(a) : a,
     );
     const updatedEntity: Entity = { ...entity, attributes: updatedAttrs };
-    await servicesApi.updateEntity(packageName, entityName, updatedEntity);
-
-    setFlatAttrs(prev => prev.map(f => {
-      if (f.attribute.uuid === attrUuid && f.entityUuid === entityUuid) {
-        return { ...f, attribute: updater(f.attribute) };
-      }
-      return f;
-    }));
-    setPackages(prev => prev.map(p => {
-      if (p.name !== packageName) return p;
-      return {
-        ...p,
-        entities: p.entities?.map(e =>
-          e.uuid === entityUuid ? updatedEntity : e,
-        ),
-      };
-    }));
+    await model().save('classes.save', [packageName, entityName, updatedEntity]);
   }, [packages]);
 
   // Bulk save: group selected flat rows by entity, apply the mutator to
@@ -249,20 +202,20 @@ const AttributeFlatTable = () => {
         g.attrIds.add(f.attribute.uuid);
       }
 
-      for (const g of byEntity.values()) {
-        const updatedAttrs = g.entity.attributes.map(a =>
-          g.attrIds.has(a.uuid) ? mutate(a) : a,
-        );
-        const updatedEntity: Entity = { ...g.entity, attributes: updatedAttrs };
-        await servicesApi.updateEntity(g.packageName, g.entityName, updatedEntity);
-      }
-      await fetchAttributes();
+      await model().together(async () => {
+        for (const g of byEntity.values()) {
+          const updatedAttrs = g.entity.attributes.map(a =>
+            g.attrIds.has(a.uuid) ? mutate(a) : a,
+          );
+          await model().save('classes.save', [g.packageName, g.entityName, { ...g.entity, attributes: updatedAttrs }]);
+        }
+      });
     } catch (err) {
       console.error('Bulk update failed:', err);
     } finally {
       setBulkSaving(false);
     }
-  }, [selection, flatAttrs, packages, fetchAttributes]);
+  }, [selection, flatAttrs, packages]);
 
   const handleBulkSetRequired = useCallback((required: boolean) => {
     return applyToSelection(a => ({ ...a, required }));
@@ -432,7 +385,7 @@ const AttributeFlatTable = () => {
           kind="error"
           title="Failed to load attributes"
           message={error}
-          action={{ label: 'Retry', icon: 'sparkle', onClick: fetchAttributes }}
+          action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
         />
       ) : (
         <DataTable<FlatAttribute>

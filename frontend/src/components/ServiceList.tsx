@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from '../navigation';
 
-import { getAllPackageHierarchies, packageApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import { errorText } from '../utils/errorText';
 import { Entity, Package } from '../types';
 import CytoscapeGraph from './CytoscapeGraph';
 import EntityFlatTable from './EntityFlatTable';
@@ -10,9 +12,10 @@ import { Button, EmptyState, Input, Modal, Toolbar } from './ui';
 type ViewMode = 'table' | 'tree' | 'diagram';
 
 const ServiceList = () => {
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { answer, refusal } = useAnswer('packages.all', []);
+  const packages: Package[] = answer ?? [];
+  const loading = !answer && !refusal;
+  const error = !answer && refusal ? refusal.reason : null;
   const [viewMode, setViewMode] = useState<ViewMode>('tree');
   // Create-package modal (#blocker: there was no UI to create a package).
   const [showCreate, setShowCreate] = useState(false);
@@ -21,24 +24,6 @@ const ServiceList = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const navigate = useNavigate();
-
-  const fetchPackages = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await getAllPackageHierarchies();
-      setPackages(data);
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching package tree:', err);
-      setError('Failed to load package hierarchy. Please try again later.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchPackages();
-  }, [fetchPackages]);
 
   const openCreate = () => {
     setCreateError(null);
@@ -56,18 +41,11 @@ const ServiceList = () => {
     try {
       setCreating(true);
       setCreateError(null);
-      await packageApi.createPackage({ name, description: newDescription.trim() || undefined });
+      await model().save('packages.add', [{ name, description: newDescription.trim() || undefined }]);
       setShowCreate(false);
-      await fetchPackages();
       navigate(`/packages/${name}`);
     } catch (err) {
-      const e = err as { response?: { data?: { errors?: string[]; message?: string } }; message?: string };
-      setCreateError(
-        e.response?.data?.errors?.join(' ') ||
-        e.response?.data?.message ||
-        e.message ||
-        'Failed to create package.',
-      );
+      setCreateError(errorText(err, 'Failed to create package.'));
     } finally {
       setCreating(false);
     }

@@ -8,13 +8,16 @@
  *   - Regex tester shows green when the sample matches, red when it
  *     doesn't, amber on an invalid pattern ("Bad regex")
  *   - Save is draft-oriented: edits stay local until the user clicks
- *     Save, which writes the whole types[] list back (matches the
- *     existing PUT /api/config/types contract).
+ *     Save, which writes the whole types[] list back (as
+ *     `settings.saveTypes` wants it).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from '../navigation';
-import { configApi, entityApi, type DerivedType, type ValueDomain, type ValueDomainKind } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { DerivedType, ValueDomain, ValueDomainKind } from '../types/settings';
+import { errorText, errorTexts } from '../utils/errorText';
 import { AttributeType } from '../types';
 import {
   Button,
@@ -42,21 +45,20 @@ const DerivedTypesPage = () => {
   const [message, setMessage] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-  const [usedBy, setUsedBy] = useState<Record<string, UsedByRef[]>>({});
   const [searchParams, setSearchParams] = useSearchParams();
 
   const load = useCallback(async () => {
     setLoading(true);
     setErrors([]);
     try {
-      const list = await configApi.getDerivedTypes();
+      const list = await model().read('settings.types', []);
       setTypes(list);
       // Honour a `?name=` deep-link (e.g. a clickable source link) when present.
       const want = searchParams.get('name');
       setSelectedName(want && list.some(t => t.name === want) ? want : (list[0]?.name ?? null));
       setDirty(false);
-    } catch (e: any) {
-      setErrors([`Failed to load: ${e?.message || e}`]);
+    } catch (e) {
+      setErrors([`Failed to load: ${errorText(e, 'try again')}`]);
     } finally {
       setLoading(false);
     }
@@ -83,29 +85,19 @@ const DerivedTypesPage = () => {
   }, [searchParams, types]);
 
   // Build a usedBy map: derived type name → [{service, entity, attribute}].
-  useEffect(() => {
-    let cancelled = false;
-    entityApi.getAllPackages().then((pkgs) => {
-      if (cancelled) return;
-      const map: Record<string, UsedByRef[]> = {};
-      for (const pkg of pkgs) {
-        for (const entity of pkg.entities || []) {
-          for (const attr of entity.attributes || []) {
-            const t = attr.type as string;
-            if (!STANDARD_TYPES.includes(t)) {
-              (map[t] ||= []).push({
-                service: pkg.name,
-                entityName: entity.name,
-                attributeName: attr.name,
-              });
-            }
-          }
+  const { answer: packages } = useAnswer('packages.all', []);
+  const usedBy = useMemo(() => {
+    const map: Record<string, UsedByRef[]> = {};
+    for (const pkg of packages ?? []) {
+      for (const entity of pkg.entities ?? []) {
+        for (const attr of entity.attributes ?? []) {
+          const t = attr.type as string;
+          if (!STANDARD_TYPES.includes(t)) (map[t] ||= []).push({ service: pkg.name, entityName: entity.name, attributeName: attr.name });
         }
       }
-      setUsedBy(map);
-    }).catch(() => { /* best effort */ });
-    return () => { cancelled = true; };
-  }, []);
+    }
+    return map;
+  }, [packages]);
 
   const filteredTypes = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -157,14 +149,12 @@ const DerivedTypesPage = () => {
     setErrors([]);
     setMessage(null);
     try {
-      await configApi.putDerivedTypes(types);
+      await model().save('settings.saveTypes', [types]);
       setMessage('Saved.');
       setDirty(false);
       setTimeout(() => setMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setErrors(resp.errors);
-      else setErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setErrors(errorTexts(e, 'Save failed'));
     } finally {
       setSaving(false);
     }

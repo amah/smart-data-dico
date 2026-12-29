@@ -1,13 +1,15 @@
 import { hostTheme, type Theme } from '../look';
 import { useState, useEffect } from 'react';
 import { usePrefs } from '../hooks/usePrefs';
-import { modelMetadataApi, stereotypeApi } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import { aiConfigApi } from '../services/ownServer';
+import { errorText } from '../utils/errorText';
 import { getSettingsSections } from '../plugins/settingsContributions';
-import { MetadataEntry, Stereotype } from '../types';
+import { MetadataEntry } from '../types';
 import { useKeyboardShortcutsEnabled } from '../hooks/useKeyboardShortcuts';
 import MetadataEditor from '../components/MetadataEditor';
 import McpServersSection from '../components/McpServersSection';
-import { createHttpClient } from '../services/httpClient';
 import {
   AIToolCategory,
   AIPolicyDecision,
@@ -32,37 +34,34 @@ const KNOWN_ENDPOINTS = [
   { label: 'Custom', baseURL: '', provider: 'openai-compatible' },
 ];
 
-const http = createHttpClient();
-
 const Settings = () => {
   const { enabled: shortcutsEnabled, toggle: toggleShortcuts } = useKeyboardShortcutsEnabled();
 
   // Model-level metadata state (#94)
   const [modelMetadata, setModelMetadata] = useState<MetadataEntry[]>([]);
   const [modelStereotypeId, setModelStereotypeId] = useState<string>('');
-  const [modelStereotypes, setModelStereotypes] = useState<Stereotype[]>([]);
+  const { answer: modelStereotypes = [] } = useAnswer('stereotypes.all', ['model']);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelMessage, setModelMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    modelMetadataApi.get().then((doc) => {
+    model().read('settings.metadata', []).then((doc) => {
       setModelMetadata(doc.metadata || []);
       setModelStereotypeId(doc.stereotype || '');
     }).catch(() => {});
-    stereotypeApi.getAll('model').then(setModelStereotypes).catch(() => {});
   }, []);
 
   const handleModelSave = async () => {
     setModelSaving(true);
     setModelMessage(null);
     try {
-      await modelMetadataApi.put({
+      await model().save('settings.saveMetadata', [{
         stereotype: modelStereotypeId || undefined,
         metadata: modelMetadata,
-      });
+      }]);
       setModelMessage({ type: 'success', text: 'Model metadata saved' });
-    } catch (err: any) {
-      setModelMessage({ type: 'error', text: err.response?.data?.message || 'Failed to save' });
+    } catch (err) {
+      setModelMessage({ type: 'error', text: errorText(err, 'Failed to save') });
     } finally {
       setModelSaving(false);
     }
@@ -82,7 +81,7 @@ const Settings = () => {
 
   // Load AI config
   useEffect(() => {
-    http.get('/ai/config').then(({ data }) => {
+    aiConfigApi.get().then((data) => {
       setAiProvider(data.provider || 'anthropic');
       setAiModel(data.model || '');
       setAiApiKey(''); // Don't pre-fill masked key
@@ -122,7 +121,7 @@ const Settings = () => {
     setAiSaving(true);
     setAiMessage(null);
     try {
-      await http.post('/ai/config', {
+      await aiConfigApi.save({
         provider: aiProvider,
         // Send model as-is. Backend applies its own default for
         // anthropic/openai when blank, and 400s on openai-compatible

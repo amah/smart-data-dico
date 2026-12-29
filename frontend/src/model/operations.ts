@@ -5,7 +5,7 @@
  * An operation takes and gives plain data that JSON can hold. Names say the area, then the question.
  */
 import type {
-  Action, Case, CaseNode, Documentation, DocumentationChunk, Entity, Event, ImpactAnalysis, LineageResult,
+  Action, Case, CaseNode, DiagramLayout, Documentation, DocumentationChunk, Entity, Event, ImpactAnalysis, LineageResult,
   MetadataEntry, Package, Relationship, ResolvedCase, ReviewComment, Rule, StateMachine, Stereotype, StereotypeTarget,
 } from '../types';
 import type { BehaviorList } from '../types/behaviors';
@@ -59,8 +59,9 @@ export interface Reads {
   // Diagrams
   /** The whole model, a package, or one class with its neighbours. */
   'diagrams.content': (scope: { package?: string; classifier?: string }) => DiagramModel;
-  /** Where the boxes were left. */
-  'diagrams.layout': (id: string) => unknown;
+  /** Where the boxes were left, by a name the person gave. */
+  'diagrams.layouts': (packagePath?: string) => DiagramLayout[];
+  'diagrams.layout': (id: string) => DiagramLayout;
 
   // Cases, rules, documents
   'cases.all': () => Case[];
@@ -99,7 +100,9 @@ export interface Reads {
   /** What changed in the model between two versions. */
   'versions.changes': (before: string, after: string) => ModelChanges;
 
-  // The user's own
+  // The person
+  /** Whether they may change the model. Without it, whoever is offered `classes.save` may. */
+  'session.canEdit': () => boolean;
   'bookmarks.all': () => Bookmarks;
 }
 
@@ -143,7 +146,8 @@ export interface Changes {
   /** Adds the element, or replaces the one with its id. Gives the id. */
   'system.save': (element: SystemElementInput) => string;
   'system.delete': (id: string) => void;
-  'diagrams.saveLayout': (id: string | undefined, layout: unknown) => unknown;
+  'diagrams.addLayout': (layout: Omit<DiagramLayout, 'createdAt' | 'updatedAt'>) => DiagramLayout;
+  'diagrams.deleteLayout': (id: string) => void;
 
   'cases.add': (value: Partial<Case>) => Case;
   'cases.save': (id: string, value: Partial<Case>) => Case;

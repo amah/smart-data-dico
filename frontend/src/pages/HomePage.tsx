@@ -19,7 +19,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from '../navigation';
-import { entityApi } from '../services/api';
+import { model } from '../model/access';
 import { useCommand } from '../kernel/useCommand';
 import { BookmarkRow } from '../components/BookmarkMenu';
 import { useBookmarks } from '../hooks/useBookmarks';
@@ -103,7 +103,7 @@ const HomePage = () => {
         // 20-package project). /packages/all returns the same per-package
         // entities/relationships/cases the cards need, in a single request.
         const [allPackages, qualityReport] = await Promise.all([
-          entityApi.getAllPackages(),
+          model().read('packages.all', []),
           run('data-dictionary.quality.getReport', { service: undefined }).catch(() => null),
         ]);
 

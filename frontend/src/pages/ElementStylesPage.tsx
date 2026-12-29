@@ -5,25 +5,20 @@
  * (matching the DerivedTypesPage save grammar — edits stay local until
  * the user clicks the section's Save, which writes the whole list back):
  *
- *   - Named styles  → configApi.putElementStyles(styles)
- *   - Style rules   → configApi.putStyleRules(rules) (style select is
+ *   - Named styles  → settings.saveElementStyles
+ *   - Style rules   → settings.saveStyleRules (style select is
  *                     populated from the named-style names)
- *   - Shapes        → configApi.putShapes(shapes)
+ *   - Shapes        → settings.saveShapes
  *
- * The PUT endpoints answer 400 { message, errors[] } on validation
- * failure; those errors are surfaced inline under the section header.
+ * Each mistake a save is refused for is surfaced inline under the section header.
  */
 
 import { lookKey, lookRoot } from '../look';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  configApi,
-  type ElementStyle,
-  type StyleRule,
-} from '../services/api';
-import { emphasisLevel } from '../utils/elementStyle';
+import { model } from '../model/access';
+import { emphasisLevel, type ElementStyle, type StyleRule } from '../utils/elementStyle';
+import { errorText, errorTexts } from '../utils/errorText';
 import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
-import { apiErrorDetail } from '../utils/apiErrorDetail';
 import {
   Button,
   Chip,
@@ -98,10 +93,10 @@ const ElementStylesPage = () => {
     setRulesErrors([]);
     try {
       const [s, r, own, all] = await Promise.all([
-        configApi.getElementStyles(),
-        configApi.getStyleRules(),
-        configApi.getShapes(),
-        configApi.getEffectiveShapes().catch((): DiagramShape[] => []),
+        model().read('settings.elementStyles', []),
+        model().read('settings.styleRules', []),
+        model().read('settings.shapes', []),
+        model().read('diagrams.shapes', []).catch((): DiagramShape[] => []),
       ]);
       setStyles(s);
       setRules(r);
@@ -111,7 +106,7 @@ const ElementStylesPage = () => {
       setStylesDirty(false);
       setRulesDirty(false);
     } catch (e) {
-      setLoadFailure(apiErrorDetail(e) ?? 'The server could not be reached.');
+      setLoadFailure(errorText(e, 'The server could not be reached.'));
     } finally {
       setLoading(false);
     }
@@ -159,15 +154,13 @@ const ElementStylesPage = () => {
     setStylesErrors([]);
     setStylesMessage(null);
     try {
-      const saved = await configApi.putElementStyles(styles);
+      const saved = await model().save('settings.saveElementStyles', [styles]);
       setStyles(saved);
       setStylesMessage('Saved.');
       setStylesDirty(false);
       setTimeout(() => setStylesMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setStylesErrors(resp.errors);
-      else setStylesErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setStylesErrors(errorTexts(e, 'Save failed'));
     } finally {
       setStylesSaving(false);
     }
@@ -200,15 +193,13 @@ const ElementStylesPage = () => {
     setRulesErrors([]);
     setRulesMessage(null);
     try {
-      const saved = await configApi.putStyleRules(rules);
+      const saved = await model().save('settings.saveStyleRules', [rules]);
       setRules(saved);
       setRulesMessage('Saved.');
       setRulesDirty(false);
       setTimeout(() => setRulesMessage(null), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      if (resp?.errors) setRulesErrors(resp.errors);
-      else setRulesErrors([resp?.message || e?.message || 'Save failed']);
+    } catch (e) {
+      setRulesErrors(errorTexts(e, 'Save failed'));
     } finally {
       setRulesSaving(false);
     }
@@ -219,12 +210,11 @@ const ElementStylesPage = () => {
   const saveShapes = async () => {
     setShapesStatus({ dirty: true, saving: true });
     try {
-      setShapes(await configApi.putShapes(shapes));
+      setShapes(await model().save('settings.saveShapes', [shapes]));
       setShapesStatus({ message: 'Saved.' });
       setTimeout(() => setShapesStatus((s) => ({ ...s, message: undefined })), 2500);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      setShapesStatus({ dirty: true, errors: resp?.errors ?? [resp?.message || e?.message || 'Save failed'] });
+    } catch (e) {
+      setShapesStatus({ dirty: true, errors: errorTexts(e, 'Save failed') });
     }
   };
   const known = [...profileShapes, ...shapes];
@@ -240,8 +230,8 @@ const ElementStylesPage = () => {
     setStylesMessage(null);
     setRulesMessage(null);
     try {
-      const savedStyles = await configApi.putElementStyles(FACTORY_STYLES);
-      const savedRules = await configApi.putStyleRules(FACTORY_RULES);
+      const savedStyles = await model().save('settings.saveElementStyles', [FACTORY_STYLES]);
+      const savedRules = await model().save('settings.saveStyleRules', [FACTORY_RULES]);
       setStyles(savedStyles);
       setRules(savedRules);
       setStylesDirty(false);
@@ -249,9 +239,8 @@ const ElementStylesPage = () => {
       setStylesMessage('Reset to defaults.');
       setTimeout(() => setStylesMessage(null), 2500);
       setConfirmingReset(false);
-    } catch (e: any) {
-      const resp = e?.response?.data;
-      setStylesErrors(resp?.errors ?? [resp?.message || e?.message || 'Reset failed']);
+    } catch (e) {
+      setStylesErrors(errorTexts(e, 'Reset failed'));
     } finally {
       setResetting(false);
     }

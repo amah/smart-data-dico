@@ -11,13 +11,15 @@
 
 import { useState, useCallback } from 'react';
 import type { Entity, Event, Attribute } from '../../../../types';
-import { eventsApi } from '../../../../services/api';
+import { model } from '../../../../model/access';
+import { errorTexts } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon, Input } from '../../../../components/ui';
 
 interface EntityEventsTabProps {
   entity: Entity;
   events: Event[];
-  onEventsChanged: () => void;
+  /** After a save. What is shown is read again without it. */
+  onEventsChanged?: () => void;
 }
 
 // ── Event side panel ──────────────────────────────────────────────────────────
@@ -26,7 +28,7 @@ interface EventPanelProps {
   event: Event | null;
   entityUuid: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }
 
 /** Editor row — free-form name/type strings (cast to Attribute on save). */
@@ -61,20 +63,14 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
         payload: payloadAttrs.length > 0 ? payloadAttrs : undefined,
       };
       if (isNew) {
-        await eventsApi.create(body);
+        await model().save('events.add', [body]);
       } else if (event) {
-        await eventsApi.update(event.uuid, body);
+        await model().save('events.save', [event.uuid, body]);
       }
-      onSaved();
+      onSaved?.();
       onClose();
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { errors?: { message: string }[]; message?: string } }; message?: string };
-      setError(
-        err.response?.data?.errors?.map((x) => x.message).join(' ') ||
-          err.response?.data?.message ||
-          err.message ||
-          'Failed to save event',
-      );
+      setError(errorTexts(e, 'Failed to save event').join(' '));
     } finally {
       setSaving(false);
     }
@@ -169,8 +165,8 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
     if (!confirm(`Delete event "${event.name}"? This cannot be undone.`)) return;
     setDeleting(event.uuid);
     try {
-      await eventsApi.delete(event.uuid);
-      onEventsChanged();
+      await model().save('events.delete', [event.uuid]);
+      onEventsChanged?.();
     } catch (e) {
       console.error('Failed to delete event:', e);
     } finally {

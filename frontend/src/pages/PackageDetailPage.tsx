@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from '../navigation';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
-import { packageApi, servicesApi, stereotypeApi, configApi, type ElementStyle } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { ElementStyle } from '../utils/elementStyle';
+import { errorText, errorTexts } from '../utils/errorText';
 import type { Package, Entity, Stereotype, Breadcrumb } from '../types';
 import PackageForm from '../components/PackageForm';
 import Breadcrumbs from '../components/Breadcrumbs';
@@ -12,30 +15,38 @@ interface PackageDetailPageProps {
   packagePath: string[];
 }
 
+const NO_STEREOTYPES: Stereotype[] = [];
+const NO_STYLES: ElementStyle[] = [];
+const NO_PACKAGES: string[] = [];
+
 export default function PackageDetailPage({ packagePath }: PackageDetailPageProps) {
   const navigate = useNavigate();
-  const [pkg, setPkg] = useState<Package | null>(null);
+  const rootPackage = packagePath[0];
+  const subPath = packagePath.slice(1);
+  const packageUrl = `/packages/${packagePath.join('/')}`;
+  const { answer: pkg, refusal } = useAnswer('packages.one', rootPackage ? [rootPackage, subPath] : undefined);
   // Scroll container for the entity list, so an AI-applied change can
   // scroll-to + flash the changed entity row on arrival (#191 §B).
   const entityListRef = useRef<HTMLDivElement>(null);
   // Flash the row named by ?highlight= once entities have rendered.
   useHighlightOnArrival(entityListRef, pkg?.entities);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const loading = !!rootPackage && !pkg && !refusal;
+  const [problem, setError] = useState<string | null>(null);
+  const error = problem ?? (pkg ? null : refusal?.reason);
   const [showCreateSub, setShowCreateSub] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showBatchCreate, setShowBatchCreate] = useState(false);
   const [batchText, setBatchText] = useState('');
   const [batchCreating, setBatchCreating] = useState(false);
-  const [stereotypes, setStereotypes] = useState<Stereotype[]>([]);
+  const { answer: stereotypes = NO_STEREOTYPES } = useAnswer('stereotypes.all', ['entity']);
   const [entityFilter, setEntityFilter] = useState('');
   // Bulk style application (#element-style): select entities → apply a style to all.
   // Keys are "<packagePath>::<entityName>" so selection can span sub-packages.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Collapsed sub-package group paths in the entity table (empty = all expanded).
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
+  const { answer: elementStyles = NO_STYLES } = useAnswer('diagrams.styles', []);
   const [bulkApplying, setBulkApplying] = useState(false);
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
   const [entitySort, setEntitySort] = useState<{ key: 'name' | 'description' | 'attributes'; dir: 'asc' | 'desc' }>({
@@ -44,37 +55,10 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   });
 
   // All package names, for the per-entity "Move to package" picker (#move-entity).
-  const [allPackages, setAllPackages] = useState<string[]>([]);
+  const { answer: allPackages = NO_PACKAGES } = useAnswer('packages.names', []);
 
-  useEffect(() => {
-    stereotypeApi.getAll('entity').then(setStereotypes).catch(() => {});
-    configApi.getEffectiveElementStyles().then(setElementStyles).catch(() => {});
-    servicesApi.getAllServices().then((r) => setAllPackages(r?.data ?? [])).catch(() => {});
-  }, []);
-
-  const rootPackage = packagePath[0];
-  const subPath = packagePath.slice(1);
-  const packageUrl = `/packages/${packagePath.join('/')}`;
-
-  useEffect(() => {
-    if (packagePath.length === 0) return;
-
-    const fetchPackage = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await packageApi.getPackageByPath(rootPackage, subPath);
-        setPkg(data);
-      } catch (err: any) {
-        setError(err.response?.data?.message || 'Failed to load package');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPackage();
-    setSelected(new Set()); // reset selection when navigating between packages
-  }, [rootPackage, subPath.join('/')]);
+  // The selection is of this package.
+  useEffect(() => { setSelected(new Set()); setError(null); }, [packageUrl]);
 
   // Selection is keyed by "<packagePath>::<entityName>" so a bulk action can span
   // this package AND its sub-packages (each descendant carries its own package path).
@@ -95,11 +79,11 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   });
 
   // Run an async op over every selected (package, entity), tolerating per-item
-  // failures, then refresh once. Shared by the bulk style/hide handlers so both
+  // failures; the page is read again once. Shared by the bulk style/hide handlers so both
   // operate across descendants living in sub-packages.
   const runBulk = async (
     verbLabel: (ok: number, total: number, failed: string[]) => string,
-    op: (pkg: string, name: string) => Promise<unknown>,
+    op: (pkg: string, name: string) => Promise<{ saved: boolean }>,
   ) => {
     if (selected.size === 0 || bulkApplying) return;
     (document.activeElement as HTMLElement | null)?.blur(); // close any open dropdown
@@ -107,14 +91,12 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBulkMsg(null);
     const keys = [...selected];
     const failed: string[] = [];
-    for (const key of keys) {
-      const { pkg, name } = parseKey(key);
-      try { await op(pkg, name); } catch { failed.push(name); }
-    }
-    try {
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch { /* keep current view */ }
+    await model().together(async () => {
+      for (const key of keys) {
+        const { pkg, name } = parseKey(key);
+        if (!(await op(pkg, name)).saved) failed.push(name);
+      }
+    });
     setBulkMsg(verbLabel(keys.length - failed.length, keys.length, failed));
     setSelected(new Set());
     setBulkApplying(false);
@@ -128,7 +110,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       (ok, total, failed) => failed.length
         ? `Applied ${label} to ${ok}/${total} — failed: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
         : `Applied ${label} to ${ok} ${ok === 1 ? 'entity' : 'entities'}.`,
-      (pkg, name) => servicesApi.setEntityStyle(pkg, name, style || null),
+      (pkg, name) => model().change('classes.style', [pkg, name, style || null]),
     );
   };
 
@@ -139,7 +121,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       (ok, total, failed) => failed.length
         ? `${verb} ${ok}/${total} — failed: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
         : `${verb} ${ok} ${ok === 1 ? 'entity' : 'entities'}.`,
-      (pkg, name) => servicesApi.setEntityHidden(pkg, name, hidden),
+      (pkg, name) => model().change('classes.hide', [pkg, name, hidden]),
     );
   };
 
@@ -150,12 +132,10 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBulkApplying(true);
     setBulkMsg(null);
     try {
-      await servicesApi.moveEntity(pkg, name, targetPackage);
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
+      await model().save('classes.move', [pkg, name, targetPackage]);
       setBulkMsg(`Moved "${name}" to ${targetPackage}.`);
-    } catch (err: any) {
-      const detail = err?.response?.data?.errors?.[0] || err?.response?.data?.message || err?.message || 'unknown error';
+    } catch (err) {
+      const [detail] = errorTexts(err, 'unknown error');
       setBulkMsg(`Failed to move "${name}": ${detail}`);
     }
     setBulkApplying(false);
@@ -164,45 +144,40 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
 
   const handleCreateSubPackage = async (data: { name: string; description: string; type: string }) => {
     try {
-      await packageApi.createSubPackage(rootPackage, [...subPath, data.name], {
+      await model().save('packages.add', [{
         name: data.name,
         description: data.description,
         type: data.type,
-      });
+      }, rootPackage, [...subPath, data.name]]);
       setShowCreateSub(false);
-      // Refresh
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create sub-package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to create sub-package'));
     }
   };
 
   const handleUpdatePackage = async (data: { name: string; description: string; type: string }) => {
     try {
-      await packageApi.updatePackage(rootPackage, subPath, {
+      await model().save('packages.save', [rootPackage, subPath, {
         description: data.description,
         type: data.type,
-      });
+      }]);
       setShowEdit(false);
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to update package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to update package'));
     }
   };
 
   const handleDeletePackage = async () => {
     try {
-      await packageApi.deletePackage(rootPackage, subPath);
+      await model().save('packages.delete', [rootPackage, subPath]);
       // Navigate to parent
       if (subPath.length > 0) {
         navigate(`/packages/${[rootPackage, ...subPath.slice(0, -1)].join('/')}`);
       } else {
         navigate('/flat/packages');
       }
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to delete package');
+    } catch (err) {
+      setError(errorText(err, 'Failed to delete package'));
       setShowDeleteConfirm(false);
     }
   };
@@ -212,7 +187,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
     setBatchCreating(true);
     try {
       const lines = batchText.split('\n').filter(l => l.trim());
-      for (const line of lines) {
+      await model().together(async () => { for (const line of lines) {
         const parts = line.split('|').map(s => s.trim());
         const name = parts[0];
         if (!name) continue;
@@ -226,15 +201,12 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
           stereotype: stereotype && stereotypes.some(s => s.id === stereotype) ? stereotype : undefined,
           attributes: [],
         };
-        await servicesApi.createEntity(rootPackage, entity);
-      }
+        await model().save('classes.add', [rootPackage, entity]);
+      } });
       setShowBatchCreate(false);
       setBatchText('');
-      // Refresh
-      const updated = await packageApi.getPackageByPath(rootPackage, subPath);
-      setPkg(updated);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create entities');
+    } catch (err) {
+      setError(errorText(err, 'Failed to create entities'));
     } finally {
       setBatchCreating(false);
     }

@@ -1,21 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flatPackages } from '../utils/packages';
-import { entityApi, servicesApi, configApi } from '../services/api';
-import type { HideRule } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import { Entity, Package } from '../types';
 import {
   compileHideRules,
   isEntityHidden,
-  HIDDEN_META_KEY,
-  type CompiledRule,
 } from '../utils/visibility';
 import {
   resolveElementStyle,
   styleableEntity,
   compileStyleRules,
   type ElementStyle,
-  type StyleRule,
-  type CompiledStyleRule,
 } from '../utils/elementStyle';
 import {
   useStereotypeMetadata,
@@ -64,20 +60,24 @@ interface EntityFlat {
   packageName: string;
 }
 
+const NO_STYLES: ElementStyle[] = [];
 const ENTITY_COL_KEY = 'entity-flat-columns-v2';
 const SHOW_HIDDEN_KEY = 'sdd-show-hidden';
 
 const EntityFlatTable = () => {
-  const [rows, setRows] = useState<EntityFlat[]>([]);
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { answer: all, refusal, refresh } = useAnswer('packages.all', []);
+  const packages = useMemo<Package[]>(() => flatPackages(all ?? []), [all]);
+  const rows = useMemo(() => packages.flatMap((pkg) => (pkg.entities ?? []).map((entity): EntityFlat => ({ entity, packageName: pkg.name }))), [packages]);
+  const loading = !all && !refusal;
+  const error = !all && refusal ? refusal.reason : null;
   const [searchTerm, setSearchTerm] = useState('');
   const [pkgFilter, setPkgFilter] = usePackageParam();
 
-  const [compiledRules, setCompiledRules] = useState<CompiledRule[]>([]);
-  const [elementStyles, setElementStyles] = useState<ElementStyle[]>([]);
-  const [compiledStyleRules, setCompiledStyleRules] = useState<CompiledStyleRule[]>([]);
+  const { answer: hideRules } = useAnswer('settings.hideRules', []);
+  const compiledRules = useMemo(() => compileHideRules(hideRules ?? []), [hideRules]);
+  const { answer: elementStyles = NO_STYLES } = useAnswer('diagrams.styles', []);
+  const { answer: styleRules } = useAnswer('settings.styleRules', []);
+  const compiledStyleRules = useMemo(() => compileStyleRules(styleRules ?? []), [styleRules]);
   const [showHidden, setShowHidden] = useState<boolean>(() => {
     try { return localStorage.getItem(SHOW_HIDDEN_KEY) === 'true'; } catch { return false; }
   });
@@ -110,36 +110,6 @@ const EntityFlatTable = () => {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EntityFlat | null>(null);
-
-  const fetchEntities = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [pkgs, rules, styles, styleRules] = await Promise.all([
-        entityApi.getAllPackages().then(flatPackages),
-        configApi.getHideRules().catch((): HideRule[] => []),
-        configApi.getEffectiveElementStyles().catch((): ElementStyle[] => []),
-        configApi.getStyleRules().catch((): StyleRule[] => []),
-      ]);
-      setCompiledRules(compileHideRules(rules));
-      setElementStyles(styles);
-      setCompiledStyleRules(compileStyleRules(styleRules));
-      setPackages(pkgs);
-      const next: EntityFlat[] = [];
-      for (const pkg of pkgs) {
-        for (const entity of pkg.entities ?? []) {
-          next.push({ entity, packageName: pkg.name });
-        }
-      }
-      setRows(next);
-    } catch {
-      setError('Failed to load entities. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { fetchEntities(); }, [fetchEntities]);
 
   // Auto-populate visible metadata columns from the data on first load.
   useEffect(() => {
@@ -208,58 +178,30 @@ const EntityFlatTable = () => {
     originalName: string,
     next: Entity,
   ) => {
-    await servicesApi.updateEntity(packageName, originalName, next);
-    setRows(prev => prev.map(r => {
-      if (r.entity.uuid === next.uuid && r.packageName === packageName) {
-        return { ...r, entity: next };
-      }
-      return r;
-    }));
-    setPackages(prev => prev.map(p => {
-      if (p.name !== packageName) return p;
-      return {
-        ...p,
-        entities: p.entities?.map(e => e.uuid === next.uuid ? next : e),
-      };
-    }));
+    await model().save('classes.save', [packageName, originalName, next]);
   }, []);
 
   const handleCreateEntity = async (draft: { name: string; description: string; packageName: string }) => {
-    await servicesApi.createEntity(draft.packageName, {
+    await model().save('classes.add', [draft.packageName, {
       uuid: crypto.randomUUID(),
       name: draft.name,
       description: draft.description || undefined,
       attributes: [],
-    });
+    }]);
     setCreateOpen(false);
-    fetchEntities();
   };
 
   const handleDeleteEntity = async (target: EntityFlat) => {
-    await servicesApi.deleteEntity(target.packageName, target.entity.name);
+    await model().save('classes.delete', [target.packageName, target.entity.name]);
     setDeleteTarget(null);
     setOpenKey(null);
-    fetchEntities();
   };
 
   const handleToggleHidden = useCallback(async (target: EntityFlat) => {
     const currentlyHidden = isEntityHidden(target.entity, compiledRules, target.packageName);
     const nextHidden = !currentlyHidden;
     try {
-      await servicesApi.setEntityHidden(target.packageName, target.entity.name, nextHidden);
-      // Mirror the backend write locally so the row flips without a full reload.
-      setRows(prev => prev.map(r => {
-        if (r.entity.uuid === target.entity.uuid && r.packageName === target.packageName) {
-          return {
-            ...r,
-            entity: {
-              ...r.entity,
-              metadata: setMetadataValue(r.entity.metadata, HIDDEN_META_KEY, String(nextHidden)),
-            },
-          };
-        }
-        return r;
-      }));
+      await model().save('classes.hide', [target.packageName, target.entity.name, nextHidden]);
     } catch (err) {
       console.error('Failed to toggle entity visibility:', err);
     }
@@ -275,17 +217,16 @@ const EntityFlatTable = () => {
     setBulkDeleting(true);
     try {
       const targets = rows.filter(r => selection.has(r.entity.uuid));
-      const results = await Promise.allSettled(
-        targets.map(t => servicesApi.deleteEntity(t.packageName, t.entity.name)),
-      );
-      const failed = results.filter(r => r.status === 'rejected').length;
+      const results = await model().together(() => Promise.all(
+        targets.map(t => model().change('classes.delete', [t.packageName, t.entity.name])),
+      ));
+      const failed = results.filter(r => !r.saved).length;
       if (failed > 0) console.error(`Bulk delete: ${failed}/${n} entities failed`);
       setSelection(new Set());
-      fetchEntities();
     } finally {
       setBulkDeleting(false);
     }
-  }, [selection, rows, fetchEntities]);
+  }, [selection, rows]);
 
   // ──────────────── Columns ────────────────
 
@@ -433,7 +374,7 @@ const EntityFlatTable = () => {
           kind="error"
           title="Failed to load entities"
           message={error}
-          action={{ label: 'Retry', icon: 'sparkle', onClick: fetchEntities }}
+          action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
         />
       ) : (
         <DataTable<EntityFlat>

@@ -64,7 +64,7 @@ Backend is a plain Express app; the framework provides only the FS and git route
 ### Frontend — Microkernel Plugin Architecture
 The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered in `src/kernel/bootstrap.ts` and contribute services, commands and reducers; **page routes are all declared in `src/App.tsx`**, not in the plugins. A plugin's `dependsOn` must list every plugin whose DI token it resolves (enforced by `src/__tests__/plugin-dependency-graph.test.ts`).
 
-- **store** — Redux store; the domain reducers are registered in `bootstrap.ts`
+- **store** — Redux store; the answers of `src/model/` are kept in it
 - **store-fs** — filesystem-backed store over the `dictionaries` workspace (depends on `store`, `remote-fs`)
 - **shell** — Layout/theming, synced with DaisyUI themes
 - **auth** — Authentication wrapping existing `authApi`, session restore
@@ -85,10 +85,9 @@ A page has one row above its content: `PageHeader` with the path and, in `tools`
 ### Frontend organization
 - **Kernel** (`src/kernel/`): `bootstrap.ts` (Host + plugin registration), `tokens.ts` (DI tokens)
 - **Plugins** (`src/plugins/`): One directory per plugin with plugin factory, services, hooks
-- **Store**: Redux slices in `src/store/slices/`, plus cases, rules, actions and stateMachines in `src/plugins/data-dictionary/slices/`
 - **Pages** (`src/pages/`): Route-level components
 - **Components** (`src/components/`): Reusable UI
-- **Model** (`src/model/`): the interface between the pages and what answers them. `operations.ts` lists what can be read and changed; `server.ts` puts our server behind it, and a host can give its own `ModelSource`. A page shows `useAnswer(name, args)` and saves with `model().change(name, args)`, which never rejects and reads again what is shown. Lint keeps new code from importing `services/api` or `axios`; the files in `NOT_MOVED_YET` (`.eslintrc.cjs`) are still to move (#239)
+- **Model** (`src/model/`): the interface between the pages and what answers them. `operations.ts` lists what can be read and changed; `server.ts` puts our server behind it, and a host can give its own `ModelSource`. A page shows `useAnswer(name, args)` and saves with `model().change(name, args)`, which never rejects, or `model().save`, which does; both are done once what is shown was read again, so a page doesn't read again itself. `model().read` gives a copy to change and save, `model().together` groups several changes. Answers of `useAnswer` are shared: never change them in place. Lint keeps new code from importing `services/api` or `axios`; what isn't about the model (sign-in, projects, SQL, chat settings) is in `services/ownServer.ts`, for the pages in `OF_OUR_SERVER` (`.eslintrc.cjs`)
 - **Services** (`src/services/api.ts`): organized sub-APIs. Requests to our server go through `createHttpClient` (`services/httpClient.ts`), which sends the login and tells `AuthGuard` when it has ended
 - **Types** (`src/types/index.ts`): Shared TypeScript interfaces
 - **Inside a host:** the pages can be a part of another application. Import `Link`, `useNavigate`, `useLocation` and so on from `src/navigation.tsx`, never from `react-router-dom` (lint checks it), and write addresses as if the app were alone; `useBrowserAddress` is for `<a href>` and `window.location`. Theme and tokens are read from and set on `lookRoot()` (`src/look.tsx`), never `document.documentElement`. Colors come from the variables of `styles/tokens.css`, for a canvas through `resolveColor` (`utils/lookColor.ts`). A host imports `src/host.css`, the same styles kept within `.sdd-look` by `postcss.within-app.js`; `e2e/inside-host.spec.ts` runs the app in one.

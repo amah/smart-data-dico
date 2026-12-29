@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { Link } from '../navigation';
-import { Attribute, AttributeType, Entity, Rule, RuleSeverityValue } from '../types';
+import { Attribute, AttributeType, Rule, RuleSeverityValue } from '../types';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -9,7 +9,9 @@ import {
 import type { MetadataColumn } from '../hooks/useStereotypeMetadata';
 import RulesSidePanel from '../plugins/data-dictionary/components/rules/RulesSidePanel';
 import AttributeSidePanel from './AttributeSidePanel';
-import { servicesApi, configApi, type DerivedType, type ValueDomainKind } from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import type { DerivedType, ValueDomainKind } from '../types/settings';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
 import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
@@ -36,7 +38,7 @@ import type { ColumnDef } from './ui';
  *
  * Edit pattern for Calm: side-panel slide-over from the right (480px).
  * Inline-editing has been retired; all writes go through the panel,
- * which delegates to the same `servicesApi.updateEntity` call that
+ * which delegates to the same save of the entity that
  * the old inline cells used, so every backend path is preserved.
  */
 
@@ -82,6 +84,7 @@ const SEVERITY_TONE: Record<RuleSeverityValue, 'danger' | 'warning' | 'info'> = 
 };
 
 const ATTR_COL_KEY = 'attribute-list-columns-v2';
+const NO_TYPES: DerivedType[] = [];
 const ATTR_OPTIONAL_COL_KEY = 'attribute-list-optional-columns-v1';
 
 /**
@@ -199,10 +202,7 @@ const AttributeList = ({
   // Derived types — used to resolve an attribute's value domain (#TBD) for the
   // Values column (enum / codelist → link to the type details + hover values;
   // reference → link only when the source is a URL or a known type).
-  const [derivedTypes, setDerivedTypes] = useState<DerivedType[]>([]);
-  useEffect(() => {
-    configApi.getDerivedTypes().then(setDerivedTypes).catch(() => { /* project may not be open */ });
-  }, []);
+  const { answer: derivedTypes = NO_TYPES } = useAnswer('settings.types', []);
 
   const resolveDomainInfo = useMemo(() => {
     const byName = new Map(derivedTypes.map((t) => [t.name, t] as const));
@@ -309,12 +309,11 @@ const AttributeList = ({
     attr: Attribute,
     updater: (a: Attribute) => Attribute,
   ) => {
-    const response = await servicesApi.getEntitySchema(serviceName, entityName);
-    const entity: Entity = response.data;
+    const entity = await model().read('classes.one', [serviceName, entityName]);
     const attrIndex = entity.attributes.findIndex(a => a.uuid === attr.uuid);
     if (attrIndex < 0) throw new Error('Attribute not found');
     entity.attributes[attrIndex] = updater(entity.attributes[attrIndex]);
-    await servicesApi.updateEntity(serviceName, entityName, entity);
+    await model().save('classes.save', [serviceName, entityName, entity]);
     onAttributeUpdated?.();
   }, [serviceName, entityName, onAttributeUpdated]);
 
@@ -338,8 +337,7 @@ const AttributeList = ({
     if (valid.length === 0) return;
     setSaving(true);
     try {
-      const response = await servicesApi.getEntitySchema(serviceName, entityName);
-      const entity = response.data;
+      const entity = await model().read('classes.one', [serviceName, entityName]);
       for (const draft of valid) {
         entity.attributes.push({
           uuid: crypto.randomUUID(),
@@ -349,7 +347,7 @@ const AttributeList = ({
           required: draft.required,
         });
       }
-      await servicesApi.updateEntity(serviceName, entityName, entity);
+      await model().save('classes.save', [serviceName, entityName, entity]);
       setDrafts([]);
       onAttributeUpdated?.();
     } catch (err) {
@@ -387,8 +385,7 @@ const AttributeList = ({
     if (selection.size === 0) return;
     setBulkSaving(true);
     try {
-      const response = await servicesApi.getEntitySchema(serviceName, entityName);
-      const entity: Entity = response.data;
+      const entity = await model().read('classes.one', [serviceName, entityName]);
       const targets = new Set(Array.from(selection).map(String));
       const nextAttrs: Attribute[] = [];
       for (const a of entity.attributes) {
@@ -400,7 +397,7 @@ const AttributeList = ({
         if (next !== null) nextAttrs.push(next);
       }
       entity.attributes = nextAttrs;
-      await servicesApi.updateEntity(serviceName, entityName, entity);
+      await model().save('classes.save', [serviceName, entityName, entity]);
       onAttributeUpdated?.();
     } catch (err) {
       console.error('Bulk update failed:', err);

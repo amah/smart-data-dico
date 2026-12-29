@@ -6,12 +6,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '../../navigation';
 import { useBehaviors } from '../../hooks/useBehaviors';
-import { umlApi } from '../../services/api';
+import { useAnswers } from '../../model/hooks';
 import type { ActivitySummary, BehaviorList, StateMachineSummary } from '../../types/behaviors';
-import type { UmlClassifier } from '../../types/uml';
+
 import { urlIn, type BehaviorView, type Place } from '../../utils/areas';
 import { classesInvolved, drawnAs, isIn, pageOf } from '../../utils/behaviors';
-import { errorText } from '../../utils/errorText';
 import { EmptyState, Input, HeaderSelect, HeaderTools } from '../ui';
 import { BehaviorDiagram, type Behavior } from './BehaviorDiagram';
 import { SequenceDiagram } from './SequenceDiagram';
@@ -166,18 +165,12 @@ function Related({ list, shown, kind, onSelect }: { list: BehaviorList; shown: D
 
 /** The diagram itself. Its class is read when it is shown, with the others that take part in a sequence. */
 function Drawing({ list, shown, kind, onSelect }: { list: BehaviorList; shown: Drawable; kind: BehaviorView; onSelect: BehaviorViewerProps['onSelect'] }) {
-  const [classes, setClasses] = useState<UmlClassifier[]>();
-  const [error, setError] = useState<string>();
   const { id, package: path, owner: ownerName } = shown;
 
-  useEffect(() => {
-    let cancelled = false;
-    const involved = kind === 'sequence' ? classesInvolved(list, id) : [{ package: path, owner: ownerName }];
-    Promise.all(involved.map((c) => umlApi.getClassifier(c.package, c.owner)))
-      .then((details) => { if (!cancelled) setClasses(details.map((d) => d.classifier)); })
-      .catch((e) => { if (!cancelled) setError(errorText(e, `${ownerName} could not be read.`)); });
-    return () => { cancelled = true; };
-  }, [list, kind, id, path, ownerName]);
+  const involved = kind === 'sequence' ? classesInvolved(list, id) : [{ package: path, owner: ownerName }];
+  const { answers, refusal } = useAnswers('classes.definition', involved.map((c) => [c.package, c.owner]));
+  const classes = useMemo(() => answers?.map((d) => d.classifier), [answers]);
+  const error = classes ? undefined : refusal?.reason;
 
   const owner = classes?.find((c) => c.package === path && c.name === ownerName);
   const behavior = useMemo((): Behavior | undefined => {

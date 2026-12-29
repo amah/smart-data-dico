@@ -13,16 +13,14 @@
  *   - Each section has its own Edit button; editing keeps the section
  *     open; Save/Cancel pinned to the section header
  *
- * Every save path flows back through servicesApi.updateEntity (the same
+ * Every save path flows back through the save of the entity (the same
  * call AttributeList uses) so no new backend is needed.
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams } from '../navigation';
-import {
-  servicesApi,
-  relationshipApi,
-} from '../services/api';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
 import OrmMappingSection from '../components/OrmMappingSection';
 import { useService } from '../kernel/useService';
 import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
@@ -57,50 +55,28 @@ import { useStereotypeList } from '../hooks/useStereotypeList';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { appliedOf, titleOf } from '../utils/classifierForm';
 
+const NO_RELATIONSHIPS: Relationship[] = [];
+
 const AttributeDetailPage = () => {
   const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ '*': string }>();
   const { service, entityName, attributeName } = parseParams(params['*'] || '');
 
-  const [entity, setEntity] = useState<Entity | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [rels, setRels] = useState<Relationship[]>([]);
+  const { answer: entity, refusal } = useAnswer('classes.one', service && entityName ? [service, entityName] : undefined);
+  const loading = !entity && !refusal && !!service && !!entityName;
+  const error = !entity && refusal ? refusal.reason : null;
+  // The page stays with what it has when it can't be read again.
+  const stale = !!entity && !!refusal;
+  const { answer: rels = NO_RELATIONSHIPS } = useAnswer('associations.ofPackage', service ? [service] : undefined);
   const [rules, setRules] = useState<Rule[]>([]);
   const { allColumns: metaColumns } = useStereotypeMetadata('attribute');
 
-  // The same attribute in the UML model, read again after each save.
-  const { list: stereotypeList, failed: listFailed } = useStereotypeList(entity);
-  const { detail: uml, failed: umlFailed, refresh: refreshUml } = useUmlClassifier(service, entity?.name, entity);
+  // The same attribute in the UML model.
+  const { list: stereotypeList, failed: listFailed } = useStereotypeList();
+  const { detail: uml, failed: umlFailed } = useUmlClassifier(service, entity?.name, undefined);
   const canEdit = useCanEdit();
-  const [stale, setStale] = useState(false);
 
-  const load = useCallback(async (showLoader = true) => {
-    if (!service || !entityName) return;
-    try {
-      if (showLoader) setLoading(true);
-      const res = await servicesApi.getEntitySchema(service, entityName);
-      setEntity(res.data);
-      setStale(false);
-    } catch {
-      // After a save the page stays, with what it has.
-      if (showLoader) setError('Failed to load attribute.');
-      else setStale(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [service, entityName]);
-
-  useEffect(() => { load(); }, [load]);
-
-  // Relationships + rules — used by "Used by" section.
-  useEffect(() => {
-    if (!service) return;
-    relationshipApi.getPackageRelationships(service)
-      .then(setRels)
-      .catch(() => setRels([]));
-  }, [service]);
-
+  // Rules, for "Used by".
   useEffect(() => {
     if (!entity?.uuid) return;
     ruleService.getRulesForEntity(entity.uuid).then(setRules).catch(() => setRules([]));
@@ -120,9 +96,8 @@ const AttributeDetailPage = () => {
         a.uuid === attribute.uuid ? updater(a) : a,
       ),
     };
-    await servicesApi.updateEntity(service, entity.name, updatedEntity);
-    await load(false);
-  }, [service, entity, attribute, load]);
+    await model().save('classes.save', [service, entity.name, updatedEntity]);
+  }, [service, entity, attribute]);
 
   if (loading) {
     return (
@@ -228,7 +203,7 @@ const AttributeDetailPage = () => {
           <Section title="Stereotypes" subtitle="Limits on its values, how it is stored, and what your profiles add">
             {!inUml ? <ReadingNote what="The stereotypes" failed={listFailed || umlFailed || !!uml} />
               : !canEdit ? <StoredStereotypes element={inUml} list={stereotypeList!} />
-                : <ElementStereotypes key={attribute.uuid} element={inUml} metaclass="Property" list={stereotypeList!} onSaved={async () => { await Promise.all([refreshUml(), load(false)]); }} />}
+                : <ElementStereotypes key={attribute.uuid} element={inUml} metaclass="Property" list={stereotypeList!} />}
           </Section>
         )}
         {/* The same values in a project of the earlier format. */}

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Core } from 'cytoscape';
-import { relationshipApi } from '../../services/api';
+import { model } from '../../model/access';
 import { Cardinality, type AggregationKind, type Relationship, type RelationshipEnd } from '../../types';
 import { setMultiplicity } from '../../utils/uml';
 import type { DiagramEdge } from './diagramModel';
@@ -190,7 +190,7 @@ export function useCytoscapeEdgeCreation(
     const relationship: Relationship = { uuid: crypto.randomUUID(), description: data.description, source, target };
 
     try {
-      await relationshipApi.createRelationship(pendingEdge.service, relationship);
+      await model().save('associations.add', [pendingEdge.service, relationship]);
     } catch (err) {
       console.error('Failed to create relationship:', err);
       // The form may have been cancelled, or reopened for another pair.

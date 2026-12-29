@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { keyOf, model, type Answered } from './access';
 import type { AnswerOf, ArgumentsOf, OperationName, ReadName, Refusal } from './operations';
 
@@ -44,6 +44,48 @@ export function useAnswer<N extends ReadName>(name: N, args: ArgumentsOf<N> | un
   }, [version, refresh]);
 
   return { ...(known ?? (key ? NOTHING : { isReading: false })), refresh };
+}
+
+/** The same question about several things: all their answers, once every one is there. */
+export function useAnswers<N extends ReadName>(name: N, questions: Array<ArgumentsOf<N>>): { answers?: Array<AnswerOf<N>>; refusal?: Refusal } {
+  const access = model();
+  const all = JSON.stringify(questions);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const given = useMemo(() => questions, [all]);
+  const last = useRef<Array<Answered<AnswerOf<N>> | undefined>>([]);
+  const known = useSyncExternalStore(access.answers.subscribe, () => {
+    const next = given.map((args) => access.known<N>(keyOf(name, args)));
+    if (next.length !== last.current.length || next.some((one, i) => one !== last.current[i])) last.current = next;
+    return last.current;
+  });
+  useEffect(() => {
+    const ends = given.map((args) => access.show(name, args));
+    given.forEach((args) => { void access.ask(name, args); });
+    return () => ends.forEach((end) => end());
+  }, [access, given, name]);
+  return useMemo(() => ({
+    answers: known.every((one) => one?.answer !== undefined) ? known.map((one) => one!.answer as AnswerOf<N>) : undefined,
+    refusal: known.find((one) => one?.refusal)?.refusal,
+  }), [known]);
+}
+
+/**
+ * The answer as it was when the page opened. For what must not change under the person's hands, such as a diagram
+ * whose boxes would all move.
+ */
+export function useAnswerAtOpening<N extends ReadName>(name: N, args: ArgumentsOf<N>): Pick<AnswerState<AnswerOf<N>>, 'answer' | 'refusal' | 'isReading'> {
+  const access = model();
+  const key = keyOf(name, args);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const given = useMemo(() => args, [key]);
+  const [state, setState] = useState<Answered<AnswerOf<N>>>(NOTHING);
+  useEffect(() => {
+    let isCurrent = true;
+    setState((before) => ({ answer: before.answer, isReading: true }));
+    void access.askAgain(name, given).then((next) => { if (isCurrent) setState({ ...next, isReading: false }); });
+    return () => { isCurrent = false; };
+  }, [access, given, name]);
+  return state;
 }
 
 /** Whether something can be asked or changed here. A page hides what can't. */

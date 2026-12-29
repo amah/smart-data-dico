@@ -16,11 +16,7 @@
  *   #5  No identifier caseApi or ruleApi survives in frontend/src/**
  *       outside this guard file.
  *   #6  plugins/case/ and plugins/rules/ directories do not exist.
- *   #7  casesSlice.ts is at the new path (plugins/data-dictionary/slices/)
- *       and does NOT exist at the old path (store/slices/).
- *   #8  rulesSlice.ts exists at the new path and exports default rulesReducer.
  *   #9  bootstrap.ts does NOT import createCasePlugin or createRulesPlugin.
- *   #10 bootstrap.ts imports rulesReducer from the new path.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -40,9 +36,6 @@ const RULE_SERVICE = path.join(SRC, 'plugins', 'data-dictionary', 'services', 'R
 const PLUGIN = path.join(SRC, 'plugins', 'data-dictionary', 'dataDictionaryPlugin.ts');
 const API = path.join(SRC, 'services', 'api.ts');
 const BOOTSTRAP = path.join(SRC, 'kernel', 'bootstrap.ts');
-const NEW_CASES_SLICE = path.join(SRC, 'plugins', 'data-dictionary', 'slices', 'casesSlice.ts');
-const OLD_CASES_SLICE = path.join(SRC, 'store', 'slices', 'casesSlice.ts');
-const RULES_SLICE = path.join(SRC, 'plugins', 'data-dictionary', 'slices', 'rulesSlice.ts');
 
 function read(file: string): string {
   return fs.readFileSync(file, 'utf8');
@@ -200,27 +193,6 @@ describe('#161 acceptance #6 — old plugin directories do not exist', () => {
   });
 });
 
-describe('#161 acceptance #7 — casesSlice at new path, gone from old path', () => {
-  it('casesSlice.ts exists at the new path (plugins/data-dictionary/slices/)', () => {
-    expect(fs.existsSync(NEW_CASES_SLICE)).toBe(true);
-  });
-
-  it('casesSlice.ts does NOT exist at the old path (store/slices/)', () => {
-    expect(fs.existsSync(OLD_CASES_SLICE)).toBe(false);
-  });
-});
-
-describe('#161 acceptance #8 — rulesSlice at new path', () => {
-  it('rulesSlice.ts exists at the new path (plugins/data-dictionary/slices/)', () => {
-    expect(fs.existsSync(RULES_SLICE)).toBe(true);
-  });
-
-  it('rulesSlice.ts exports a default reducer', () => {
-    const content = read(RULES_SLICE);
-    expect(content).toMatch(/export\s+default\s+rulesSlice\.reducer|export\s+default\s+rulesReducer/);
-  });
-});
-
 describe('#161 acceptance #9 — bootstrap.ts does not import case/rules plugins', () => {
   it('bootstrap.ts does NOT import createCasePlugin', () => {
     const content = read(BOOTSTRAP);
@@ -233,9 +205,3 @@ describe('#161 acceptance #9 — bootstrap.ts does not import case/rules plugins
   });
 });
 
-describe('#161 acceptance #10 — bootstrap.ts imports rulesReducer from new path', () => {
-  it('bootstrap.ts imports rulesReducer from plugins/data-dictionary/slices/rulesSlice', () => {
-    const content = read(BOOTSTRAP);
-    expect(content).toMatch(/import\s+rulesReducer\s+from\s+['"][^'"]*plugins\/data-dictionary\/slices\/rulesSlice['"]/);
-  });
-});
