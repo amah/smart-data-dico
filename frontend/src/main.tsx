@@ -7,6 +7,10 @@ import './index.css'
 import { bootstrapApplication, getStore } from './kernel/bootstrap'
 import { reduxAnswers, startModel } from './model/access'
 import { serverSource } from './model/server'
+import { offerElk } from './components/CytoscapeGraph/elk'
+
+// @ts-expect-error - no types for cytoscape-elk
+offerElk(() => import('cytoscape-elk'))
 
 bootstrapApplication().then(() => {
   const store = getStore()

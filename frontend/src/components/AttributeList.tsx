@@ -80,9 +80,9 @@ const SEVERITY_TONE: Record<RuleSeverityValue, 'danger' | 'warning' | 'info'> = 
   info:    'info',
 };
 
-const ATTR_COL_KEY = 'attribute-list-columns-v2';
+const ATTR_COL_KEY = 'sdd-attribute-list-columns-v2';
 const NO_TYPES: DerivedType[] = [];
-const ATTR_OPTIONAL_COL_KEY = 'attribute-list-optional-columns-v1';
+const ATTR_OPTIONAL_COL_KEY = 'sdd-attribute-list-optional-columns-v1';
 
 /**
  * Standard columns that are rendered as inline decorators on the name

@@ -43,7 +43,7 @@ it('sets the look on its own part of a host, with the theme and colors of the ho
   stop();
 
   expect(page.getAttribute('data-density')).toBeNull();
-  expect(localStorage.getItem('theme')).toBeNull();
+  expect(localStorage.getItem('sdd-theme')).toBeNull();
   unmount();
   expect(lookRoot()).toBe(page);
 });

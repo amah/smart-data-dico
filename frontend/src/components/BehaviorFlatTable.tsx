@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from '../navigation';
 import { useBehaviors } from '../hooks/useBehaviors';
+import { useMay } from '../hooks/useCanEdit';
 import { usePackageOverview } from '../hooks/usePackageOverview';
 import type { ActivitySummary, BehaviorList, EventSummary, StateMachineSummary } from '../types/behaviors';
 import { urlIn, type BehaviorView } from '../utils/areas';
@@ -83,6 +84,7 @@ const KINDS: Record<BehaviorTableKind, { title: string; rows: (list: BehaviorLis
 
 export default function BehaviorFlatTable({ kind }: { kind: BehaviorTableKind }) {
   const { title, rows: rowsOf, how } = KINDS[kind];
+  const canAdd = useMay(kind === 'state-machines' ? 'stateMachines.add' : kind === 'activities' ? 'actions.save' : 'events.add');
   const { list, error, load } = useBehaviors();
   const { overview } = usePackageOverview();
   const [packageName, setPackageName] = usePackageParam();
@@ -129,7 +131,7 @@ export default function BehaviorFlatTable({ kind }: { kind: BehaviorTableKind })
                 <EmptyState
                   inline
                   title={all.length === 0 ? `No ${lower} yet` : `No ${lower} match the filters`}
-                  message={all.length === 0 ? how : undefined}
+                  message={all.length === 0 && canAdd ? how : undefined}
                   action={all.length === 0 ? undefined : { label: 'Clear filters', onClick: () => { setText(''); setParams({}, { replace: true }); } }}
                 />
               )}

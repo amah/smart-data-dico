@@ -79,6 +79,9 @@ jobs:
       - name: Run tests
         run: cd frontend && npm test
       
+      - name: Test the plugin package in a small host
+        run: cd packages/ui && npm test
+      
       - name: Upload coverage reports
         uses: codecov/codecov-action@v3
         with:

@@ -242,6 +242,20 @@ export interface ModelSource {
   onOutsideChange?: (listener: () => void) => () => void;
 }
 
+/** A source whose answers come from a worker or a server, so that their types aren't known. */
+export interface RemoteSource {
+  offers: (name: string) => boolean;
+  run: (name: string, args: readonly unknown[], context: { basedOn?: string }) => Promise<{ answer: unknown; version?: string }>;
+  onOutsideChange?: (listener: () => void) => () => void;
+}
+
+/** Trusts that each answer has the shape in `OperationTable`. Nothing checks it. */
+export const sourceFromRemote = (remote: RemoteSource): ModelSource => ({
+  offers: (name) => remote.offers(name),
+  run: (async (name, args, context) => remote.run(name, args, context)) as ModelSource['run'],
+  onOutsideChange: remote.onOutsideChange && ((listener) => remote.onOutsideChange!(listener)),
+});
+
 /** A function for each operation that is offered. It has none of the features. */
 export type OperationTable = { [N in OperationName]?: (...args: ArgumentsOf<N>) => Promise<AnswerOf<N>> | AnswerOf<N> };
 

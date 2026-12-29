@@ -1,19 +1,22 @@
-import { useState } from 'react';
-import { Only } from '../hooks/useCanEdit';
+import { Suspense, useState } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import { errorText } from '../utils/errorText';
+import { lazyPage } from '../utils/lazyPage';
 import { Entity, Package } from '../types';
-import CytoscapeGraph from './CytoscapeGraph';
 import EntityFlatTable from './EntityFlatTable';
 import { Button, EmptyState, Input, Modal, Toolbar } from './ui';
+
+/** Only with the diagram, not with the list. */
+const CytoscapeGraph = lazyPage(() => import('./CytoscapeGraph'));
 
 type ViewMode = 'table' | 'tree' | 'diagram';
 
 const ServiceList = () => {
-  const { answer, refusal } = useAnswer('packages.all', []);
+  const { answer, refusal, refresh } = useAnswer('packages.all', []);
   const packages: Package[] = answer ?? [];
   const loading = !answer && !refusal;
   const error = !answer && refusal ? refusal.reason : null;
@@ -25,6 +28,7 @@ const ServiceList = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const canAdd = useMay('packages.add');
 
   const openCreate = () => {
     setCreateError(null);
@@ -62,7 +66,7 @@ const ServiceList = () => {
         kind="error"
         title="Failed to load packages"
         message={error}
-        action={{ label: 'Retry', icon: 'sparkle', onClick: () => window.location.reload() }}
+        action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
       />
     );
   }
@@ -96,8 +100,8 @@ const ServiceList = () => {
           <EmptyState
             kind="empty"
             title="No packages"
-            message="No packages found. Create a new package to get started."
-            action={{ label: 'New package', icon: 'plus', onClick: openCreate }}
+            message={canAdd ? 'No packages found. Create a new package to get started.' : 'This model has no packages.'}
+            action={canAdd ? { label: 'New package', icon: 'plus', onClick: openCreate } : undefined}
           />
         ) : (
           <div
@@ -114,7 +118,7 @@ const ServiceList = () => {
         )
       ) : (
         <div style={{ height: 700 }}>
-          <CytoscapeGraph mode="organization" packages={packages} />
+          <Suspense fallback={<EmptyState kind="loading" title="Loading the diagram…" inline />}><CytoscapeGraph mode="organization" packages={packages} /></Suspense>
         </div>
       )}
 

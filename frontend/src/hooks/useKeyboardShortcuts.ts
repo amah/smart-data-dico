@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from '../navigation';
 import { isOffered } from '../utils/offered';
 
-const STORAGE_KEY = 'keyboard-shortcuts-enabled';
+const STORAGE_KEY = 'sdd-keyboard-shortcuts-enabled';
 
 export interface ShortcutDef {
   key: string;

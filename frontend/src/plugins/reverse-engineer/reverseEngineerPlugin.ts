@@ -13,7 +13,7 @@ import { registerSettingsSection } from '../settingsContributions';
 import ReverseEngineerSettings from './ReverseEngineerSettings';
 
 // Contribute the Jira/Confluence config to the Settings page (no edits to Settings.tsx).
-registerSettingsSection(ReverseEngineerSettings);
+registerSettingsSection(ReverseEngineerSettings, 'reverseEngineering', 2);
 
 export function createReverseEngineerPlugin(): PluginModule {
   return {

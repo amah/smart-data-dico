@@ -14,7 +14,7 @@ import { model } from '../../../../model/access';
 import { errorText } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
 import { ActionFlowList } from './ActionFlowList';
-import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import { BehaviorDiagramInPage } from '../../../../components/BehaviorDiagram/BehaviorDiagramInPage';
 import type { UmlClassifier } from '../../../../types/uml';
 
 type FlowView = 'list' | 'diagram';
@@ -674,7 +674,7 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                       <ActionFlowList flow={action.flow ?? []} />
                     ) : (
                       operationOf.has(action.uuid) && (
-                        <BehaviorDiagram
+                        <BehaviorDiagramInPage
                           behavior={operationOf.get(action.uuid)!}
                           owner={classifier?.name}
                           height={300}

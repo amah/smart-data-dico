@@ -52,7 +52,8 @@ describe('without a server', () => {
   it.each(PAGES)('shows %s and sends nothing', async (address, shows) => {
     open(address);
     const page = within(screen.getByRole('main'));
-    await waitFor(() => expect(page.getAllByText(shows).length).toBeGreaterThan(0));
+    // The first one also loads the page itself.
+    await waitFor(() => expect(page.getAllByText(shows).length).toBeGreaterThan(0), { timeout: 15_000 });
     expect(screen.queryAllByRole('alert').map((one) => one.textContent)).toEqual([]);
     expect(asked).toEqual([]);
   });

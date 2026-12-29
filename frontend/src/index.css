@@ -27,6 +27,9 @@ body {
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
+  /* What is `fixed` stays within it, and its own width counts in `host.css`. */
+  contain: layout;
+  container: sdd-look / inline-size;
   /* The host decides how large it is, not `body` above. */
   min-width: 0;
   min-height: 100%;

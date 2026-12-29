@@ -9,6 +9,7 @@ const NEEDS: ReadonlyArray<readonly [start: string, oneOf: ReadonlyArray<Operati
   ['/login', ['signIn']],
   ['/profile', ['signIn']],
   ['/create', ['projects']],
+  ['/design-system', ['projects']],
   ['/diff/physical', ['database']],
   ['/diff', ['versions']],
   ['/version', ['versions']],

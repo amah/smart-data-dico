@@ -18,15 +18,30 @@ export function selectorsWithinApp(selector) {
   return [`${APP} ${selector}`];
 }
 
-/** @type {import('postcss').Plugin} */
-export const withinApp = {
+/** Only the width: other queries, such as for printing, are about the page. */
+const WIDTH_QUERY = /^(not all and )?((?:\((?:min|max)-width:[^()]+\)(?:\s+and\s+)?)+)$/;
+
+/**
+ * @param {RegExp} files Those that are for a host.
+ * @returns {import('postcss').Plugin}
+ */
+export const stylesWithinApp = (files) => ({
   postcssPlugin: 'within-app',
   OnceExit(root, { result }) {
-    if (!/[\\/]host\.css(?:\?|$)/.test(result.opts.from ?? '')) return;
+    if (!files.test(result.opts.from ?? '')) return;
+    // The room the host gave the app decides how it is laid out, not the window.
+    root.walkAtRules('media', (rule) => {
+      const [isWidth, not, widths] = WIDTH_QUERY.exec(rule.params) ?? [];
+      if (!isWidth) return;
+      rule.name = 'container';
+      rule.params = `sdd-look ${not ? `not (${widths})` : widths}`;
+    });
     root.walkRules((rule) => {
       const parent = rule.parent;
       if (parent?.type === 'atrule' && /keyframes$/i.test(parent.name)) return;
       rule.selectors = [...new Set(rule.selectors.flatMap(selectorsWithinApp))];
     });
   },
-};
+});
+
+export const withinApp = stylesWithinApp(/[\\/]host\.css(?:\?|$)/);

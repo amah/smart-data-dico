@@ -41,7 +41,7 @@ import type { ColumnDef } from './ui';
  * therefore not wired on this surface.
  */
 
-const PACKAGE_COL_KEY = 'package-flat-columns-v2';
+const PACKAGE_COL_KEY = 'sdd-package-flat-columns-v2';
 
 const PackageFlatTable = () => {
   const { answer: all, refusal, refresh } = useAnswer('packages.all', []);
@@ -358,7 +358,7 @@ const PackageSidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 'min(480px, 100vw)',
+          width: 'min(480px, 100%)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',

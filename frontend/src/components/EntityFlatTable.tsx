@@ -63,7 +63,7 @@ interface EntityFlat {
 }
 
 const NO_STYLES: ElementStyle[] = [];
-const ENTITY_COL_KEY = 'entity-flat-columns-v2';
+const ENTITY_COL_KEY = 'sdd-entity-flat-columns-v2';
 const SHOW_HIDDEN_KEY = 'sdd-show-hidden';
 
 const EntityFlatTable = () => {
@@ -605,7 +605,7 @@ const EntitySidePanel = ({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 'min(480px, 100vw)',
+          width: 'min(480px, 100%)',
           background: 'var(--bg-raised)',
           borderLeft: '1px solid var(--border)',
           boxShadow: 'var(--shadow-lg)',

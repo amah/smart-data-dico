@@ -1,0 +1,17 @@
+{
+  "extends": "../../frontend/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../frontend/src",
+    "outDir": "dist/types",
+    "noEmit": false,
+    "noEmitOnError": false,
+    "allowImportingTsExtensions": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "types": ["vite/client"],
+    "typeRoots": ["../../frontend/node_modules/@types", "../../frontend/node_modules"]
+  },
+  "files": ["../../frontend/src/package/index.ts", "../../frontend/src/package/pages.tsx"],
+  "include": [],
+  "references": []
+}

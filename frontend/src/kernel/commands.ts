@@ -10,7 +10,7 @@
 // delete the call-sites. Type errors enforce the audit.
 //
 
-import { host } from './bootstrap';
+import { commandRunner } from './commandRunner';
 import type {
   PhysicalDiffSource,
   PhysicalDiffResult,
@@ -110,29 +110,10 @@ export type CommandName = keyof CommandMap;
 export type CommandInput<K extends CommandName> = CommandMap[K]['input'];
 export type CommandOutput<K extends CommandName> = CommandMap[K]['output'];
 
-/**
- * Run a typed command via the host's root activation context. Throws if
- * called pre-bootstrap (same contract as `useService`).
- *
- * Implementation calls `host.rootActivationCtx.commands.run(name, input)`,
- * which matches `CommandRegistry.run(id: string, ...args: any[])` from
- * `@hamak/microkernel-api/dist/types.d.ts` — verified.
- *
- * Note: Prefer `useCommand()` in React components (which reads the host at
- * call time). `runCommand` is provided for non-React contexts (thunks, etc.).
- * It imports `host` from `./bootstrap` at call time via a wrapper that avoids
- * any module-parse-time ordering issue.
- */
+/** Runs a command. In a React component use `useCommand()`. Throws before `bootstrapApplication()` is done. */
 export function runCommand<K extends CommandName>(
   name: K,
   ...args: CommandInput<K> extends void ? [] : [CommandInput<K>]
 ): Promise<CommandOutput<K>> {
-  const ctx = host.rootActivationCtx;
-  if (!ctx) {
-    throw new Error(
-      'runCommand called before host bootstrap completed. ' +
-      'Ensure bootstrapApplication() has resolved before any component renders.',
-    );
-  }
-  return ctx.commands.run(name, ...(args as any[]));
+  return commandRunner()(name, ...args) as Promise<CommandOutput<K>>;
 }

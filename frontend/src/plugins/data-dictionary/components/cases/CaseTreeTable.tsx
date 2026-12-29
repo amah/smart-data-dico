@@ -37,7 +37,7 @@ interface Props {
   actions?: Array<{ label: string; run: () => void }>;
 }
 
-const LOCALSTORAGE_KEY = 'case-tree-table-columns';
+const LOCALSTORAGE_KEY = 'sdd-case-tree-table-columns';
 const isFieldsMode = (raw: string): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden';
 const linkClass = 'inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline';
 
@@ -198,7 +198,7 @@ export default function CaseTreeTable({ nodes, said, onMetadataFailed, onScope, 
 
   const columns = useMemo<ColumnDef<CaseRow>[]>(() => [
     {
-      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48vw, 340px), 1fr)',
+      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48cqw, 340px), 1fr)',
       render: (row) => (row.kind === 'entity' ? <EntityName row={row} /> : <FieldName row={row} />),
     },
     {
