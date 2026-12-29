@@ -46,12 +46,6 @@ export const config = {
   /** Deployment profile: local | team | server */
   profile: (process.env.PROFILE || 'local') as 'local' | 'team' | 'server',
 
-  /** Git configuration */
-  git: {
-    /** Whether to auto-commit on entity changes */
-    autoCommit: process.env.GIT_AUTO_COMMIT !== 'false',
-  },
-
   /** Environment */
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction,

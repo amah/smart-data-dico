@@ -139,7 +139,7 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
               <Input value={p.name} onChange={(e) => updateAttr(i, 'name', e.target.value)} placeholder="field" />
               <Input value={p.type} onChange={(e) => updateAttr(i, 'type', e.target.value)} placeholder="type" />
               <button onClick={() => removeAttr(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2 }}>
-                <Icon name="delete" size={14} />
+                <Icon name="close" size={14} />
               </button>
             </div>
           ))}
@@ -222,7 +222,7 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
                 <Button
                   size="sm"
                   variant="danger"
-                  icon="delete"
+                  icon="close"
                   disabled={deleting === event.uuid}
                   onClick={() => handleDelete(event)}
                 />

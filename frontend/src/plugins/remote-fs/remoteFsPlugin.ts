@@ -12,17 +12,11 @@
 import type { PluginModule } from '@hamak/microkernel-spi';
 import { createRemoteFsPlugin, HttpWorkspaceClient } from '@hamak/ui-remote-fs';
 import { Pathway } from '@hamak/shared-utils';
-import axios from 'axios';
-import { authHeader } from '../../utils/authHeader';
+import { createHttpClient } from '../../services/httpClient';
 
 /** The files need a login too, when the server asks for one. */
 function client(): HttpWorkspaceClient {
-  const axiosInstance = axios.create({ baseURL: '/fs/raw', timeout: 30_000, headers: { 'Content-Type': 'application/json' } });
-  axiosInstance.interceptors.request.use((config) => {
-    Object.entries(authHeader()).forEach(([name, value]) => config.headers.set(name, value));
-    return config;
-  });
-  return new HttpWorkspaceClient({ workspaceId: 'dictionaries', baseUrl: '/fs/raw', axiosInstance });
+  return new HttpWorkspaceClient({ workspaceId: 'dictionaries', baseUrl: '/fs/raw', axiosInstance: createHttpClient('/fs/raw', 30_000) });
 }
 
 export function createAppRemoteFsPlugin(): PluginModule {

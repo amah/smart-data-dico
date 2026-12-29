@@ -159,7 +159,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>States</span>
-            <Button size="sm" variant="ghost" icon="add" onClick={addState}>Add</Button>
+            <Button size="sm" variant="ghost" icon="plus" onClick={addState}>Add</Button>
           </div>
           {states.map((s, i) => (
             <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
@@ -174,7 +174,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                 terminal
               </label>
               <button onClick={() => removeState(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2 }}>
-                <Icon name="delete" size={14} />
+                <Icon name="close" size={14} />
               </button>
             </div>
           ))}
@@ -184,7 +184,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>Transitions</span>
-            <Button size="sm" variant="ghost" icon="add" onClick={addTransition}>Add</Button>
+            <Button size="sm" variant="ghost" icon="plus" onClick={addTransition}>Add</Button>
           </div>
           {transitions.map((t, i) => (
             <div key={i} style={{ border: '1px solid var(--border)', borderRadius: 4, padding: 8, marginBottom: 8 }}>
@@ -203,7 +203,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                   style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
                 />
                 <button onClick={() => removeTransition(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2 }}>
-                  <Icon name="delete" size={12} />
+                  <Icon name="close" size={12} />
                 </button>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -334,7 +334,7 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
 
       {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button size="sm" variant="primary" icon="add" onClick={() => setPanelMachine('new')}>
+        <Button size="sm" variant="primary" icon="plus" onClick={() => setPanelMachine('new')}>
           New state machine
         </Button>
       </div>
@@ -367,7 +367,7 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
             onClick={() => setExpandedUuid(x => x === sm.uuid ? null : sm.uuid)}
           >
             <Icon
-              name={expandedUuid === sm.uuid ? 'chevronDown' : 'chevronRight'}
+              name={expandedUuid === sm.uuid ? 'chevron' : 'chevronR'}
               size={14}
               style={{ color: 'var(--text-muted)', flexShrink: 0 }}
             />
@@ -384,7 +384,7 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
               <Button
                 size="sm"
                 variant="danger"
-                icon="delete"
+                icon="close"
                 disabled={deleting === sm.uuid}
                 onClick={e => { e.stopPropagation(); handleDelete(sm); }}
               />

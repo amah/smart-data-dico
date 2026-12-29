@@ -1,49 +1,39 @@
-# Stage 1: Build frontend
-FROM node:18-alpine AS build-frontend
-WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --ignore-scripts
-COPY frontend/ ./
-RUN npm run build
-
-# Stage 2: Build backend
-FROM node:18-alpine AS build-backend
-WORKDIR /app/backend
-COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --ignore-scripts
-COPY backend/ ./
-RUN npm run build
-
-# Stage 3: Runtime
-FROM node:18-alpine
+# The same build as the npm package, in the same folders.
+FROM node:24-alpine AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/package-lock.json backend/
+COPY frontend/package.json frontend/package-lock.json frontend/
+RUN npm ci --ignore-scripts && npm ci --ignore-scripts --prefix backend && npm ci --ignore-scripts --prefix frontend
+COPY . .
+RUN npm run build
 
-# Install production deps only
-COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts
+FROM node:24-alpine
+WORKDIR /app
+# Versions of the model are Git commits. The project folder is mounted, so it
+# often belongs to another user than the one in the container. The name is for
+# versions saved when the project's own Git settings have none.
+RUN apk add --no-cache git \
+  && git config --system --add safe.directory '*' \
+  && git config --system user.name 'Smart Data Dictionary' \
+  && git config --system user.email 'dico@localhost'
 
-# Copy built backend
-COPY --from=build-backend /app/backend/dist ./dist
+# The backend is a bundle with its dependencies inside.
+COPY --from=build /app/package.json ./
+COPY --from=build /app/bin ./bin
+COPY --from=build /app/backend/dist ./backend/dist
+COPY --from=build /app/frontend/dist ./frontend/dist
+RUN ln -s /app/bin/cli.js /usr/local/bin/smart-data-dico && chmod +x /app/bin/cli.js
 
-# Copy built frontend into public/ for static serving
-COPY --from=build-frontend /app/frontend/dist ./public
-
-# Prod containers ship with no bundled sample — operators supply their own
-# project folder via a volume mount (see docker-compose.yml) or by pointing
-# `DATA_DIR` at a mount target. The repo's `samples/eshop/` is a dev fixture
-# and is intentionally excluded from the image. `/app/data-dictionaries` is
-# the expected mount point at runtime.
-
-# Environment
-ENV NODE_ENV=production
+# The image has no project: mount one here, or set `DATA_DIR` to another mount
+# (see docker-compose.yml).
+ENV DATA_DIR=/app/data-dictionaries
 ENV PORT=3001
 ENV PROFILE=team
-ENV GIT_AUTO_COMMIT=true
 
 EXPOSE 3001
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD wget -qO- http://localhost:3001/api/status || exit 1
 
-CMD ["node", "dist/server.js"]
+CMD ["node", "bin/cli.js", "--no-open"]

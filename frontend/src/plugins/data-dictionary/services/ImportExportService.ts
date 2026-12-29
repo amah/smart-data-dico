@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { Entity, EntityDiff } from '../../../types';
 
 /** Backend response envelope shared by every endpoint — `{ data: T }`. */
@@ -134,7 +135,7 @@ export class ImportExportService {
    *              instance built by `createDefaultHttp()`.
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? ImportExportService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   // ─── Legacy import path (non-wizard) ────────────────────────────────────
@@ -268,24 +269,5 @@ export class ImportExportService {
       `/quality/report${params}`,
     );
     return response.data.data;
-  }
-
-  // ─── Default http construction ──────────────────────────────────────────
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      // Mirrors api.ts:23-32 and IntegrityService.createDefaultHttp.
-      // The `|| 'mock-token-for-testing'` fallback is a dev-environment
-      // hack inherited from api.ts:25 — flag for cleanup alongside that
-      // file (out of scope; same deliberate drift as PR #173).
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

@@ -3,8 +3,7 @@
  * runs before the routes and the ones of the framework, which have no login of
  * their own. In the `local` profile everybody may do everything.
  *
- * A new route that changes something needs a login even when nobody thought of
- * it; the routes still name the roles they need with `authorizeJwt`.
+ * A new route needs a login even when nobody thought of it; the routes still name the roles they need with `authorizeJwt`.
  */
 import type { NextFunction, Request, Response } from 'express';
 import { UserRole } from './auth.js';
@@ -30,8 +29,9 @@ function ruleFor(method: string, rawPath: string): ReturnType<typeof authorizeJw
   if (isUnder('/fs', '/api/git')) return isRead ? everybody : editors;
   if (isUnder('/api/ai/prompts')) return isRead ? everybody : editors;
   if (isUnder('/api/ai')) return everybody;
-  if (isRead) return undefined;
-  if (path === '/api/entities' || path === '/api/dictionaries') return editors;
+  // Says whether a login is needed, to the app and to whoever watches the server.
+  if (isRead && path === '/api/status') return undefined;
+  if (!isRead && (path === '/api/entities' || path === '/api/dictionaries')) return editors;
   return isUnder('/api') ? everybody : undefined;
 }
 

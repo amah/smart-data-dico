@@ -68,7 +68,7 @@ function App() {
       <Route path="/login" element={isLoading ? null : mode === 'desktop' ? <Navigate to="/" replace /> : <Login />} />
       
       {/* Protected Routes */}
-      <Route path="/" element={<ShellLayout />}>
+      <Route path="/" element={<AuthGuard><ShellLayout /></AuthGuard>}>
         {/* Home */}
         <Route index element={<HomePage />} />
         

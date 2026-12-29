@@ -11,7 +11,7 @@ vi.mock('axios', () => ({
       put: vi.fn(),
       patch: vi.fn(),
       delete: vi.fn(),
-      interceptors: { request: { use } },
+      interceptors: { request: { use }, response: { use } },
     }),
   },
 }));

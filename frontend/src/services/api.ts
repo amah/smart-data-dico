@@ -4,18 +4,12 @@ import type { SystemElementInput, SystemModel } from '../types/system';
 import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
 import type { SearchKind } from '../plugins/search/kinds';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
-import axios from 'axios';
+import { createHttpClient } from './httpClient';
 
-import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, Event } from '../types';
+import { Entity, Relationship, Stereotype, StereotypeTarget, ImpactAnalysis, ReviewComment, LineageResult, MetadataEntry, Action, StateMachine, type Event } from '../types';
 import { Package, User } from '../types';
 
-// Create an axios instance with default config
-const api = axios.create({
-  baseURL: '/api',
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+const api = createHttpClient();
 
 // The shell, route content, and diagrams mount together and frequently need the
 // same model snapshot. Coalesce only overlapping requests; completed reads are
@@ -81,18 +75,6 @@ export const searchApi = {
   /** Everything that can be found, to search here while the server has no index. */
   getRecords: async (): Promise<IndexRecord[]> => (await api.get('/search/records')).data.data,
 };
-
-// Add auth token to requests if available
-api.interceptors.request.use((config) => {
-  // For development/testing: use a mock token if no token is in localStorage
-  const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-  
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  
-  return config;
-});
 
 // Services API endpoints
 export const servicesApi = {

@@ -1,4 +1,5 @@
-import axios, { type AxiosInstance } from 'axios';
+import type { AxiosInstance } from 'axios';
+import { createHttpClient } from '../../../services/httpClient';
 import type { ModelChanges } from '../../../types/changes';
 
 /**
@@ -80,7 +81,7 @@ export class DiffService {
    *              `createDefaultHttp()`.
    */
   constructor(http?: AxiosInstance) {
-    this.http = http ?? DiffService.createDefaultHttp();
+    this.http = http ?? createHttpClient();
   }
 
   /** GET /api/uml/changes — what changed between two versions. An empty one is the current files. */
@@ -150,21 +151,5 @@ export class DiffService {
     const disposition = String(response.headers['content-disposition'] || '');
     const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || 'migration.sql';
     return { blob: response.data, filename };
-  }
-
-  private static createDefaultHttp(): AxiosInstance {
-    const instance = axios.create({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    instance.interceptors.request.use((config) => {
-      // Mirrors api.ts:23-32. The `|| 'mock-token-for-testing'` fallback
-      // is a dev-environment hack inherited from api.ts:25 — flag for
-      // cleanup alongside that file (out of scope for this PR).
-      const token = localStorage.getItem('auth_token') || 'mock-token-for-testing';
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-      return config;
-    });
-    return instance;
   }
 }

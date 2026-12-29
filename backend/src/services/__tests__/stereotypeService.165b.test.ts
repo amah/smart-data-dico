@@ -77,7 +77,6 @@ let testDataDir = '';
 jest.mock('../../kernel/config.js', () => ({
   config: {
     get dataDir() { return testDataDir; },
-    git: { autoCommit: false },
   },
 }));
 

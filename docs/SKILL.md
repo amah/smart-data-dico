@@ -208,8 +208,7 @@ code is 1 on errors. A version or build that predates the UML format, or an elem
 (`metaclass must be one of…`): use `npm run validate:dico` from up-to-date source, which needs no build.
 **It doesn't report unknown or misspelt keys** outside stereotypes, such as `multiplicty` or `required`, so compare
 the keys you wrote with `uml-format.md`. Read the warnings too: they include missing and unknown stereotype values.
-They don't stop the project from loading. Known one to ignore: `Rule scope must be one of…` on a rule written
-inside a class.
+They don't stop the project from loading.
 
 In the app, **Quality** also lists what could be better: missing descriptions, states nothing leads to, use cases
 without an actor.
