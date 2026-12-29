@@ -74,15 +74,18 @@ const press = (name) => page.locator('header').getByRole('button', { name, exact
 const go = (to) => page.evaluate((next) => { history.pushState(null, '', next); dispatchEvent(new PopStateEvent('popstate')); }, to);
 /** The class that the diagram library gives its element. */
 const isDiagram = (file) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('__________cytoscape_container');
+const isDagre = (file) => /rankdir/i.test(fs.readFileSync(path.join(dir, 'dist', file), 'utf8')) && fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('network-simplex');
 const scripts = () => [...new Set(loaded.filter((url) => url.endsWith('.js')))];
 
 test('its types can be used', () => {
   fs.writeFileSync(path.join(dir, 'use.ts'), `
-import { createDictionaryPlugin, sourceFrom, RefusedError, type AnswerStore, type ModelSource } from '@hamak/smart-data-dico-ui';
+import { createDictionaryPlugin, sourceFrom, sourceFromRemote, RefusedError, type AnswerStore, type ModelSource } from '@hamak/smart-data-dico-ui';
 import type { PluginModule } from '@hamak/microkernel-spi';
 const source: ModelSource = sourceFrom({ 'packages.names': () => ['sales'] });
 declare const answers: AnswerStore;
 export const plugin: PluginModule = createDictionaryPlugin({ path: '/models', model: () => ({ source, answers }), useLook: () => ({ theme: 'dark' }) });
+declare function askWorker(name: string, args: readonly unknown[]): Promise<unknown>;
+export const remote: ModelSource = sourceFromRemote({ offers: (name) => name.length > 0, run: async (name, args) => ({ answer: await askWorker(name, args) }) });
 export const refusal = new RefusedError({ kind: 'missing', reason: '' });
 // @ts-expect-error there is no such operation
 sourceFrom({ 'packages.unheardOf': () => 1 });
@@ -111,6 +114,8 @@ test('opens the pages from the model of the host, and the tables without the dia
     assert.equal(await area().getByRole('alert').count(), 0, to);
     assert.deepEqual(await area().getByRole('main').getByRole('button', { name: /^(add|new|edit|delete|save|create)\b/i }).filter({ visible: true }).allInnerTexts(), [], to);
   }
+  assert.equal(scripts().some(isDiagram), false, 'none of these pages has a diagram');
+  await go('/site/models/settings');
   const links = await area().getByRole('navigation', { name: 'Main' }).getByRole('link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
   assert.ok(links.length > 5);
   for (const to of links) {
@@ -124,6 +129,9 @@ test('opens the pages from the model of the host, and the tables without the dia
 });
 
 test('draws every kind of diagram without ELK', async () => {
+  await go('/site/models/diagram');
+  await area().locator('canvas').last().waitFor();
+  assert.equal(scripts().some(isDagre), false, 'Dagre is only for some diagrams');
   for (const to of ['diagram', 'diagram/sales', 'diagram/sales?view=physical', 'diagram/sales?view=use-case', 'diagram/sales?view=component', 'diagram/sales?view=deployment', 'diagram/sales?view=state-machine', 'diagram/sales?view=activity', 'diagram/sales?entity=sales/Order']) {
     await go(`/site/models/${to}`);
     await area().locator('canvas').last().waitFor();
@@ -132,6 +140,7 @@ test('draws every kind of diagram without ELK', async () => {
     await picture(`diagram-${to.replace(/\W+/g, '-')}`);
   }
   assert.equal(scripts().some(isDiagram), true);
+  assert.equal(scripts().some(isDagre), true);
 });
 
 test('stays in its place, and the host keeps its own look', async () => {
@@ -182,6 +191,28 @@ test('changes to another project, waits for one, and shows what the host says in
   assert.equal(await area().count(), 0);
   await press('first');
   await area().getByText('What a customer asks for in first').first().waitFor();
+});
+
+test('a page that could not be loaded can be tried again', async () => {
+  await page.route(/DerivedTypesPage.*\.js/, (route) => route.abort());
+  await page.goto(`${address}/site/models/types`); // anew, as it was loaded before
+  const again = area().getByRole('button', { name: 'Try again' });
+  await again.waitFor();
+  await page.waitForTimeout(400);
+  assert.ok(problems.length > 0);
+  problems.length = 0; // those of this page
+  await page.unrouteAll();
+  await again.click();
+  await area().getByRole('main').getByText(/data types|derived types/i).first().waitFor();
+  assert.equal(await area().getByRole('alert').count(), 0);
+});
+
+test('keeps its settings under names of its own', async () => {
+  await go('/site/models/settings');
+  await area().getByRole('checkbox').first().click();
+  const names = await page.evaluate(() => Object.keys(localStorage));
+  assert.ok(names.length > 0);
+  assert.deepEqual(names.filter((name) => !name.startsWith('sdd')), []);
 });
 
 test('leaves nothing behind when it is taken out', async () => {

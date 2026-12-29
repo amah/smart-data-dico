@@ -26,12 +26,16 @@ The plugin adds one route, `/models/*`, to the registry of `ROUTE_REGISTRY_TOKEN
 Show the routes inside a `react-router-dom` 6 router, and give the element around them a height, such as a flex item
 with `min-width: 0` and `min-height: 0`. The pages fill it, scroll inside it, and fold their menu away when it is narrow.
 
-- **Loading.** The entry is small. The pages come when the first one is opened, and the diagram library with the first diagram.
+- **Loading.** The entry is small. The pages come when the first one is opened, the diagram library with the
+  first diagram, and Dagre with the first one that is arranged with it.
 - **Styles.** Every rule of `style.css` is for the element of the pages only. They follow its width, not that of the
   window, with container queries (Chrome 105, Safari 16, Firefox 110). The variables that `tokens` can set are in
   [`tokens.css`](https://github.com/amah/smart-data-dico/blob/main/frontend/src/styles/tokens.css). Without a `theme`
   the person's own choice counts.
 - **One place.** The pages can be on the screen once.
+- **Storage.** What the person chose, such as columns, is kept in `localStorage` under names that start with `sdd`.
+- **Errors.** A page that can't be loaded says so and offers to try again. When the first load of the pages themselves
+  fails, the error goes to the error boundary around the route; showing the route again loads them again.
 - **Content security policy.** They need no `eval`, no worker and no other address: `script-src 'self'`,
   `style-src 'self' 'unsafe-inline'` and `img-src 'self' data: blob:` are enough.
 
@@ -63,11 +67,14 @@ in a worker:
 
 ```js
 const project = openProject(files); // path → text, in the worker
-const source = {
+const source = sourceFromRemote({
   offers: (name) => name === 'session.canEdit' || READS.has(name),
   run: async (name, args) => (name === 'session.canEdit' ? { answer: false } : ask(name, args)), // → project.run(name, args)
-};
+});
 ```
+
+`sourceFromRemote` is for answers whose types aren't known, as from a worker: nothing checks them.
+`sourceFrom({ 'packages.names': () => […] })` makes a source from a function for each operation, with types.
 
 `answers` keeps what was answered, for instance in the store of the application: `get(key)`, `put(key, value)`,
 `drop(keys)` and `subscribe(changed)`, which gives the function that ends it. Keep the values of two projects apart. When

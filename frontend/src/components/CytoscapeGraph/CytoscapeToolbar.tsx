@@ -6,7 +6,7 @@ import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
 import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
-import { elk } from './elk';
+import { elkOffer } from './elk';
 import { exportSvg } from './exportSvg';
 import { Only } from '../../hooks/useCanEdit';
 
@@ -246,7 +246,7 @@ export default function CytoscapeToolbar({
       <OptionGroup label="Arrange">
         <div className="join flex-1">
           {choice('Dagre', layoutName === 'dagre', () => onLayoutChange('dagre'), 'Hierarchical layout (Dagre)')}
-          {!!elk() && choice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
+          {!!elkOffer() && choice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
           {choice('Force', layoutName === 'fcose', () => onLayoutChange('fcose'), 'Force-directed layout')}
         </div>
         <button type="button" className={plainButton} onClick={andClose(onRunLayout)} title="Re-run layout">

@@ -1,9 +1,10 @@
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { Suspense, type ComponentType, type ReactNode } from 'react';
 import type { PluginModule } from '@hamak/microkernel-spi';
 import { ROUTE_REGISTRY_TOKEN, type IRouteRegistry, type Registration, type RouteContribution } from '@hamak/ui-shell/api';
 import type { Theme } from '../look';
 import type { AnswerStore } from '../model/access';
 import type { ModelSource } from '../model/operations';
+import { lazyPage } from '../utils/lazyPage';
 
 /** What answers for the project that is open. */
 export interface DictionaryModel {
@@ -41,7 +42,7 @@ const NO_LOOK: Look = {};
 export function createDictionaryPlugin({ path, model, useLook = () => NO_LOOK, elk, name = 'smart-data-dico' }: DictionaryPluginOptions): PluginModule {
   const base = path.split('/').filter(Boolean).map((part) => `/${part}`).join('');
   const useModel = typeof model === 'function' ? model : () => model;
-  const Pages = lazy(async () => {
+  const Pages = lazyPage(async () => {
     const pages = await import('./pages');
     pages.offerElk(elk);
     return { default: pages.DictionaryPages };

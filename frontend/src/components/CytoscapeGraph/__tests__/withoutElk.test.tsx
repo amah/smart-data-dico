@@ -1,12 +1,12 @@
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import cytoscape, { type ElementDefinition } from 'cytoscape';
 // @ts-expect-error - no types for cytoscape-dagre
 import dagre from 'cytoscape-dagre';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import CytoscapeToolbar from '../CytoscapeToolbar';
-import { elk, elkReady, offerElk } from '../elk';
-import { runInsteadOfElk } from '../useCytoscapeLayout';
+import { offerElk } from '../elk';
+import { runInsteadOfElk, useCytoscapeLayout } from '../useCytoscapeLayout';
 
 beforeAll(() => { cytoscape.use(dagre); });
 
@@ -29,14 +29,24 @@ describe('diagrams without ELK', () => {
     }));
   });
 
-  it('does not offer ELK, also when it could not be loaded', async () => {
+  it('draws with Dagre when ELK could not be loaded, and only the last of two layouts', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     offerElk(() => Promise.reject(new Error('offline')));
-    await elkReady();
-    offerElk(undefined);
-    expect(elk()).toBeUndefined();
-    expect(error).toHaveBeenCalledOnce();
+    const cy = cytoscape({ headless: true, styleEnabled: true, elements: [box('a'), box('b'), line('a', 'b')] });
+    const layout = vi.spyOn(cy, 'layout');
+    const { result } = renderHook(() => useCytoscapeLayout({ current: cy }));
+    result.current.runLayout('elk', 'TB', { animate: false });
+    result.current.runLayout('elk', 'LR', { animate: false });
+    await waitFor(() => expect(layout).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(layout).toHaveBeenCalledOnce();
+    expect(layout).toHaveBeenCalledWith(expect.objectContaining({ name: 'dagre', rankDir: 'LR' }));
+    expect(cy.$id('b').position('x')).toBeGreaterThan(cy.$id('a').position('x'));
+    expect(error).toHaveBeenCalled();
     error.mockRestore();
+    offerElk(undefined);
+  });
+
+  it('does not offer ELK in the options', async () => {
     render(
       <CytoscapeToolbar
         cyRef={{ current: null }} layoutName="dagre" layoutDirection="TB" onLayoutChange={vi.fn()} onDirectionChange={vi.fn()}

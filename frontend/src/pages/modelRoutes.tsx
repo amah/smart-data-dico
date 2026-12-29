@@ -3,39 +3,35 @@
  * it is opened. Pages of our own server are in `App.tsx`. Nothing here may lead to its code: `packages/ui/build.mjs`
  * fails then.
  */
-import { lazy, type ComponentType, type ReactNode } from 'react';
-import { elkReady } from '../components/CytoscapeGraph/elk';
+import type { ReactNode } from 'react';
 import { Navigate, Route, useParams } from '../navigation';
+import { lazyPage } from '../utils/lazyPage';
 
-type Load = () => Promise<{ default: ComponentType }>;
-/** For a page with a diagram, whose layouts have to be there first. */
-const withDiagrams = (load: Load) => lazy(async () => { await elkReady(); return load(); });
-
-const HomePage = lazy(() => import('./HomePage'));
-const ServiceList = lazy(() => import('../components/ServiceList'));
-const PackageRouter = withDiagrams(() => import('../components/PackageRouter'));
-const VisualizationPage = withDiagrams(() => import('./VisualizationPage'));
-const CaseListPage = lazy(() => import('../plugins/data-dictionary/pages/cases/CaseListPage'));
-const CaseDetailPage = lazy(() => import('../plugins/data-dictionary/pages/cases/CaseDetailPage'));
-const CaseCreatePage = lazy(() => import('../plugins/data-dictionary/pages/cases/CaseCreatePage'));
-const ImportExportPage = lazy(() => import('./ImportExportPage'));
-const QualityDashboardPage = lazy(() => import('./QualityDashboardPage'));
-const StereotypesPage = lazy(() => import('./StereotypesPage'));
-const MetamodelPage = lazy(() => import('./MetamodelPage'));
-const SearchComponent = lazy(() => import('../components/SearchComponent'));
-const PackageFlatTable = lazy(() => import('../components/PackageFlatTable'));
-const EntityFlatTable = lazy(() => import('../components/EntityFlatTable'));
-const AttributeFlatTable = lazy(() => import('../components/AttributeFlatTable'));
-const BehaviorFlatTable = lazy(() => import('../components/BehaviorFlatTable'));
-const SystemFlatTable = lazy(() => import('../components/SystemFlatTable'));
-const RuleBrowserPage = lazy(() => import('../plugins/data-dictionary/pages/rules/RuleBrowserPage'));
-const DocumentationBrowserPage = lazy(() => import('../plugins/data-dictionary/pages/documentation/DocumentationBrowserPage'));
-const IntegrityPage = lazy(() => import('./IntegrityPage'));
-const LogicalDiffPage = withDiagrams(() => import('./LogicalDiffPage'));
-const Settings = lazy(() => import('./Settings'));
-const DerivedTypesPage = lazy(() => import('./DerivedTypesPage'));
-const ElementStylesPage = lazy(() => import('./ElementStylesPage'));
-const NotFoundPage = lazy(() => import('./NotFoundPage'));
+const HomePage = lazyPage(() => import('./HomePage'));
+const ServiceList = lazyPage(() => import('../components/ServiceList'));
+const PackageRouter = lazyPage(() => import('../components/PackageRouter'));
+const VisualizationPage = lazyPage(() => import('./VisualizationPage'));
+const CaseListPage = lazyPage(() => import('../plugins/data-dictionary/pages/cases/CaseListPage'));
+const CaseDetailPage = lazyPage(() => import('../plugins/data-dictionary/pages/cases/CaseDetailPage'));
+const CaseCreatePage = lazyPage(() => import('../plugins/data-dictionary/pages/cases/CaseCreatePage'));
+const ImportExportPage = lazyPage(() => import('./ImportExportPage'));
+const QualityDashboardPage = lazyPage(() => import('./QualityDashboardPage'));
+const StereotypesPage = lazyPage(() => import('./StereotypesPage'));
+const MetamodelPage = lazyPage(() => import('./MetamodelPage'));
+const SearchComponent = lazyPage(() => import('../components/SearchComponent'));
+const PackageFlatTable = lazyPage(() => import('../components/PackageFlatTable'));
+const EntityFlatTable = lazyPage(() => import('../components/EntityFlatTable'));
+const AttributeFlatTable = lazyPage(() => import('../components/AttributeFlatTable'));
+const BehaviorFlatTable = lazyPage(() => import('../components/BehaviorFlatTable'));
+const SystemFlatTable = lazyPage(() => import('../components/SystemFlatTable'));
+const RuleBrowserPage = lazyPage(() => import('../plugins/data-dictionary/pages/rules/RuleBrowserPage'));
+const DocumentationBrowserPage = lazyPage(() => import('../plugins/data-dictionary/pages/documentation/DocumentationBrowserPage'));
+const IntegrityPage = lazyPage(() => import('./IntegrityPage'));
+const LogicalDiffPage = lazyPage(() => import('./LogicalDiffPage'));
+const Settings = lazyPage(() => import('./Settings'));
+const DerivedTypesPage = lazyPage(() => import('./DerivedTypesPage'));
+const ElementStylesPage = lazyPage(() => import('./ElementStylesPage'));
+const NotFoundPage = lazyPage(() => import('./NotFoundPage'));
 
 // Preserves the splat so /perspectives/<uuid>/edit → /cases/<uuid>/edit, etc.
 function LegacyPerspectiveRedirect() {

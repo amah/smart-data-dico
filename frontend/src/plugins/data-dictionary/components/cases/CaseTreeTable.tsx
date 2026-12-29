@@ -37,7 +37,7 @@ interface Props {
   actions?: Array<{ label: string; run: () => void }>;
 }
 
-const LOCALSTORAGE_KEY = 'case-tree-table-columns';
+const LOCALSTORAGE_KEY = 'sdd-case-tree-table-columns';
 const isFieldsMode = (raw: string): raw is 'shown' | 'hidden' => raw === 'shown' || raw === 'hidden';
 const linkClass = 'inline-flex items-center min-h-6 max-sm:min-h-11 hover:underline';
 

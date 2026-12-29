@@ -1,22 +1,22 @@
 /** Our own app: the pages about the model, with those of our server: projects, versions, databases and sign-in. */
-import { lazy } from 'react';
 import AuthGuard from './components/AuthGuard';
 import Login from './components/Login';
 import { useAppMode } from './hooks/useAppMode';
 import { Navigate, Route, Routes } from './navigation';
 import { modelRoutes } from './pages/modelRoutes';
 import ShellLayout from './plugins/shell/ShellLayout';
+import { lazyPage } from './utils/lazyPage';
 
-const CreateDictionaryPage = lazy(() => import('./pages/CreateDictionaryPage'));
-const SavePublishPage = lazy(() => import('./pages/SavePublishPage'));
-const WorkspacesPage = lazy(() => import('./pages/WorkspacesPage'));
-const MergePage = lazy(() => import('./pages/MergePage'));
-const PhysicalDiffPage = lazy(() => import('./pages/PhysicalDiffPage'));
-const CommitHistory = lazy(() => import('./components/CommitHistory'));
-const Profile = lazy(() => import('./pages/Profile'));
-const ReverseEngineerPage = lazy(() => import('./pages/ReverseEngineerPage'));
-const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage'));
-const CommandsDebugPage = lazy(() => import('./pages/CommandsDebugPage'));
+const CreateDictionaryPage = lazyPage(() => import('./pages/CreateDictionaryPage'));
+const SavePublishPage = lazyPage(() => import('./pages/SavePublishPage'));
+const WorkspacesPage = lazyPage(() => import('./pages/WorkspacesPage'));
+const MergePage = lazyPage(() => import('./pages/MergePage'));
+const PhysicalDiffPage = lazyPage(() => import('./pages/PhysicalDiffPage'));
+const CommitHistory = lazyPage(() => import('./components/CommitHistory'));
+const Profile = lazyPage(() => import('./pages/Profile'));
+const ReverseEngineerPage = lazyPage(() => import('./pages/ReverseEngineerPage'));
+const DesignSystemPage = lazyPage(() => import('./pages/DesignSystemPage'));
+const CommandsDebugPage = lazyPage(() => import('./pages/CommandsDebugPage'));
 
 function App() {
   const { mode, isLoading } = useAppMode();

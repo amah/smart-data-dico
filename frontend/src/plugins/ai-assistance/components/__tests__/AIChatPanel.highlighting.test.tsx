@@ -184,7 +184,7 @@ describe('AIChatPanel — syntax highlighting (#129)', () => {
   it('switches highlighter theme between light/dark based on usePrefs', async () => {
     // Force dark theme before render via the same localStorage key used
     // by usePrefs.ts, so the panel picks oneDark.
-    window.localStorage.setItem('theme', 'dark');
+    window.localStorage.setItem('sdd-theme', 'dark');
     document.documentElement.setAttribute('data-theme', 'dark');
 
     try {
@@ -210,7 +210,7 @@ describe('AIChatPanel — syntax highlighting (#129)', () => {
         expect(r + g + b).toBeLessThan(128 * 3); // overall dark
       }
     } finally {
-      window.localStorage.removeItem('theme');
+      window.localStorage.removeItem('sdd-theme');
       document.documentElement.setAttribute('data-theme', 'light');
     }
   });

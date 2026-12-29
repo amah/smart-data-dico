@@ -4,7 +4,7 @@ import { act, cleanup, render, renderHook, screen, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import cytoscape from 'cytoscape';
 import CytoscapeToolbar from '../CytoscapeToolbar';
-import { elkReady, offerElk } from '../elk';
+import { offerElk } from '../elk';
 import CytoscapeLegend from '../CytoscapeLegend';
 import CytoscapeInfoPanel from '../CytoscapeInfoPanel';
 import DiagramViewportControl from '../DiagramViewportControl';
@@ -12,7 +12,7 @@ import { showAboveSheet } from '../diagramViewport';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 
 const original = window.matchMedia;
-beforeEach(async () => { offerElk(async () => ({ default: () => {} })); await elkReady(); });
+beforeEach(() => offerElk(async () => ({ default: () => {} })));
 afterEach(() => offerElk(undefined));
 function setPhone(matches: boolean) {
   window.matchMedia = vi.fn().mockImplementation((media: string) => ({

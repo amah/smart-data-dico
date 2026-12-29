@@ -41,7 +41,7 @@ import type { ColumnDef } from './ui';
  * therefore not wired on this surface.
  */
 
-const PACKAGE_COL_KEY = 'package-flat-columns-v2';
+const PACKAGE_COL_KEY = 'sdd-package-flat-columns-v2';
 
 const PackageFlatTable = () => {
   const { answer: all, refusal, refresh } = useAnswer('packages.all', []);

@@ -67,7 +67,7 @@ const RelationshipList = ({
   const [searchTerm, setSearchTerm] = useState('');
   const { allColumns } = useStereotypeMetadata('relationship');
 
-  const META_KEY = 'relationship-list-columns-v2';
+  const META_KEY = 'sdd-relationship-list-columns-v2';
   const [metaVisible, setMetaVisible] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem(META_KEY);

@@ -15,7 +15,7 @@ import type { StateMachine, SMState, Transition, Entity } from '../../../../type
 import { model } from '../../../../model/access';
 import { errorText } from '../../../../utils/errorText';
 import { Button, EmptyState, Icon } from '../../../../components/ui';
-import { BehaviorDiagram } from '../../../../components/BehaviorDiagram/BehaviorDiagram';
+import { BehaviorDiagramInPage } from '../../../../components/BehaviorDiagram/BehaviorDiagramInPage';
 import type { UmlClassifier } from '../../../../types/uml';
 
 interface EntityStateMachinesTabProps {
@@ -273,7 +273,7 @@ function MachineSummary({ sm, classifier }: { sm: StateMachine; classifier?: Uml
         {sm.transitions.length} transition{sm.transitions.length !== 1 ? 's' : ''}
       </div>
 
-      {behavior && <BehaviorDiagram behavior={behavior} owner={classifier?.name} height={300} />}
+      {behavior && <BehaviorDiagramInPage behavior={behavior} owner={classifier?.name} height={300} />}
 
       {/* Transitions table */}
       {sm.transitions.length > 0 && (

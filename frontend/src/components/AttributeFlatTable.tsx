@@ -57,7 +57,7 @@ const DomainKindChip = ({ kind }: { kind: ValueDomainKind }) => (
 );
 
 const NO_TYPES: DerivedType[] = [];
-const ATTR_COL_KEY = 'attribute-flat-columns-v2';
+const ATTR_COL_KEY = 'sdd-attribute-flat-columns-v2';
 
 const AttributeFlatTable = () => {
   const { answer: all, refusal, refresh } = useAnswer('packages.all', []);

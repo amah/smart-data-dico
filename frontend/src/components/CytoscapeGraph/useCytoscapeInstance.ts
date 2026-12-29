@@ -3,23 +3,14 @@ import { fitPadding } from './diagramViewport';
 import { keepPackageTabs } from './packageTabs';
 import { SELF_LOOP } from './selfLoop';
 import cytoscape, { type Core, type ElementDefinition, type StylesheetStyle } from 'cytoscape';
-// @ts-expect-error - no types for cytoscape-dagre
-import dagre from 'cytoscape-dagre';
 // @ts-expect-error - no types for cytoscape-fcose
 import fcose from 'cytoscape-fcose';
-import { elk } from './elk';
 
+/** The layout of class diagrams. The others are loaded when they are used (`useCytoscapeLayout`). */
 let extensionsRegistered = false;
-let hasElk = false;
 
 function registerExtensions() {
-  const layered = elk();
-  if (layered && !hasElk) {
-    cytoscape.use(layered);
-    hasElk = true;
-  }
   if (extensionsRegistered) return;
-  cytoscape.use(dagre);
   cytoscape.use(fcose);
   extensionsRegistered = true;
 }

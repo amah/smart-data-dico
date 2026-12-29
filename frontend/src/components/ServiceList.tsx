@@ -1,22 +1,22 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Only, useMay } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import { errorText } from '../utils/errorText';
+import { lazyPage } from '../utils/lazyPage';
 import { Entity, Package } from '../types';
-import { elkReady } from './CytoscapeGraph/elk';
 import EntityFlatTable from './EntityFlatTable';
 import { Button, EmptyState, Input, Modal, Toolbar } from './ui';
 
 /** Only with the diagram, not with the list. */
-const CytoscapeGraph = lazy(async () => { await elkReady(); return import('./CytoscapeGraph'); });
+const CytoscapeGraph = lazyPage(() => import('./CytoscapeGraph'));
 
 type ViewMode = 'table' | 'tree' | 'diagram';
 
 const ServiceList = () => {
-  const { answer, refusal } = useAnswer('packages.all', []);
+  const { answer, refusal, refresh } = useAnswer('packages.all', []);
   const packages: Package[] = answer ?? [];
   const loading = !answer && !refusal;
   const error = !answer && refusal ? refusal.reason : null;
@@ -66,7 +66,7 @@ const ServiceList = () => {
         kind="error"
         title="Failed to load packages"
         message={error}
-        action={{ label: 'Retry', icon: 'sparkle', onClick: () => window.location.reload() }}
+        action={{ label: 'Retry', icon: 'sparkle', onClick: () => void refresh() }}
       />
     );
   }

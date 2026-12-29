@@ -4,9 +4,10 @@
  */
 export { createDictionaryPlugin } from './plugin';
 export type { DictionaryModel, DictionaryPluginOptions, Look } from './plugin';
-export { RefusedError, sourceFrom } from '../model/operations';
+export { RefusedError, sourceFrom, sourceFromRemote } from '../model/operations';
 export type {
   AnswerOf, ArgumentsOf, ChangeName, Changes, Feature, ModelSource, OperationName, OperationTable, ReadName, Reads, Refusal, RefusalKind,
+  RemoteSource,
 } from '../model/operations';
 export type { Answered, AnswerStore } from '../model/access';
 export type { Theme } from '../look';

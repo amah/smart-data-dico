@@ -21,6 +21,9 @@ const OWN_SERVER = [
   /src\/plugins\/(ai-assistance|auth|git|remote-fs|reverse-engineer|shell|store)\//,
 ];
 
+/** Only these may bring the diagram library when they are loaded, and Dagre comes later still. */
+const DIAGRAMS = /\/(VisualizationPage|CytoscapeGraph|CytoscapeGraph\/index|BehaviorDiagram|ChangeDiagram)\.tsx?$/;
+
 const problems = [];
 const checked = {
   name: 'only-what-a-host-may-have',
@@ -33,6 +36,21 @@ const checked = {
   buildEnd() {
     for (const id of this.getModuleIds()) if (OWN_SERVER.some((one) => one.test(id.replaceAll('\\', '/')))) problems.push(`${id} is of our own server; imported by ${this.getModuleInfo(id).importers.join(', ')}`);
     if (problems.length > 0) throw new Error(`A host must not get this:\n${problems.join('\n')}`);
+  },
+  generateBundle(_options, bundle) {
+    const early = [];
+    for (const chunk of Object.values(bundle)) {
+      if (!chunk.isEntry && !chunk.isDynamicEntry) continue;
+      const names = new Set([chunk.fileName]);
+      for (const name of names) bundle[name]?.imports.forEach((one) => names.add(one));
+      const libraries = [...names].filter((name) => name.startsWith('cytoscape'));
+      for (const id of chunk.moduleIds.filter((one) => this.getModuleInfo(one).isEntry || this.getModuleInfo(one).dynamicImporters.length > 0)) {
+        const isDiagram = DIAGRAMS.test(id.replaceAll('\\', '/'));
+        const wrong = libraries.filter((name) => !isDiagram || name === 'cytoscape-dagre');
+        if (wrong.length > 0) early.push(`${id} loads ${wrong.join(', ')}`);
+      }
+    }
+    if (early.length > 0) throw new Error(`Load this when a diagram is shown:\n${early.join('\n')}`);
   },
 };
 

@@ -10,7 +10,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Host } from '@hamak/microkernel-impl';
 import { createViewRoutingPlugin, ROUTE_REGISTRY_TOKEN } from '@hamak/ui-shell';
 import { useRouteContributions } from '@hamak/ui-shell/react';
-import { createDictionaryPlugin, RefusedError } from '@hamak/smart-data-dico-ui';
+import { createDictionaryPlugin, RefusedError, sourceFromRemote } from '@hamak/smart-data-dico-ui';
 import '@hamak/smart-data-dico-ui/style.css';
 import known from './answers.json';
 
@@ -23,7 +23,7 @@ const freeze = (value) => {
 const names = new Set(Object.keys(known).map((key) => JSON.parse(key)[0]));
 
 /** Only reads, as a host may begin. What it gives is frozen: a page that changed an answer would fail. */
-const sourceOf = (project) => ({
+const sourceOf = (project) => sourceFromRemote({
   offers: (name) => names.has(name) || name === 'session.canEdit',
   run: async (name, args) => {
     log.asked.push(`${project} ${name}`);

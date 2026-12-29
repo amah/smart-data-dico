@@ -4,9 +4,9 @@
  * element looked at are all in the address, so any of it can be sent to
  * somebody else, and stays when going from the list to the diagram.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lookRoot } from '../look';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from '../navigation';
-import ChangeDiagram from '../components/changes/ChangeDiagram';
 import ChangeTree from '../components/changes/ChangeTree';
 import { Button, EmptyState, Icon } from '../components/ui';
 import ChangesHeader from '../components/versions/ChangesHeader';
@@ -15,6 +15,9 @@ import type { ChangeNode } from '../types/changes';
 import { countsOf, filterChanges, kindsIn, STATUS_LABEL, STATUS_SIGN, STATUSES, type OwnStatus } from '../utils/changeTree';
 import { useAnswer } from '../model/hooks';
 import { EMPTY_TREE } from '../utils/versionLinks';
+import { lazyPage } from '../utils/lazyPage';
+
+const ChangeDiagram = lazyPage(() => import('../components/changes/ChangeDiagram'));
 
 interface BranchRefs {
   current: string;
@@ -142,6 +145,8 @@ export default function LogicalDiffPage() {
   const error = refusal?.reason;
 
   useEffect(() => {
+    // In a host the title is the host's.
+    if (lookRoot() !== document.documentElement) return;
     const before = document.title;
     document.title = 'Compare versions';
     return () => { document.title = before; };
@@ -239,7 +244,9 @@ export default function LogicalDiffPage() {
               ? <ChangeTree key={`${left} ${right}`} nodes={shown} chosen={chosen} linkTo={linkTo} />
               : (
                 <div className="flex-1 min-h-[420px]" style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                  <ChangeDiagram nodes={shown} chosen={chosen} onChoose={choose} onPackage={choosePackage} />
+                  <Suspense fallback={<EmptyState kind="loading" title="Loading the diagram…" inline />}>
+                    <ChangeDiagram nodes={shown} chosen={chosen} onChoose={choose} onPackage={choosePackage} />
+                  </Suspense>
                 </div>
               )}
         </>

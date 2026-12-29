@@ -63,7 +63,7 @@ interface EntityFlat {
 }
 
 const NO_STYLES: ElementStyle[] = [];
-const ENTITY_COL_KEY = 'entity-flat-columns-v2';
+const ENTITY_COL_KEY = 'sdd-entity-flat-columns-v2';
 const SHOW_HIDDEN_KEY = 'sdd-show-hidden';
 
 const EntityFlatTable = () => {
