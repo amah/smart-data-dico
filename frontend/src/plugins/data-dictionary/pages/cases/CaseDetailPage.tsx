@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useMay } from '../../../../hooks/useCanEdit';
 import { useNavigate, useParams } from '../../../../navigation';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { Button, EmptyState, HeaderToolsPlace, PageHeader, TOOL_BUTTON } from '../../../../components/ui';
@@ -32,6 +33,9 @@ function CaseDetail({ id }: { id: string }) {
   const { answer: resolved, refusal, refresh } = useAnswer('cases.resolved', [id]);
   const isGone = refusal?.kind === 'missing';
   const problem = isGone ? 'There is no such case. It may have been deleted.' : refusal && !resolved ? refusal.reason : null;
+  const canScope = useMay('cases.saveNode');
+  const canSave = useMay('cases.save');
+  const canDelete = useMay('cases.delete');
   const [notice, setNotice] = useState<Notice | null>(null);
   useEffect(() => setNotice(null), [id]);
   const [changed, setChanged] = useState<{ path: string }>();
@@ -41,7 +45,7 @@ function CaseDetail({ id }: { id: string }) {
   const say = async (path: string, change: Said, done: (next: ResolvedCase) => string) => {
     const { path: _, ...before }: CaseNode = resolved?.nodes?.find((n) => n.path === path) ?? { path };
     try {
-      await model().save('cases.saveNode', [id, { path, ...before, ...change }]);
+      await model().save('cases.saveNode', [id, { path, ...before, ...change }], resolved);
       const next = await model().read('cases.resolved', [id]);
       setChanged({ path });
       const undo = Object.fromEntries(Object.keys(change).map((key) => [key, before[key as keyof Said]]));
@@ -98,16 +102,19 @@ function CaseDetail({ id }: { id: string }) {
                 nodes={resolved.resolvedNodes}
                 said={resolved.nodes}
                 changed={changed}
-                onScope={scope}
-                actions={[{ label: 'Edit the case', run: () => navigate(`/cases/${id}/edit`) }, { label: 'Delete the case', run: () => void remove() }]}
+                onScope={canScope ? scope : undefined}
+                actions={[
+                  ...(canSave ? [{ label: 'Edit the case', run: () => navigate(`/cases/${id}/edit`) }] : []),
+                  ...(canDelete ? [{ label: 'Delete the case', run: () => void remove() }] : []),
+                ]}
                 onMetadataFailed={(name) => setNotice({ isProblem: true, text: `The value for ${name} could not be saved.` })}
               >
-                <CaseScopeMenu
+                {canScope && <CaseScopeMenu
                   resolved={resolved}
                   onScope={scope}
                   onHide={(path, isHidden) => void say(path, { exclude: isHidden || undefined }, () => `${nameAt(path)} is ${isHidden ? 'hidden from the case' : 'shown again'}.`)}
                   onForget={(path) => void say(path, { exclude: undefined, traverse: undefined, metadata: undefined }, () => `${path} is removed from the case.`)}
-                />
+                />}
               </CaseTreeTable>
             )}
       </HeaderToolsPlace>

@@ -216,7 +216,7 @@ const RelationshipEditor = ({ isEdit = false, initialData, onSave, serviceProp, 
       if (onSave) {
         await onSave(relationship);
       } else if (isEdit) {
-        await model().save('associations.save', [service, uuid, relationship]);
+        await model().save('associations.save', [service, uuid, relationship], initialData);
       } else {
         await model().save('associations.add', [service, relationship]);
       }

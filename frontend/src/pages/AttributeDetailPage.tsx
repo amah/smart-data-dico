@@ -88,7 +88,7 @@ const AttributeDetailPage = () => {
         a.uuid === attribute.uuid ? updater(a) : a,
       ),
     };
-    await model().save('classes.save', [service, entity.name, updatedEntity]);
+    await model().save('classes.save', [service, entity.name, updatedEntity], entity);
   }, [service, entity, attribute]);
 
   if (loading) {
@@ -170,9 +170,9 @@ const AttributeDetailPage = () => {
             <Link to={`/packages/${service}/entities/${entity.name}`}>
               <Button size="sm" variant="ghost" icon="chevron">Back to entity</Button>
             </Link>
-            <Link to={`/packages/${service}/entities/${entity.name}/attributes/${attribute.name}/edit`}>
+            {canEdit && <Link to={`/packages/${service}/entities/${entity.name}/attributes/${attribute.name}/edit`}>
               <Button size="sm" variant="secondary" icon="edit">Form editor</Button>
-            </Link>
+            </Link>}
           </>
         }
       />
@@ -369,6 +369,7 @@ const Section = ({
   savingDisabled,
   children,
 }: SectionProps) => {
+  const canEdit = useCanEdit();
   const [open, setOpen] = useState(initiallyOpen);
   // Editing forces open so Save/Cancel stay visible.
   const isOpen = editing ? true : open;
@@ -429,7 +430,7 @@ const Section = ({
           </span>
         )}
         <div style={{ flex: 1 }} />
-        {editable && !editing && (
+        {editable && canEdit && !editing && (
           <Button size="sm" variant="ghost" icon="edit" onClick={onEditToggle}>
             Edit
           </Button>

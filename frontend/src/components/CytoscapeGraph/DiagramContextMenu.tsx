@@ -5,7 +5,8 @@ interface DiagramContextMenuProps {
   x: number;
   y: number;
   entityLabel: string;
-  onConnect: () => void;
+  /** Left out where nothing can be connected. */
+  onConnect?: () => void;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -66,9 +67,11 @@ export default function DiagramContextMenu({ x, y, entityLabel, onConnect, onOpe
         top: Math.max(0, Math.min(y, window.innerHeight - MENU_HEIGHT)),
       }}
     >
-      <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onConnect}>
-        Connect to...
-      </button>
+      {onConnect && (
+        <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onConnect}>
+          Connect to...
+        </button>
+      )}
       <button role="menuitem" className="w-full text-left px-4 py-2 hover:bg-base-200 focus:bg-base-200 text-sm" onClick={onOpen}>
         Open entity
       </button>

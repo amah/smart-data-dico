@@ -10,6 +10,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from '../navigation';
 import { usePlace } from '../hooks/usePlace';
 import { isBehaviorView, isSystemView, urlIn } from '../utils/areas';
+import { isOffered } from '../utils/offered';
 import { Icon, type IconName } from './ui';
 import BookmarkMenu, { useVisits } from './BookmarkMenu';
 import PackageExplorer from './PackageExplorer';
@@ -101,6 +102,11 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
   const place = usePlace();
   useVisits();
 
+  const sections = SECTIONS.flatMap((section) => {
+    const pages = section.pages?.filter((page) => isOffered(page.to));
+    if (pages) return pages.length ? [{ ...section, pages, to: isOffered(section.to) ? section.to : pages[0].to }] : [];
+    return isOffered(section.to) ? [section] : [];
+  });
   const isIn = (section: Section) => section.to === pathname || section.under.some((start) => isUnder(pathname, start));
   // The pages of one package stay on that package.
   const pageUrl = ({ to, view }: Page) => {
@@ -113,7 +119,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
   if (collapsed) {
     return (
       <nav aria-label="Main" className="h-full overflow-y-auto flex flex-col items-center gap-1 py-2">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <div key={section.to} className="flex flex-col items-center gap-1">
             <RailLink {...section} current={isIn(section)} />
             {isIn(section) && section.pages?.filter((p) => p.to !== section.to).map((p) => (
@@ -128,7 +134,7 @@ const Sidebar = ({ collapsed = false }: SidebarProps) => {
   return (
     <div className="h-full flex flex-col overflow-y-auto" style={{ color: 'var(--text)', fontSize: 'var(--fs-sm)' }}>
       <nav aria-label="Main" className="shrink-0 py-2">
-        {SECTIONS.map((section) => {
+        {sections.map((section) => {
           const open = isIn(section);
           // With pages below it, the page itself is what is current.
           const current = open && !section.pages;

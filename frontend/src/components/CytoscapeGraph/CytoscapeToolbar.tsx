@@ -7,6 +7,7 @@ import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
 import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
 import { exportSvg } from './exportSvg';
+import { Only } from '../../hooks/useCanEdit';
 
 interface CytoscapeToolbarProps {
   cyRef: React.RefObject<Core | null>;
@@ -204,12 +205,14 @@ export default function CytoscapeToolbar({
           >
             {l.name}
           </button>
-          <button
-            className="btn btn-xs btn-ghost text-error"
-            onClick={() => onDeleteLayout(l.id)}
-          >
-            &times;
-          </button>
+          <Only may="diagrams.deleteLayout">
+            <button
+              className="btn btn-xs btn-ghost text-error"
+              onClick={() => onDeleteLayout(l.id)}
+            >
+              &times;
+            </button>
+          </Only>
         </div>
       ))}
       {layouts.length === 0 && (
@@ -284,9 +287,11 @@ export default function CytoscapeToolbar({
                 {layoutList}
               </div>
             </div>
-            <button type="button" className={`${plainButton} flex-1`} onClick={() => setShowSaveDialog(true)}>
-              Save layout
-            </button>
+            <Only may="diagrams.addLayout">
+              <button type="button" className={`${plainButton} flex-1`} onClick={() => setShowSaveDialog(true)}>
+                Save layout
+              </button>
+            </Only>
           </>
         )}
       </OptionGroup>

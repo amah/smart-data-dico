@@ -6,7 +6,7 @@ import { urlIn } from '../utils/areas';
 import PackageDetailPage from '../pages/PackageDetailPage';
 import AttributeDetailPage from '../pages/AttributeDetailPage';
 import RelationshipDetailPage from '../pages/RelationshipDetailPage';
-import { useAnswerAtOpening } from '../model/hooks';
+import { useAnswer, useAnswerAtOpening } from '../model/hooks';
 
 export default function PackageRouter() {
   const params = useParams();
@@ -126,6 +126,8 @@ function AttributeEditLoader({
 }) {
   // As it was when the form opened: what is written in it stays when the model changes.
   const { answer, isReading: loading } = useAnswerAtOpening('classes.one', [service, entityName]);
+  // Read again with the page, so that a save knows whether it is still the same.
+  useAnswer('classes.one', [service, entityName]);
   const attribute = answer?.attributes?.find((a) => a.name === attributeName);
 
   if (loading) {
@@ -161,6 +163,7 @@ function RelationshipEditLoader({
   relationshipUuid: string;
 }) {
   const { answer, isReading: loading } = useAnswerAtOpening('associations.ofPackage', [service]);
+  useAnswer('associations.ofPackage', [service]);
   const rel = answer?.find((r) => r.uuid === relationshipUuid);
 
   if (loading) {

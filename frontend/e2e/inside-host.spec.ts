@@ -68,3 +68,22 @@ test('changes with the theme of the host, and changes nothing around it', async 
   expect((await drawing.screenshot()).equals(before.drawing)).toBe(false);
   expect(await hostLook(page)).toEqual(before.host);
 });
+
+test('draws the model of the host without a server', async ({ page }) => {
+  await page.route(/\/site\//, (route) => route.fulfill({ contentType: 'text/html', body: HOST_PAGE.replace('id="host"', 'id="host" data-model="memory"') }));
+  const asked: string[] = [];
+  page.on('request', (request) => { if (/^\/(api|fs)\b/.test(new URL(request.url()).pathname)) asked.push(request.url()); });
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+
+  for (const address of ['diagram', 'diagram/sales', 'diagram/sales?view=use-cases', 'diagram/sales?view=deployment', 'diagram/sales?entity=sales/Order']) {
+    await page.goto(`/site/models/${address}`);
+    await expect(app(page).locator('canvas').last(), address).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(500);
+    await expect(app(page).getByRole('alert')).toHaveCount(0);
+    await expect(app(page).getByRole('button', { name: /^(add|edit|delete|save)\b/i })).toHaveCount(0);
+  }
+  await expect(app(page).getByText('What a customer asks for').first()).toBeVisible();
+  expect(asked).toEqual([]);
+  expect(problems).toEqual([]);
+});

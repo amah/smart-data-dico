@@ -10,7 +10,7 @@ import { ImportExportService } from '../plugins/data-dictionary/services/ImportE
 import { IntegrityService } from '../plugins/data-dictionary/services/IntegrityService';
 import { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import { SearchService } from '../plugins/search/services/SearchService';
-import { RefusedError, sourceFrom, type ModelSource, type OperationTable, type Refusal, type RefusalKind } from './operations';
+import { RefusedError, sourceFrom, type Feature, type ModelSource, type OperationTable, type Refusal, type RefusalKind } from './operations';
 
 const KINDS: Record<number, RefusalKind> = { 400: 'invalid', 401: 'forbidden', 403: 'forbidden', 404: 'missing', 409: 'conflict', 422: 'invalid' };
 
@@ -173,8 +173,10 @@ const operations: Required<OperationTable> = {
 
 const table = sourceFrom(operations);
 
+const FEATURES = new Set<string>(['signIn', 'projects', 'versions', 'database', 'chat', 'reverseEngineering'] satisfies Feature[]);
+
 export const serverSource: ModelSource = {
-  offers: table.offers,
+  offers: (name) => FEATURES.has(name) || table.offers(name),
   // What the chat, an import or another version of the files changed.
   onOutsideChange: (tell) => {
     window.addEventListener('app:data-changed', tell);

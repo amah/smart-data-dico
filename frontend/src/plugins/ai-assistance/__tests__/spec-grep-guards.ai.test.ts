@@ -37,7 +37,7 @@ const TOKENS = path.join(SRC, 'kernel', 'tokens.ts');
 const AI_SERVICE = path.join(SRC, 'plugins', 'ai-assistance', 'services', 'AIService.ts');
 const AI_PLUGIN = path.join(SRC, 'plugins', 'ai-assistance', 'aiPlugin.ts');
 const SHELL_LAYOUT = path.join(SRC, 'plugins', 'shell', 'ShellLayout.tsx');
-const SETTINGS = path.join(SRC, 'pages', 'Settings.tsx');
+const SETTINGS = path.join(SRC, 'components', 'AiSettings.tsx');
 const DD_PLUGIN_DIR = path.join(SRC, 'plugins', 'data-dictionary');
 
 function read(file: string): string {
@@ -251,7 +251,7 @@ describe('#162 acceptance #5 — repo-wide content guards', () => {
     expect(content).toMatch(/from\s+['"][^'"]*plugins\/ai-assistance\/components\/AIChatPanel['"]/);
   });
 
-  it('Settings.tsx imports aiAutoApprovePolicy from the plugin utils path', () => {
+  it('AiSettings.tsx imports aiAutoApprovePolicy from the plugin utils path', () => {
     const content = read(SETTINGS);
     expect(content).toMatch(/plugins\/ai-assistance\/utils\/aiAutoApprovePolicy/);
   });

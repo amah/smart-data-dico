@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Entity, Event, Attribute } from '../../../../types';
 import { model } from '../../../../model/access';
 import { errorTexts } from '../../../../utils/errorText';
@@ -65,7 +66,7 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
       if (isNew) {
         await model().save('events.add', [body]);
       } else if (event) {
-        await model().save('events.save', [event.uuid, body]);
+        await model().save('events.save', [event.uuid, body], event);
       }
       onSaved?.();
       onClose();
@@ -177,9 +178,11 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: 16, position: 'relative' }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button size="sm" variant="primary" icon="plus" onClick={() => setSelectedEvent('new')}>
-          New event
-        </Button>
+        <Only may="events.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setSelectedEvent('new')}>
+            New event
+          </Button>
+        </Only>
       </div>
 
       {events.length === 0 && (
@@ -213,16 +216,18 @@ export function EntityEventsTab({ entity, events, onEventsChanged }: EntityEvent
               {event.description && (
                 <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-subtle)', flex: 2 }}>{event.description}</span>
               )}
-              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                <Button size="sm" variant="ghost" icon="edit" onClick={() => setSelectedEvent(event)} />
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon="close"
-                  disabled={deleting === event.uuid}
-                  onClick={() => handleDelete(event)}
-                />
-              </div>
+              <Only may="events.save">
+                <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                  <Button size="sm" variant="ghost" icon="edit" onClick={() => setSelectedEvent(event)} />
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon="close"
+                    disabled={deleting === event.uuid}
+                    onClick={() => handleDelete(event)}
+                  />
+                </div>
+              </Only>
             </div>
           ))}
         </div>

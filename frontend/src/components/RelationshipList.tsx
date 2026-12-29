@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { Relationship, RelationshipType, type AggregationKind } from '../types';
 import { aggregationOf, multiplicityOf, parseMultiplicity, withMultiplicities } from '../utils/uml';
 import MultiplicityInput from './MultiplicityInput';
+import { usePanelForm } from '../hooks/usePanelForm';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import {
@@ -98,8 +100,12 @@ const RelationshipList = ({
     return map;
   }, [packages]);
 
-  const [editRel, setEditRel] = useState<Relationship | null>(null);
+  const [editing, setEditing] = useState<string>();
+  /** As it is now: the panel stays open after a save. */
+  const editRel = relationships.find((r) => r.uuid === editing);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
+  const canSave = useMay('associations.save');
+  const canDelete = useMay('associations.delete');
   const [bulkSaving, setBulkSaving] = useState(false);
 
   const saveRelationship = useCallback(async (
@@ -107,7 +113,7 @@ const RelationshipList = ({
     updater: (r: Relationship) => Relationship,
   ) => {
     const updated = updater(rel);
-    await model().save('associations.save', [packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated]);
+    await model().save('associations.save', [packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated], rel);
   }, [packageOf, serviceName]);
 
   // Prune stale uuids so the header checkbox tri-state stays accurate
@@ -287,11 +293,13 @@ const RelationshipList = ({
           onChange={handleVisibleChange}
         />
         <Toolbar.Spacer />
-        <Link
-          to={`/packages/${serviceName}/entities/${entityName}/relationships/create`}
-        >
-          <Button size="md" variant="primary" icon="plus">Add relationship</Button>
-        </Link>
+        <Only may="associations.add">
+          <Link
+            to={`/packages/${serviceName}/entities/${entityName}/relationships/create`}
+          >
+            <Button size="md" variant="primary" icon="plus">Add relationship</Button>
+          </Link>
+        </Only>
       </Toolbar>
 
       <DataTable<Relationship>
@@ -300,8 +308,8 @@ const RelationshipList = ({
         getRowKey={(r) => r.uuid}
         visibleColumns={allVisibleKeys}
         onVisibleColumnsChange={handleVisibleChange}
-        onRowClick={(r) => setEditRel(r)}
-        selection={selection}
+        onRowClick={canSave ? (r) => setEditing(r.uuid) : undefined}
+        selection={canDelete ? selection : undefined}
         onSelectionChange={setSelection}
         resizeKey="relationship-list-ends"
         showFilterRow
@@ -330,12 +338,13 @@ const RelationshipList = ({
 
       {editRel && (
         <RelationshipSidePanel
+          key={editRel.uuid}
           rel={editRel}
           entityMap={entityMap}
           currentService={serviceName}
           editorPath={editorPath(editRel)}
           metaColumns={allColumns}
-          onClose={() => setEditRel(null)}
+          onClose={() => setEditing(undefined)}
           onSave={async (patch) => {
             await saveRelationship(editRel, (r) => ({ ...r, ...patch }));
           }}
@@ -447,45 +456,18 @@ const RelationshipSidePanel = ({
   onSave,
   onMetadataChange,
 }: SidePanelProps) => {
-  const [srcCard, setSrcCard] = useState(multiplicityOf(rel.source));
-  const [tgtCard, setTgtCard] = useState(multiplicityOf(rel.target));
-  const [description, setDescription] = useState(rel.description || '');
-  const [type, setType] = useState<RelationshipType>(rel.type || 'structural');
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    setSrcCard(multiplicityOf(rel.source));
-    setTgtCard(multiplicityOf(rel.target));
-    setDescription(rel.description || '');
-    setType(rel.type || 'structural');
-    setSavedAt(null);
-  }, [rel.uuid]);
-
-  const dirty =
-    srcCard !== multiplicityOf(rel.source) ||
-    tgtCard !== multiplicityOf(rel.target) ||
-    description !== (rel.description || '') ||
-    type !== (rel.type || 'structural');
-
+  const { fields: { srcCard, tgtCard, description, type }, set, isDirty: dirty, saving, problem, isSaved, save } = usePanelForm({
+    srcCard: multiplicityOf(rel.source),
+    tgtCard: multiplicityOf(rel.target),
+    description: rel.description || '',
+    type: (rel.type || 'structural') as RelationshipType,
+  }, (fields) => onSave({
+    ...withMultiplicities(rel, fields.srcCard, fields.tgtCard),
+    description: fields.description || undefined,
+    type: fields.type,
+  }));
   const valid = !!parseMultiplicity(srcCard) && !!parseMultiplicity(tgtCard);
-
-  const handleSave = async () => {
-    if (!dirty || !valid) return;
-    setSaving(true);
-    try {
-      await onSave({
-        ...withMultiplicities(rel, srcCard, tgtCard),
-        description: description || undefined,
-        type,
-      });
-      setSavedAt(Date.now());
-    } catch (err) {
-      console.error('Failed to save relationship:', err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleSave = async () => { if (valid) await save(); };
 
   const fromInfo = entityMap[rel.source.entity];
   const toInfo = entityMap[rel.target.entity];
@@ -578,17 +560,17 @@ const RelationshipSidePanel = ({
         >
           <div style={{ display: 'flex', gap: 10 }}>
             <Field label="Source multiplicity" grow>
-              <MultiplicityInput value={srcCard} onChange={setSrcCard} style={fieldStyleMono} />
+              <MultiplicityInput value={srcCard} onChange={(srcCard) => set({ srcCard })} style={fieldStyleMono} />
             </Field>
             <Field label="Target multiplicity" grow>
-              <MultiplicityInput value={tgtCard} onChange={setTgtCard} style={fieldStyleMono} />
+              <MultiplicityInput value={tgtCard} onChange={(tgtCard) => set({ tgtCard })} style={fieldStyleMono} />
             </Field>
           </div>
 
           <Field label="Type">
             <select
               value={type}
-              onChange={(e) => setType(e.target.value as RelationshipType)}
+              onChange={(e) => set({ type: e.target.value as RelationshipType })}
               style={fieldStyleMono}
             >
               <option value="structural">structural</option>
@@ -599,7 +581,7 @@ const RelationshipSidePanel = ({
           <Field label="Description">
             <textarea
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               rows={3}
               style={{ ...fieldStyle, minHeight: 60, padding: '6px 8px', fontFamily: 'inherit' }}
             />
@@ -655,7 +637,8 @@ const RelationshipSidePanel = ({
             {saving ? 'Saving…' : 'Save'}
           </Button>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          {savedAt && !dirty && (
+          {problem && <p role="alert" style={{ flex: 1, margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{problem}</p>}
+          {isSaved && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)' }}>Saved</span>
           )}
         </div>

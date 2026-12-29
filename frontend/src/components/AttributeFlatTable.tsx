@@ -64,6 +64,9 @@ const AttributeFlatTable = () => {
   const packages = useMemo<Package[]>(() => flatPackages(all ?? []), [all]);
   const flatAttrs = useMemo(() => packages.flatMap((pkg) => (pkg.entities ?? []).flatMap((entity) =>
     (entity.attributes ?? []).map((attribute): FlatAttribute => ({ attribute, entityName: entity.name, entityUuid: entity.uuid, packageName: pkg.name })))), [packages]);
+  const [editingId, setEditingId] = useState<string>();
+  /** As it is now: the panel stays open after a save. */
+  const editing = flatAttrs.find((f) => f.attribute.uuid === editingId);
   const loading = !all && !refusal;
   const error = !all && refusal ? refusal.reason : null;
   const [searchTerm, setSearchTerm] = useState('');
@@ -76,7 +79,6 @@ const AttributeFlatTable = () => {
     } catch { /* ignore */ }
     return new Set<string>();
   });
-  const [editing, setEditing] = useState<FlatAttribute | null>(null);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkSaving, setBulkSaving] = useState(false);
   const { answer: derivedTypes = NO_TYPES } = useAnswer('settings.types', []);
@@ -171,7 +173,7 @@ const AttributeFlatTable = () => {
       a.uuid === attrUuid ? updater(a) : a,
     );
     const updatedEntity: Entity = { ...entity, attributes: updatedAttrs };
-    await model().save('classes.save', [packageName, entityName, updatedEntity]);
+    await model().save('classes.save', [packageName, entityName, updatedEntity], entity);
   }, [packages]);
 
   // Bulk save: group selected flat rows by entity, apply the mutator to
@@ -207,7 +209,7 @@ const AttributeFlatTable = () => {
           const updatedAttrs = g.entity.attributes.map(a =>
             g.attrIds.has(a.uuid) ? mutate(a) : a,
           );
-          await model().save('classes.save', [g.packageName, g.entityName, { ...g.entity, attributes: updatedAttrs }]);
+          await model().save('classes.save', [g.packageName, g.entityName, { ...g.entity, attributes: updatedAttrs }], g.entity);
         }
       });
     } catch (err) {
@@ -394,7 +396,7 @@ const AttributeFlatTable = () => {
           getRowKey={rowKeyOf}
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
-          onRowClick={(f) => setEditing(f)}
+          onRowClick={(f) => setEditingId(f.attribute.uuid)}
           selection={selection}
           onSelectionChange={setSelection}
           resizeKey="attribute-flat"
@@ -450,12 +452,13 @@ const AttributeFlatTable = () => {
 
       {editing && (
         <AttributeSidePanel
+          key={editing.attribute.uuid}
           attr={editing.attribute}
           serviceName={editing.packageName}
           entityName={editing.entityName}
           metaColumns={allColumns}
           contextLabel={`${editing.packageName} · ${editing.entityName}`}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditingId(undefined)}
           onSave={async (patch) => {
             await saveAttribute(
               editing.packageName,

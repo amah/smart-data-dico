@@ -72,6 +72,7 @@ export function useCytoscapeEntityCreation(
       suppressNextContextMenu();
       const pos = evt.position;
       const opts = optionsRef.current;
+      if (opts.packageOptions.length === 0) return;
       setError(null);
       setPending({
         packageOptions: opts.packageOptions,

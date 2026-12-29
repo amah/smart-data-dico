@@ -16,7 +16,7 @@ export default function ElementStereotypes({ element, metaclass, list }: {
   const { draft, setDraft, ownSave } = useDraft<Applied>(saved);
   const { saving, error, setError, run } = useSaving();
   const patch = useMemo(() => appliedPatch(saved, draft), [saved, draft]);
-  const save = () => run(() => ownSave(async () => { await model().save('elements.stereotypes', [element.id!, patch]); }));
+  const save = () => run(() => ownSave(async () => { await model().save('elements.stereotypes', [element.id!, patch], element); }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 760 }}>

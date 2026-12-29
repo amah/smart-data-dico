@@ -177,7 +177,7 @@ const AttributeEditor = ({ isEdit = false, initialData, onSave, serviceProp, ent
           entityData.attributes.push(cleanedData);
         }
 
-        await model().save('classes.save', [service, entity, entityData]);
+        await model().save('classes.save', [service, entity, entityData], initialData ?? entityData);
       }
 
       // Navigate back to entity detail page

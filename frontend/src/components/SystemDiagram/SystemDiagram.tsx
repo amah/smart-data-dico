@@ -1,5 +1,6 @@
 /** Use case, component and deployment diagrams (UML), of a package or of the whole model. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Only } from '../../hooks/useCanEdit';
 import { Link, useNavigate } from '../../navigation';
 import type { ElementDefinition, EventObject, NodeSingular, StylesheetStyle } from 'cytoscape';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
@@ -174,7 +175,7 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
           {[...new Map(graph.boxes.filter((b) => b.kind !== 'Interface').map((b) => [b.element, b])).values()].sort((a, b) => a.name.localeCompare(b.name))
             .map((b) => <option key={b.element} value={b.element}>{b.name} ({KIND_LABEL[b.kind as SystemMetaclass].toLowerCase()})</option>)}
         </HeaderSelect>
-        <AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} />
+        <Only may="system.save"><AddMenu choices={kinds.map((kind) => ({ label: `Add ${KIND_LABEL[kind].toLowerCase()}`, onChoose: () => setAdding(kind) }))} /></Only>
       </HeaderTools>
       <div className="relative flex-1 min-h-0">
         {graph.boxes.length === 0 ? (

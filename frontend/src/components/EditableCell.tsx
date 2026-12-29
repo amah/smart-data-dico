@@ -1,3 +1,4 @@
+import { useCanEdit } from '../hooks/useCanEdit';
 import { useState, useRef, useEffect, useCallback } from 'react';
 
 export type CellInputType = 'text' | 'textarea' | 'select' | 'toggle';
@@ -34,10 +35,12 @@ const EditableCell = ({
   options,
   onSave,
   className = '',
-  disabled = false,
+  disabled: isDisabled = false,
   renderDisplay,
   ariaLabel,
 }: EditableCellProps) => {
+  const canEdit = useCanEdit();
+  const disabled = isDisabled || !canEdit;
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(value);
   const [saving, setSaving] = useState(false);

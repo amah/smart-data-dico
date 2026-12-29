@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Only, useMay } from '../../../../hooks/useCanEdit';
 import { Link, useNavigate } from '../../../../navigation';
 import TableHeader from '../../../../components/TableHeader';
 import { Button, DataTable, EmptyState, TOOL_BUTTON, type ColumnDef } from '../../../../components/ui';
@@ -21,6 +22,7 @@ const COLUMNS: ColumnDef<Row>[] = [
 ];
 
 export default function CaseListPage() {
+  const canAdd = useMay('cases.add');
   const navigate = useNavigate();
   const { answer: cases, refusal, refresh } = useAnswer('cases.all', []);
   const { entities } = useCaseEntities();
@@ -41,11 +43,11 @@ export default function CaseListPage() {
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <TableHeader title="Cases" shown={cases ? shown.length : undefined} total={cases?.length} search={search} onSearch={setSearch}>
-        <Button variant="primary" icon="plus" className={TOOL_BUTTON} title="New case" onClick={create}><span className="max-sm:sr-only">New case</span></Button>
+        <Only may="cases.add"><Button variant="primary" icon="plus" className={TOOL_BUTTON} title="New case" onClick={create}><span className="max-sm:sr-only">New case</span></Button></Only>
       </TableHeader>
       {problem ? <EmptyState kind="error" title="The cases could not be loaded" message={problem} action={{ label: 'Try again', onClick: () => void refresh() }} />
         : !cases ? <EmptyState kind="loading" message="Loading the cases…" />
-          : cases.length === 0 ? <EmptyState icon="eye" title="No cases yet" message="A case shows the part of the model one business activity needs: an entity such as Order, what it is made of, and what you add to it." action={{ label: 'New case', onClick: create }} />
+          : cases.length === 0 ? <EmptyState icon="eye" title="No cases yet" message="A case shows the part of the model one business activity needs: an entity such as Order, what it is made of, and what you add to it." action={canAdd ? { label: 'New case', onClick: create } : undefined} />
             : (
               <DataTable
                 columns={COLUMNS}

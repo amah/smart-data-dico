@@ -3,6 +3,8 @@ import { Link, useNavigate } from '../navigation';
 import { authApi, projectApi, filesystemApi } from '../services/ownServer';
 import GitStatusIndicator from './GitStatusIndicator';
 import SpotlightSearch from './SpotlightSearch';
+import { useOffers } from '../model/hooks';
+import { isOffered } from '../utils/offered';
 import { useAppMode } from '../hooks/useAppMode';
 import { usePrefs } from '../hooks/usePrefs';
 import { CONVERT_EVENT } from './ConvertToUml';
@@ -50,7 +52,8 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
     } catch { /* ignore */ }
   }, []);
 
-  useEffect(() => { loadProject(); }, [loadProject]);
+  const hasProjects = useOffers('projects');
+  useEffect(() => { if (hasProjects) void loadProject(); }, [hasProjects, loadProject]);
 
   const addRecent = (p: string) => {
     const updated = [p, ...recentProjects.filter(r => r !== p)].slice(0, 8);
@@ -347,10 +350,10 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
 
       {/* Right-side controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <GitStatusIndicator />
+        {isOffered('/version/save') && <GitStatusIndicator />}
 
         {/* Mobile search shortcut */}
-        <Link
+        {isOffered('/search') && <Link
           to="/search"
           className="md:hidden"
           aria-label="Search"
@@ -360,7 +363,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
           }}
         >
           <Icon name="search" size={14} />
-        </Link>
+        </Link>}
 
         {toggleChat && (
           <button
@@ -442,12 +445,14 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
             tabIndex={0}
             className="menu menu-sm dropdown-content mt-1 z-[50] p-2 shadow bg-base-100 rounded-box w-52 text-base-content"
           >
-            <li><Link to="/metamodel">Metamodel</Link></li>
-            <li><Link to="/stereotypes">Stereotypes</Link></li>
-            <li><Link to="/import-export">Import / Export</Link></li>
-            <li className="border-t border-base-300 mt-1 pt-1">
-              <Link to="/version/history">Version History</Link>
-            </li>
+            {isOffered('/metamodel') && <li><Link to="/metamodel">Metamodel</Link></li>}
+            {isOffered('/stereotypes') && <li><Link to="/stereotypes">Stereotypes</Link></li>}
+            {isOffered('/import-export') && <li><Link to="/import-export">Import / Export</Link></li>}
+            {isOffered('/version/history') && (
+              <li className="border-t border-base-300 mt-1 pt-1">
+                <Link to="/version/history">Version History</Link>
+              </li>
+            )}
             <li className="border-t border-base-300 mt-1 pt-1">
               <button onClick={() => setShowAbout(true)}>About</button>
             </li>

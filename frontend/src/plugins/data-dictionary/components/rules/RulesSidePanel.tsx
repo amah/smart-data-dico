@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Rule, RuleSeverityValue, RuleEnforcement } from '../../../../types';
 import RuleEditor from './RuleEditor';
 import { formatRuleName } from '../../../../utils/formatRuleName';
@@ -122,12 +123,14 @@ const RulesSidePanel = ({
 
         {/* Toolbar */}
         <div className="border-b border-base-300 px-4 py-2 flex items-center gap-2">
-          <button
-            className="btn btn-sm btn-primary"
-            onClick={() => setCreating(true)}
-          >
-            + New Rule
-          </button>
+          <Only may="rules.add">
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => setCreating(true)}
+            >
+              + New Rule
+            </button>
+          </Only>
         </div>
 
         {/* Body */}
@@ -194,12 +197,14 @@ const RulesSidePanel = ({
 
                   {/* Actions */}
                   <div className="card-actions justify-end mt-2">
-                    <button
-                      className="btn btn-xs btn-ghost"
-                      onClick={() => setEditorRule(rule)}
-                    >
-                      Edit
-                    </button>
+                    <Only may="rules.save">
+                      <button
+                        className="btn btn-xs btn-ghost"
+                        onClick={() => setEditorRule(rule)}
+                      >
+                        Edit
+                      </button>
+                    </Only>
                   </div>
                 </div>
               </div>

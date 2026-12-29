@@ -2,8 +2,8 @@ const OWN_SERVER = 'Ask through src/model: only its server.ts knows our server.'
 
 // Pages for what only our own server has. An application that shows the others doesn't load them.
 const OF_OUR_SERVER = [
-  'src/components/{AuthGuard,ConvertToUml,Login,Navbar,ProjectProblems}.tsx',
-  'src/pages/{CreateDictionaryPage,Profile,ReverseEngineerPage,Settings}.tsx',
+  'src/components/{AiSettings,AuthGuard,ConvertToUml,Login,Navbar,ProjectProblems}.tsx',
+  'src/pages/{CreateDictionaryPage,Profile,ReverseEngineerPage}.tsx',
 ];
 
 module.exports = {

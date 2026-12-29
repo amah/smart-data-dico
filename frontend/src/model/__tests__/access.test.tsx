@@ -51,9 +51,9 @@ it('tells the source which version a change is based on', async () => {
   const run = vi.fn(async (name: string) => (name === 'settings.types' ? { answer: [], version: 'v1' } : { answer: [], version: 'v2' }));
   startModel({ offers: () => true, run } as unknown as ModelSource);
   const { result } = renderHook(() => useAnswer('settings.types', []));
-  await waitFor(() => expect(result.current.version).toBe('v1'));
+  await waitFor(() => expect(result.current.answer).toEqual([]));
   await act(async () => {
-    expect(await model().change('settings.saveTypes', [[]], result.current.version)).toEqual({ saved: true, answer: [], version: 'v2' });
+    expect(await model().change('settings.saveTypes', [[]], result.current.answer)).toEqual({ saved: true, answer: [] });
   });
   expect(run).toHaveBeenCalledWith('settings.saveTypes', [[]], { basedOn: 'v1' });
 });

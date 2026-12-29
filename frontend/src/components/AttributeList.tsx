@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useCanEdit } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { Attribute, AttributeType, Rule, RuleSeverityValue } from '../types';
 import {
@@ -249,12 +250,15 @@ const AttributeList = ({
   // Rules for this entity (#76).
   const { answer: entityRules = NO_RULES } = useAnswer('classes.rules', entityUuid ? [entityUuid] : undefined);
   const [sidePanelAttr, setSidePanelAttr] = useState<Attribute | null>(null);
-  const [editAttr, setEditAttr] = useState<Attribute | null>(null);
+  const [editing, setEditing] = useState<string>();
+  /** As it is now: the panel stays open after a save. */
+  const editAttr = attributes.find((a) => a.uuid === editing);
 
   // Drafts are added via the side-panel "Add attribute" button.
   const [drafts, setDrafts] = useState<DraftAttribute[]>([]);
   const [saving, setSaving] = useState(false);
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
+  const canEdit = useCanEdit();
   const [bulkSaving, setBulkSaving] = useState(false);
 
   const rulesByAttrUuid = useMemo(() => {
@@ -294,7 +298,7 @@ const AttributeList = ({
     const attrIndex = entity.attributes.findIndex(a => a.uuid === attr.uuid);
     if (attrIndex < 0) throw new Error('Attribute not found');
     entity.attributes[attrIndex] = updater(entity.attributes[attrIndex]);
-    await model().save('classes.save', [serviceName, entityName, entity]);
+    await model().save('classes.save', [serviceName, entityName, entity], entity);
   }, [serviceName, entityName]);
 
   const handleMetadataChange = useCallback(async (
@@ -327,7 +331,7 @@ const AttributeList = ({
           required: draft.required,
         });
       }
-      await model().save('classes.save', [serviceName, entityName, entity]);
+      await model().save('classes.save', [serviceName, entityName, entity], entity);
       setDrafts([]);
     } catch (err) {
       console.error('Failed to save attributes:', err);
@@ -376,7 +380,7 @@ const AttributeList = ({
         if (next !== null) nextAttrs.push(next);
       }
       entity.attributes = nextAttrs;
-      await model().save('classes.save', [serviceName, entityName, entity]);
+      await model().save('classes.save', [serviceName, entityName, entity], entity);
     } catch (err) {
       console.error('Bulk update failed:', err);
     } finally {
@@ -645,23 +649,23 @@ const AttributeList = ({
           onChange={handleVisibleChange}
         />
         <Toolbar.Spacer />
-        <Button
+        {canEdit && <Button
           size="md"
           variant="secondary"
           icon="plus"
           onClick={() => setDrafts(prev => [...prev, emptyDraft()])}
         >
           Add row
-        </Button>
-        <Button
+        </Button>}
+        {canEdit && <Button
           size="md"
           variant="primary"
           icon="edit"
           disabled={attributes.length === 0}
-          onClick={() => setEditAttr(attributes[0] ?? null)}
+          onClick={() => setEditing(attributes[0]?.uuid)}
         >
           Quick edit
-        </Button>
+        </Button>}
       </Toolbar>
 
       <DataTable<Attribute>
@@ -670,15 +674,15 @@ const AttributeList = ({
         getRowKey={(a) => a.uuid}
         visibleColumns={allVisibleKeys}
         onVisibleColumnsChange={handleVisibleChange}
-        onRowClick={(a) => setEditAttr(a)}
-        selection={selection}
+        onRowClick={canEdit ? (a) => setEditing(a.uuid) : undefined}
+        selection={canEdit ? selection : undefined}
         onSelectionChange={setSelection}
         resizeKey="attribute-list"
         showFilterRow
         attached
         emptyMessage={
           attributes.length === 0
-            ? 'No attributes yet. Click "Add row" to create one.'
+            ? `No attributes yet.${canEdit ? ' Click "Add row" to create one.' : ''}`
             : 'No attributes match these filters.'
         }
       />
@@ -777,11 +781,12 @@ const AttributeList = ({
       {/* Side panel — the Calm edit pattern. */}
       {editAttr && (
         <AttributeSidePanel
+          key={editAttr.uuid}
           attr={editAttr}
           metaColumns={allColumns}
           entityName={entityName}
           serviceName={serviceName}
-          onClose={() => setEditAttr(null)}
+          onClose={() => setEditing(undefined)}
           onSave={async (patch) => {
             await saveAttributeField(editAttr, (a) => ({ ...a, ...patch }));
           }}

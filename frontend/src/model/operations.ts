@@ -215,10 +215,16 @@ export class RefusedError extends Error {
   }
 }
 
+/**
+ * Parts of the app that work with more than the model, and only with a server such as ours: accounts, projects and
+ * their folders, Git, databases, the AI chat, and models made from source code. The app hides those a source doesn't have.
+ */
+export type Feature = 'signIn' | 'projects' | 'versions' | 'database' | 'chat' | 'reverseEngineering';
+
 /** What answers: our server, or the implementation of a host. */
 export interface ModelSource {
-  /** Whether it can be asked. The app hides what needs an operation that isn't offered, such as every change in a read-only host. */
-  offers: (name: OperationName) => boolean;
+  /** Whether it can be asked. The app hides what needs an operation or a feature that isn't offered, such as every change in a read-only host. */
+  offers: (name: OperationName | Feature) => boolean;
   /**
    * Answers, or throws a `RefusedError`. With an answer that can be edited it can give a `version`, a text only the
    * source understands. A change comes with the version it is `basedOn`: refuse it with `conflict` when what it
@@ -236,13 +242,13 @@ export interface ModelSource {
   onOutsideChange?: (listener: () => void) => () => void;
 }
 
-/** A function for each operation that is offered. */
+/** A function for each operation that is offered. It has none of the features. */
 export type OperationTable = { [N in OperationName]?: (...args: ArgumentsOf<N>) => Promise<AnswerOf<N>> | AnswerOf<N> };
 
 /** A source from a function for each operation. The others aren't offered. */
 export function sourceFrom(operations: OperationTable, onOutsideChange?: ModelSource['onOutsideChange']): ModelSource {
   return {
-    offers: (name) => !!operations[name],
+    offers: (name) => name in operations && !!operations[name as OperationName],
     run: async (name, args) => {
       const operation = operations[name] as ((...given: typeof args) => AnswerOf<typeof name>) | undefined;
       if (!operation) throw new RefusedError({ kind: 'notOffered', reason: 'This is not available here.' });

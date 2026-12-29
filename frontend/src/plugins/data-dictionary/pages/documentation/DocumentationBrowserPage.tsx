@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { Only } from '../../../../hooks/useCanEdit';
 import { useParams } from '../../../../navigation';
 import { model } from '../../../../model/access';
 import { useAnswer } from '../../../../model/hooks';
+import { errorText } from '../../../../utils/errorText';
 import type { Documentation, DocumentationScope, DocumentationStatus } from '../../../../types';
 import { Button, Chip, EmptyState, Input, Modal, Toolbar } from '../../../../components/ui';
 
@@ -43,8 +45,8 @@ const DocumentationBrowserPage = () => {
     if (selected && !filtered.some(document => document.uuid === selected.uuid)) setSelected(null);
   }, [filtered, selected]);
 
-  const save = async (draft: Documentation) => {
-    const saved = await model().save('documents.save', [draft.uuid, draft]);
+  const save = async (draft: Documentation, before: Documentation) => {
+    const saved = await model().save('documents.save', [draft.uuid, draft], before);
     setSelected(saved);
     setEditing(false);
   };
@@ -85,7 +87,7 @@ const DocumentationBrowserPage = () => {
               <>
                 <div style={{ display: 'flex', alignItems: 'start', gap: 12 }}>
                   <div><h2 style={{ margin: 0 }}>{selected.title}</h2><div className="mono" style={{ color: 'var(--text-subtle)', marginTop: 6 }}>{selected.sourcePath}</div></div>
-                  <Toolbar.Spacer /><Button size="sm" onClick={() => setEditing(true)}>Edit</Button>
+                  <Toolbar.Spacer /><Only may="documents.save"><Button size="sm" onClick={() => setEditing(true)}>Edit</Button></Only>
                 </div>
                 <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '18px 0' }} />
                 <Markdown remarkPlugins={[remarkGfm]}>{selected.content.replace(/^\s*<!--\s*chunk:\s*[A-Za-z0-9][\w.-]*\s*-->\s*$/gm, '')}</Markdown>
@@ -94,21 +96,24 @@ const DocumentationBrowserPage = () => {
           </div>
         </div>
       )}
-      {selected && <DocumentationEditor open={editing} document={selected} onClose={() => setEditing(false)} onSave={save} />}
+      {selected && editing && <DocumentationEditor document={selected} onClose={() => setEditing(false)} onSave={save} />}
     </div>
   );
 };
 
-const DocumentationEditor = ({ open, document, onClose, onSave }: { open: boolean; document: Documentation; onClose: () => void; onSave: (document: Documentation) => Promise<void> }) => {
+const DocumentationEditor = ({ document, onClose, onSave }: { document: Documentation; onClose: () => void; onSave: (document: Documentation, before: Documentation) => Promise<void> }) => {
+  // As it was when the editor opened: what is written stays when the document changes.
+  const [before] = useState(document);
   const [draft, setDraft] = useState(document);
+  const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setDraft(document), [document]);
-  return <Modal open={open} title={`Edit ${document.title}`} onClose={onClose} width={920}>
+  return <Modal open title={`Edit ${document.title}`} onClose={onClose} width={920}>
     <div style={{ display: 'grid', gap: 12 }}>
+      {problem && <p role="alert" style={{ margin: 0, color: 'var(--danger)' }}>{problem}</p>}
       <label>Title<input value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} style={{ width: '100%' }} /></label>
       <label>Summary<textarea rows={2} value={draft.summary ?? ''} onChange={event => setDraft({ ...draft, summary: event.target.value })} style={{ width: '100%' }} /></label>
       <label>Markdown<textarea rows={20} value={draft.content} onChange={event => setDraft({ ...draft, content: event.target.value })} className="mono" style={{ width: '100%', resize: 'vertical' }} /></label>
-      <div style={{ display: 'flex', justifyContent: 'end', gap: 8 }}><Button onClick={onClose}>Cancel</Button><Button disabled={saving} onClick={async () => { setSaving(true); try { await onSave(draft); } finally { setSaving(false); } }}>{saving ? 'Saving…' : 'Save'}</Button></div>
+      <div style={{ display: 'flex', justifyContent: 'end', gap: 8 }}><Button onClick={onClose}>Cancel</Button><Button disabled={saving} onClick={async () => { setSaving(true); setProblem(null); try { await onSave(draft, before); } catch (e) { setProblem(errorText(e, 'The document could not be saved.')); } finally { setSaving(false); } }}>{saving ? 'Saving…' : 'Save'}</Button></div>
     </div>
   </Modal>;
 };

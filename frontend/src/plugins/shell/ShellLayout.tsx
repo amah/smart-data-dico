@@ -15,11 +15,12 @@ import Footer from '../../components/Footer';
 import ProjectProblems from '../../components/ProjectProblems';
 import ConvertToUml from '../../components/ConvertToUml';
 import { usePageHeaderMounted } from '../../components/ui/PageHeader';
+import { EmptyState } from '../../components/ui';
+import { useOffers } from '../../model/hooks';
+import { isOffered } from '../../utils/offered';
 import { useKeyboardShortcuts, useKeyboardShortcutsEnabled } from '../../hooks/useKeyboardShortcuts';
 import KeyboardShortcutsModal from '../../components/KeyboardShortcutsModal';
 import AIChatPanel from '../../plugins/ai-assistance/components/AIChatPanel';
-
-const aiAssistanceEnabled = true; // v1: hardcoded ON; runtime gate via plugin enabled flag.
 
 const ShellLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -27,6 +28,8 @@ const ShellLayout: React.FC = () => {
   const { enabled: shortcutsEnabled } = useKeyboardShortcutsEnabled();
   const { showHelp, setShowHelp, gPending } = useKeyboardShortcuts(shortcutsEnabled);
   const [chatOpen, setChatOpen] = useState(false);
+  const hasChat = useOffers('chat');
+  const hasProjects = useOffers('projects');
   const pageHasOwnHeader = usePageHeaderMounted();
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -103,9 +106,9 @@ const ShellLayout: React.FC = () => {
   return (
     <div className="h-screen overflow-hidden flex flex-col bg-base-200">
       {/* Header slot */}
-      <Navbar toggleSidebar={toggleSidebar} toggleChat={() => setChatOpen(o => !o)} chatOpen={chatOpen} />
-      <ProjectProblems />
-      <ConvertToUml />
+      <Navbar toggleSidebar={toggleSidebar} toggleChat={hasChat ? () => setChatOpen(o => !o) : undefined} chatOpen={chatOpen} />
+      {hasProjects && <ProjectProblems />}
+      {hasProjects && <ConvertToUml />}
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar slot */}
@@ -162,7 +165,9 @@ const ShellLayout: React.FC = () => {
             </div>
           )}
           <div className="flex-1 min-h-0 flex flex-col">
-            <Outlet />
+            {isOffered(location.pathname + location.search)
+              ? <Outlet />
+              : <EmptyState title="This page is not available here" message="It needs something this application doesn't have." />}
           </div>
         </main>
       </div>
@@ -171,7 +176,7 @@ const ShellLayout: React.FC = () => {
       <Footer />
 
       {/* AI Chat Panel */}
-      {aiAssistanceEnabled && <AIChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
+      {hasChat && <AIChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
 
       {/* Keyboard shortcuts help modal */}
       {showHelp && <KeyboardShortcutsModal onClose={() => setShowHelp(false)} />}
