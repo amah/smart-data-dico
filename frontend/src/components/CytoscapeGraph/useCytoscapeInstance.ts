@@ -7,16 +7,20 @@ import cytoscape, { type Core, type ElementDefinition, type StylesheetStyle } fr
 import dagre from 'cytoscape-dagre';
 // @ts-expect-error - no types for cytoscape-fcose
 import fcose from 'cytoscape-fcose';
-// @ts-expect-error - no types for cytoscape-elk
-import elk from 'cytoscape-elk';
+import { elk } from './elk';
 
 let extensionsRegistered = false;
+let hasElk = false;
 
 function registerExtensions() {
+  const layered = elk();
+  if (layered && !hasElk) {
+    cytoscape.use(layered);
+    hasElk = true;
+  }
   if (extensionsRegistered) return;
   cytoscape.use(dagre);
   cytoscape.use(fcose);
-  cytoscape.use(elk);
   extensionsRegistered = true;
 }
 

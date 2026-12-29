@@ -38,11 +38,13 @@ interface AppLookProps {
   theme?: Theme;
   /** Values for the variables of `styles/tokens.css`, such as `{ '--accent': '#0a7' }`. */
   tokens?: Record<`--${string}`, string>;
+  /** As high as what it is in; the pages scroll inside it. Otherwise as high as its content. */
+  fill?: boolean;
   children: ReactNode;
 }
 
 /** Keeps the look of the app within this element. For one app on a page. */
-export function AppLook({ theme, tokens, children }: AppLookProps) {
+export function AppLook({ theme, tokens, fill, children }: AppLookProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [isReady, setReady] = useState(false);
 
@@ -59,7 +61,7 @@ export function AppLook({ theme, tokens, children }: AppLookProps) {
   }, [theme]);
 
   return (
-    <div ref={ref} className="sdd-look" data-variant="calm" data-theme={theme ?? 'light'} data-density="comfortable" style={tokens as CSSProperties}>
+    <div ref={ref} className="sdd-look" data-variant="calm" data-theme={theme ?? 'light'} data-density="comfortable" style={{ ...tokens, ...(fill && { height: '100%', minHeight: 0, overflow: 'hidden' }) } as CSSProperties}>
       {isReady && children}
     </div>
   );

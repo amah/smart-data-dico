@@ -7,20 +7,20 @@
  * generic 404 page with no signal back to the AI for self-correction.
  *
  * This helper checks the proposed path against the route patterns
- * registered in `frontend/src/App.tsx` BEFORE calling `navigate(path)`.
+ * registered in `App.tsx` and `pages/modelRoutes.tsx` BEFORE calling `navigate(path)`.
  * On mismatch, the caller suppresses navigation and surfaces an error
  * into the tool output the AI sees on its next turn.
  *
  * Drift note: the patterns array MUST be kept in lock-step with
- * `frontend/src/App.tsx`. A small unit test asserts that every
- * Route path right under the shell in App.tsx appears here.
+ * those two files. A small unit test asserts that every
+ * Route path right under the shell appears here.
  */
 
 import { matchPath } from '../../../navigation';
 
 /**
  * Flat list of valid route patterns, mirroring the JSX <Route> tree in
- * frontend/src/App.tsx. Wildcards are written as `*` (matches any
+ * those two files. Wildcards are written as `*` (matches any
  * subpath). Params are written as `:name` (matches a single segment).
  */
 export const ROUTE_PATTERNS: readonly string[] = [

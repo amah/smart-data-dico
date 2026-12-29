@@ -1,3 +1,4 @@
+import { lookRoot } from '../../look';
 import { PANEL_WIDTH } from './diagramViewport';
 import { useEffect, useRef, useState } from 'react';
 import type { UmlProperty } from '../../types/uml';
@@ -55,7 +56,7 @@ export default function CytoscapeInfoPanel({
     const onMove = (e: MouseEvent) => {
       if (!draggingRef.current) return;
       // Panel is right-anchored — width grows as the cursor moves left.
-      const next = window.innerWidth - e.clientX;
+      const next = lookRoot().getBoundingClientRect().right - e.clientX;
       setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, next)));
     };
     const onUp = () => {

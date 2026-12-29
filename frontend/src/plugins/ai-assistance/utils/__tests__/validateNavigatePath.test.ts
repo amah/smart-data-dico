@@ -84,8 +84,8 @@ describe('validateNavigatePath — pattern hygiene', () => {
 });
 
 it('knows every page of the app', () => {
-  const app = fs.readFileSync(path.resolve(__dirname, '../../../../App.tsx'), 'utf8');
-  const pages = [...app.matchAll(/^ {8}<Route path="([^"*]+)"/gm)].map(([, page]) => `/${page}`);
+  const [app, model] = ['App.tsx', 'pages/modelRoutes.tsx'].map((file) => fs.readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
+  const pages = [...app.matchAll(/^ {8}<Route path="([^"*]+)"/gm), ...model.matchAll(/^ {4}<Route path="([^"*]+)"/gm)].map(([, page]) => `/${page}`);
   expect(pages.length).toBeGreaterThan(30);
   expect(pages.filter((page) => !ROUTE_PATTERNS.some((p) => p === page || p.startsWith(`${page}/`)))).toEqual([]);
 });

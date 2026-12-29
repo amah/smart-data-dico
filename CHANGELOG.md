@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`@hamak/smart-data-dico-uml`**, a package that reads, checks and writes the UML files without
   the app. Its `engine` also answers everything the pages ask and change, from the texts of a project
   and without a server. Not published yet.
+- **`@hamak/smart-data-dico-ui`**, the pages as a plugin for an application built on `@hamak`.
+  The application answers what they ask, and gets neither our server's parts nor ELK. Not published yet.
+- **Pages are loaded when they are opened**, so the app starts with much less to download.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
   Its styles (`host.css`) change nothing around it. The pages ask and change the model through

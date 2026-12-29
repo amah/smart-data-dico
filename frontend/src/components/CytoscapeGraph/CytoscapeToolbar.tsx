@@ -6,6 +6,7 @@ import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
 import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
+import { elk } from './elk';
 import { exportSvg } from './exportSvg';
 import { Only } from '../../hooks/useCanEdit';
 
@@ -245,7 +246,7 @@ export default function CytoscapeToolbar({
       <OptionGroup label="Arrange">
         <div className="join flex-1">
           {choice('Dagre', layoutName === 'dagre', () => onLayoutChange('dagre'), 'Hierarchical layout (Dagre)')}
-          {choice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
+          {!!elk() && choice('ELK', layoutName === 'elk', () => onLayoutChange('elk'), 'Structured layout with orthogonal edges (ELK)')}
           {choice('Force', layoutName === 'fcose', () => onLayoutChange('fcose'), 'Force-directed layout')}
         </div>
         <button type="button" className={plainButton} onClick={andClose(onRunLayout)} title="Re-run layout">
@@ -344,7 +345,7 @@ export default function CytoscapeToolbar({
         </button>
         {optionsOpen && (
           // Overlays the canvas: pushing it down would resize and re-fit the diagram.
-          <div className="absolute right-0 top-full mt-1 z-50 w-[calc(100vw-2rem)] max-w-sm flex flex-col gap-4 p-3 bg-base-100 border border-base-300 rounded-lg shadow-lg max-sm:[&_.btn]:h-11 [&_.btn]:min-w-11 max-sm:[&_.input]:h-11 max-sm:[&_.input]:text-base">
+          <div className="absolute right-0 top-full mt-1 z-50 w-[calc(100cqw-2rem)] max-w-sm flex flex-col gap-4 p-3 bg-base-100 border border-base-300 rounded-lg shadow-lg max-sm:[&_.btn]:h-11 [&_.btn]:min-w-11 max-sm:[&_.input]:h-11 max-sm:[&_.input]:text-base">
             {optionControls}
           </div>
         )}

@@ -1,16 +1,15 @@
-import { Only } from '../hooks/useCanEdit';
+import { useMay } from '../hooks/useCanEdit';
 import { hostTheme, type Theme } from '../look';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { usePrefs } from '../hooks/usePrefs';
 import { useEdited } from '../hooks/useEdited';
 import { model } from '../model/access';
-import { useAnswer, useOffers } from '../model/hooks';
+import { useAnswer } from '../model/hooks';
 import { errorText } from '../utils/errorText';
 import { getSettingsSections } from '../plugins/settingsContributions';
 import { MetadataEntry } from '../types';
 import { useKeyboardShortcutsEnabled } from '../hooks/useKeyboardShortcuts';
 import MetadataEditor from '../components/MetadataEditor';
-import { AiPolicySettings, AiSettings } from '../components/AiSettings';
 
 const NOTHING_SAID: { stereotype?: string; metadata: MetadataEntry[] } = { metadata: [] };
 
@@ -45,8 +44,7 @@ const Settings = () => {
 
   const selectedModelStereotype = modelStereotypes.find(s => s.id === modelStereotypeId) || null;
 
-  const hasReverseEngineering = useOffers('reverseEngineering');
-  const hasChat = useOffers('chat');
+  const canSave = useMay('settings.saveMetadata');
   const { theme, setTheme } = usePrefs();
   const isThemeOfHost = hostTheme() !== undefined;
 
@@ -75,28 +73,28 @@ const Settings = () => {
                   Metadata for the data dictionary as a whole — e.g. data-classification, compliance framework, owner.
                 </p>
 
-                <div className="form-control max-w-md mb-4">
-                  <label className="label"><span className="label-text">Model Stereotype</span></label>
-                  <select
-                    className="select select-bordered select-sm"
-                    value={modelStereotypeId}
-                    onChange={(e) => { const stereotype = e.target.value; edit((before) => ({ ...before, stereotype })); }}
-                  >
-                    <option value="">— None —</option>
-                    {modelStereotypes.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
+                {canSave ? <>
+                  <div className="form-control max-w-md mb-4">
+                    <label className="label"><span className="label-text">Model Stereotype</span></label>
+                    <select
+                      className="select select-bordered select-sm"
+                      value={modelStereotypeId}
+                      onChange={(e) => { const stereotype = e.target.value; edit((before) => ({ ...before, stereotype })); }}
+                    >
+                      <option value="">— None —</option>
+                      {modelStereotypes.map(s => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
 
-                <MetadataEditor
-                  entries={modelMetadata}
-                  stereotypes={selectedModelStereotype ? [selectedModelStereotype] : []}
-                  onChange={(metadata) => edit((before) => ({ ...before, metadata }))}
-                />
+                  <MetadataEditor
+                    entries={modelMetadata}
+                    stereotypes={selectedModelStereotype ? [selectedModelStereotype] : []}
+                    onChange={(metadata) => edit((before) => ({ ...before, metadata }))}
+                  />
 
-                <div className="flex items-center gap-3 mt-4">
-                  <Only may="settings.saveMetadata">
+                  <div className="flex items-center gap-3 mt-4">
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -105,20 +103,23 @@ const Settings = () => {
                     >
                       {modelSaving ? <><span className="loading loading-spinner loading-xs"></span> Saving...</> : 'Save Model Metadata'}
                     </button>
-                  </Only>
-                  {modelMessage && (
-                    <span className={`text-sm ${modelMessage.type === 'success' ? 'text-success' : 'text-error'}`}>
-                      {modelMessage.text}
-                    </span>
-                  )}
-                </div>
+                    {modelMessage && (
+                      <span className={`text-sm ${modelMessage.type === 'success' ? 'text-success' : 'text-error'}`}>
+                        {modelMessage.text}
+                      </span>
+                    )}
+                  </div>
+                </> : (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+                    {selectedModelStereotype && <><dt className="opacity-70">Stereotype</dt><dd>{selectedModelStereotype.name}</dd></>}
+                    {modelMetadata.map(({ name, value }) => (
+                      <Fragment key={name}><dt className="opacity-70">{name}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></Fragment>
+                    ))}
+                  </dl>
+                )}
               </div>
 
-              {hasChat && <AiSettings />}
-              {/* Plugin-contributed settings sections (e.g. reverse-engineer Jira/Confluence) */}
-              {hasReverseEngineering && getSettingsSections().map((Section, i) => <Section key={i} />)}
-
-              {hasChat && <AiPolicySettings />}
+              {getSettingsSections().filter(({ needs }) => model().offers(needs)).map(({ Section, order }) => <Section key={order} />)}
 
               {/* Keyboard Shortcuts */}
               <div className="md:col-span-2">

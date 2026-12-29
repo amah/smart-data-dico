@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '../../navigation';
 import { useBehaviors } from '../../hooks/useBehaviors';
+import { useMay } from '../../hooks/useCanEdit';
 import { useAnswers } from '../../model/hooks';
 import type { ActivitySummary, BehaviorList, StateMachineSummary } from '../../types/behaviors';
 
@@ -39,6 +40,7 @@ const MAX_ROWS = 200;
 export default function BehaviorViewer({ service, entity, kind, selected, onSelect }: BehaviorViewerProps) {
   const { list, error, load } = useBehaviors();
   const words = WORDS[kind];
+  const canEdit = useMay(kind === 'state-machine' ? 'stateMachines.save' : 'actions.save');
   const choices = useMemo(() => (list ? drawnAs(list, kind) : [])
     .filter((b) => isIn(b.package, service) && (!entity || (b.owner === entity.name && isIn(b.package, entity.package)))), [list, kind, service, entity]);
 
@@ -50,7 +52,7 @@ export default function BehaviorViewer({ service, entity, kind, selected, onSele
     return (
       <EmptyState
         title={`No ${words.many}${entity ? ` in ${entity.name}` : service ? ` in ${service}` : ''}`}
-        message={<>{words.how}{(entity || service) && <> <Link className="link" to={urlIn('diagrams', { view: kind })}>Show those of the whole model</Link></>}</>}
+        message={<>{canEdit && words.how}{(entity || service) && <> <Link className="link" to={urlIn('diagrams', { view: kind })}>Show those of the whole model</Link></>}</>}
         inline
       />
     );
@@ -80,7 +82,7 @@ export default function BehaviorViewer({ service, entity, kind, selected, onSele
           </span>
           <Related list={list} shown={shown} kind={kind} onSelect={onSelect} />
           <Link className="link ml-auto inline-flex items-center min-h-6 max-sm:min-h-11" to={pageOf(shown, kind === 'state-machine' ? 'state-machines' : 'actions')}>
-            Edit in {shown.owner}
+            {canEdit ? 'Edit' : 'Open'} in {shown.owner}
           </Link>
         </div>
         <div className="flex-1 min-h-0">

@@ -198,7 +198,7 @@ export default function CaseTreeTable({ nodes, said, onMetadataFailed, onScope, 
 
   const columns = useMemo<ColumnDef<CaseRow>[]>(() => [
     {
-      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48vw, 340px), 1fr)',
+      key: 'entity', header: 'Entity', width: 'minmax(clamp(170px, 48cqw, 340px), 1fr)',
       render: (row) => (row.kind === 'entity' ? <EntityName row={row} /> : <FieldName row={row} />),
     },
     {

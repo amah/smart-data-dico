@@ -1,7 +1,32 @@
 import { useCallback } from 'react';
-import type { Core } from 'cytoscape';
+import type { Core, LayoutOptions } from 'cytoscape';
 import { fitPadding } from './diagramViewport';
+import { elk } from './elk';
 import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
+
+/**
+ * For an application without ELK: Dagre arranges in layers too. It fails on a line of a box that has others inside, such
+ * as a composite state, so during the layout such a line belongs to one of those inside.
+ */
+export function runInsteadOfElk(cy: Core, direction: LayoutDirection, { animate = true, elk: asked = {} }: { animate?: boolean; elk?: Record<string, unknown> }) {
+  const inside = (id: string, last: boolean) => {
+    const boxes = cy.getElementById(id).descendants().filter((n) => !n.isParent());
+    return boxes.length === 0 ? id : boxes[last ? boxes.length - 1 : 0].id();
+  };
+  const lines = cy.edges().toArray().map((edge) => ({ id: edge.id(), source: edge.data('source') as string, target: edge.data('target') as string }))
+    .map((line) => ({ ...line, from: inside(line.source, true), to: inside(line.target, false) }))
+    .filter((line) => line.from !== line.source || line.to !== line.target);
+  for (const { id, from, to } of lines) cy.getElementById(id).move({ source: from, target: to });
+  try {
+    // The places are worked out at once, also when the boxes then move there slowly.
+    cy.layout({
+      name: 'dagre', animate, animationDuration: 300, padding: fitPadding(), nodeDimensionsIncludeLabels: true, rankDir: direction,
+      nodeSep: Number(asked['elk.spacing.nodeNode'] ?? 40), rankSep: Number(asked['elk.layered.spacing.nodeNodeBetweenLayers'] ?? 80), edgeSep: 20,
+    } as LayoutOptions).run();
+  } finally {
+    for (const { id, source, target } of lines) cy.getElementById(id).move({ source, target });
+  }
+}
 
 export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
   const runLayout = useCallback(
@@ -27,6 +52,9 @@ export function useCytoscapeLayout(cyRef: React.RefObject<Core | null>) {
           animationDuration: 300,
           ...overrides,
         };
+      } else if (name === 'elk' && !elk()) {
+        runInsteadOfElk(cy, direction, overrides);
+        return;
       } else if (name === 'elk') {
         // ELK 'layered' algorithm: orthogonal routing, structured hierarchical layout
         const elkDirection =

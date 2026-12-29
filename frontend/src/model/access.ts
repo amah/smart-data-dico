@@ -292,6 +292,11 @@ export function startModel(source: ModelSource, answers: AnswerStore = memoryAns
   current = new ModelAccess(source, answers);
   return current;
 }
+/** Forgets the answers, unless another model was started since. */
+export function endModel(access: ModelAccess): void {
+  access.dispose();
+  if (current === access) current = undefined;
+}
 export function model(): ModelAccess {
   if (!current) throw new Error('Call startModel before showing a page.');
   return current;

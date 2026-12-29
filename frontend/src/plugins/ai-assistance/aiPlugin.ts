@@ -22,6 +22,11 @@
 import type { PluginModule } from '@hamak/microkernel-spi';
 import { AI_SERVICE_TOKEN } from '../../kernel/tokens';
 import { AIService } from './services/AIService';
+import { AiPolicySettings, AiSettings } from '../../components/AiSettings';
+import { registerSettingsSection } from '../settingsContributions';
+
+registerSettingsSection(AiSettings, 'chat', 1);
+registerSettingsSection(AiPolicySettings, 'chat', 3);
 
 export interface AiPluginOptions {
   /** Default true. Set to false to skip all registrations (feature flag). */

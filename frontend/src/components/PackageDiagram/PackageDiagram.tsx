@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from '../../navigation';
 import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
+import { useMay } from '../../hooks/useCanEdit';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { usePackageOverview } from '../../hooks/usePackageOverview';
 import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
@@ -70,6 +71,7 @@ function toElements(graph: PackageGraph): ElementDefinition[] {
 export default function PackageDiagram() {
   const { overview, failed, retry } = usePackageOverview();
   const compact = useCompactScreen();
+  const canAdd = useMay('packages.add');
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -159,7 +161,7 @@ export default function PackageDiagram() {
       ? <EmptyState kind="error" inline title="The packages could not be read" message="Check that the server is running." action={{ label: 'Try again', onClick: retry }} />
       : <EmptyState kind="loading" inline />;
   }
-  if (graph.packages.length === 0) return <EmptyState inline title="No packages yet" message="Create one from the Home page. It will appear here." />;
+  if (graph.packages.length === 0) return <EmptyState inline title="No packages yet" message={canAdd ? 'Create one from the Home page. It will appear here.' : undefined} />;
 
   const node = graph.packages.find((p) => p.name === chosen);
   return (

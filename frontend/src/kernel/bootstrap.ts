@@ -6,6 +6,7 @@
  */
 
 import { ANSWERS, answersReducer } from '../model/access';
+import { setCommandRunner } from './commandRunner';
 import { Host } from '@hamak/microkernel-impl';
 import { STORE_MANAGER_TOKEN, REDUCER_REGISTRY_TOKEN } from '@hamak/ui-store/api';
 import { createAppStorePlugin, createAppStoreFsPlugin } from '../plugins/store';
@@ -28,6 +29,10 @@ import type { IStoreManager } from '@hamak/ui-store/api';
  * Create and configure the microkernel host
  */
 export const host = new Host([], undefined, { debug: false });
+setCommandRunner(() => {
+  const ctx = host.rootActivationCtx;
+  return ctx && ((name, ...args) => ctx.commands.run(name, ...args));
+});
 
 /**
  * Track bootstrap state to prevent double initialization
