@@ -8,7 +8,6 @@ import routes from './routes/index.js';
 import { logger } from './utils/logger.js';
 import { config } from './kernel/config.js';
 import { initializeFileSystem, getFileRouter } from './adapters/EntityFileAdapter.js';
-import { createYamlFileInfoEnricher } from './adapters/YamlFileInfoEnricher.js';
 import { registerStorageBackend } from './storage/contract/registerStorageBackend.js';
 import { UmlStorageBackend } from './storage/uml/UmlStorageBackend.js';
 import { mcpClientRegistry } from './services/mcpClientRegistry.js';
@@ -178,10 +177,6 @@ async function mountFrameworkRoutes() {
       logger.warn(`Projection/UuidIndex initialization failed: ${e instanceof Error ? e.message : String(e)}`);
     }
 
-    // Register YAML entity enricher
-    const yamlEnricher = createYamlFileInfoEnricher();
-    enricherRegistry.register(yamlEnricher);
-
     // Initialize git service and routes
     try {
       const gitModule = await import('@hamak/ui-remote-git-fs-backend');
@@ -213,7 +208,7 @@ async function mountFrameworkRoutes() {
         next();
       });
 
-      const gitRoutes = gitModule.createGitRoutes({ gitService, debug: !config.isProduction });
+      const gitRoutes = gitModule.createGitRoutes({ gitService, debug: !config.isProduction, allowRequestCredentials: false });
       app.use('/api/git', gitRoutes as any);
       app.use('/api/git', gitModule.gitErrorHandler as any);
 

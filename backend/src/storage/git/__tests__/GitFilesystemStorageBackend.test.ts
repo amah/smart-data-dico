@@ -138,6 +138,22 @@ describe('GitFilesystemStorageBackend', () => {
     expect(s.isDirectory).toBe(true);
   });
 
+  it('lists what is in the project, and nothing through a link that leaves it', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sdd-outside-'));
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'x');
+    await backend.write(wsId('dictionaries'), pathOf('a.txt'), 'abc');
+    await backend.mkdir(wsId('dictionaries'), pathOf('sub'));
+    fs.symlinkSync(outside, path.join(tmpDir, 'link'), 'junction');
+    const found = await backend.list(wsId('dictionaries'), pathOf(''));
+    expect(found.map((e) => [e.name, e.isDirectory])).toEqual([['a.txt', false], ['sub', true]]);
+    expect(found[0].size).toBe(3);
+    for (const file of ['../x.txt', 'link/secret.txt']) {
+      await expect(backend.read(wsId('dictionaries'), pathOf(file))).rejects.toMatchObject({ code: 'path-escapes-workspace' });
+    }
+    fs.rmSync(path.join(tmpDir, 'link'));
+    fs.rmSync(outside, { recursive: true });
+  });
+
   // AC #5 (slice-2b): multi-workspace — writes land in physically distinct directories
   it('AC#5-slice2b — two workspaces write to physically distinct directories', async () => {
     // Sub-directories d/ and a/ relative to tmpDir for the two workspaces

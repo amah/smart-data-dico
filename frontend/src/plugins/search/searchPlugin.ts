@@ -12,8 +12,8 @@
  */
 
 import type { PluginModule } from '@hamak/microkernel-spi';
-import { STORE_MANAGER_TOKEN, type IStoreManager } from '@hamak/ui-store-api';
-import type { StoreFileSystemFacade } from '@hamak/ui-store-impl';
+import { STORE_MANAGER_TOKEN, type IStoreManager } from '@hamak/ui-store/api';
+import type { StoreFileSystemFacade } from '@hamak/ui-store';
 import { SEARCH_SERVICE_TOKEN, STORE_FS_TOKEN } from '../../kernel/tokens';
 import { SearchService } from './services/SearchService';
 import type { SearchFilters, SearchResponse } from './services/SearchService';

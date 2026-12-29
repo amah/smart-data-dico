@@ -43,7 +43,7 @@ import { Host } from '@hamak/microkernel-impl';
 import {
   STORE_MANAGER_TOKEN,
   type IStoreManager,
-} from '@hamak/ui-store-api';
+} from '@hamak/ui-store/api';
 import { RemoteFsActionTypes } from '@hamak/ui-remote-fs/api';
 
 import { createAppStorePlugin } from '../../../store/storePlugin';

@@ -44,7 +44,7 @@ import {
   STORE_EXTENSIONS_TOKEN,
   MIDDLEWARE_REGISTRY_TOKEN,
   AUTOSAVE_REGISTRY_TOKEN,
-} from '@hamak/ui-store-api';
+} from '@hamak/ui-store/api';
 import {
   PATH_TRANSLATOR_TOKEN,
   WORKSPACE_CLIENT_TOKEN,

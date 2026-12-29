@@ -6,7 +6,7 @@
  */
 
 import { Host } from '@hamak/microkernel-impl';
-import { STORE_MANAGER_TOKEN, REDUCER_REGISTRY_TOKEN } from '@hamak/ui-store-api';
+import { STORE_MANAGER_TOKEN, REDUCER_REGISTRY_TOKEN } from '@hamak/ui-store/api';
 import { createAppStorePlugin, createAppStoreFsPlugin } from '../plugins/store';
 import { createAppShellPlugin } from '../plugins/shell/shellPlugin';
 import { createAuthPlugin } from '../plugins/auth/authPlugin';
@@ -19,7 +19,7 @@ import { createNotificationPlugin } from '../plugins/notification/notificationPl
 import { createLoggingPlugin } from '../plugins/logging/loggingPlugin';
 import { createAiAssistancePlugin } from '../plugins/ai-assistance/aiPlugin';
 import { createReverseEngineerPlugin } from '../plugins/reverse-engineer/reverseEngineerPlugin';
-import type { IStoreManager } from '@hamak/ui-store-api';
+import type { IStoreManager } from '@hamak/ui-store/api';
 
 // Domain Redux slices
 import authReducer from '../store/slices/authSlice';

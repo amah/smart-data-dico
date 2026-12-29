@@ -1,3 +1,5 @@
+import { promises as fs } from 'fs';
+import nodePath from 'path';
 import type { IStorageBackend, ChangeObservable } from '../contract/IStorageBackend.js';
 import type {
   WorkspaceId, Path, Bytes, WriteOpts, WriteResult,
@@ -20,20 +22,14 @@ import { BackendError, NotFoundError, ConflictError } from '../contract/errors.j
 interface FileInfo {
   name: string;
   path: string;
-  isDirectory: boolean;
-  size: number;
-  createdAt: Date;
-  updatedAt: Date;
-  content?: string;
 }
 
 export interface IWorkspaceManager {
-  listFiles(workspace: string, path: string | string[]): Promise<FileInfo[]>;
-  readFile(workspace: string, path: string | string[]): Promise<FileInfo>;
+  /** Where a path is on disk; throws when it leaves the workspace. */
+  resolvePath(workspace: string, path: string | string[]): Promise<string>;
   writeFile(workspace: string, path: string | string[], content: string): Promise<FileInfo>;
   deleteFile(workspace: string, path: string | string[]): Promise<FileInfo>;
   createDirectory(workspace: string, path: string | string[]): Promise<FileInfo>;
-  getFile(workspace: string, path: string | string[]): Promise<FileInfo>;
 }
 
 export class GitFilesystemStorageBackend implements IStorageBackend {
@@ -43,8 +39,7 @@ export class GitFilesystemStorageBackend implements IStorageBackend {
 
   async read(ws: WorkspaceId, path: Path): Promise<Bytes> {
     try {
-      const info = await this.wm.readFile(String(ws), this.toSegments(path));
-      return info.content ?? '';
+      return await fs.readFile(await this.wm.resolvePath(String(ws), this.toSegments(path)), 'utf-8');
     } catch (err) {
       if (this.isEnoent(err)) {
         throw new NotFoundError(ws, path, err);
@@ -53,59 +48,39 @@ export class GitFilesystemStorageBackend implements IStorageBackend {
     }
   }
 
+  // The framework reads and hashes every file it lists, which is slow in a large project.
   async list(ws: WorkspaceId, path: Path): Promise<DirectoryEntry[]> {
-    const infos = await this.wm.listFiles(String(ws), this.toSegments(path));
-    return infos.map((info) => ({
-      name: info.name,
-      path: pathOf(info.path),
-      isDirectory: info.isDirectory,
-      size: info.size,
-      updatedAt: info.updatedAt,
+    const segments = this.toSegments(path);
+    const folder = await this.wm.resolvePath(String(ws), segments);
+    const found = await fs.readdir(folder, { withFileTypes: true });
+    const entries = await Promise.all(found.map(async (item): Promise<DirectoryEntry | undefined> => {
+      const full = nodePath.join(folder, item.name);
+      try {
+        if (item.isSymbolicLink()) await this.wm.resolvePath(String(ws), [...segments, item.name]);
+        const stats = await fs.stat(full);
+        return { name: item.name, path: pathOf(full), isDirectory: stats.isDirectory(), size: stats.size, updatedAt: stats.mtime };
+      } catch (err) {
+        // A link that leads nowhere or out of the project, or a file deleted meanwhile.
+        if (item.isSymbolicLink() || this.isEnoent(err)) return undefined;
+        throw err;
+      }
     }));
+    return entries.filter((e): e is DirectoryEntry => e !== undefined);
   }
 
   async stat(ws: WorkspaceId, path: Path): Promise<Stat> {
     try {
-      const info = await this.wm.getFile(String(ws), this.toSegments(path));
+      const full = await this.wm.resolvePath(String(ws), this.toSegments(path));
+      const stats = await fs.stat(full);
       return {
-        path: pathOf(info.path),
-        isDirectory: false,
-        size: info.size,
-        createdAt: info.createdAt,
-        updatedAt: info.updatedAt,
-        etag: this.etagOf(info.size, info.updatedAt),
+        path: pathOf(full),
+        isDirectory: stats.isDirectory(),
+        size: stats.size,
+        createdAt: stats.birthtime,
+        updatedAt: stats.mtime,
+        etag: this.etagOf(stats.size, stats.mtime),
       };
     } catch (err) {
-      // workspace-manager.js:55-57 throws 'Path is a directory' when called on a directory.
-      // Note: errors from the ESM workspace-manager may not pass `instanceof Error` in CJS
-      // Jest test contexts; check message directly via property access.
-      if (this.isMessageMatch(err, 'Path is a directory')) {
-        // Fall back: list parent directory and find the entry by name
-        const segs = this.toSegments(path);
-        const parentSegs = segs.slice(0, -1);
-        const name = segs[segs.length - 1];
-        const siblings = await this.wm.listFiles(String(ws), parentSegs);
-        const entry = siblings.find((s) => s.name === name);
-        if (entry) {
-          return {
-            path: pathOf(entry.path),
-            isDirectory: true,
-            size: entry.size,
-            createdAt: entry.createdAt,
-            updatedAt: entry.updatedAt,
-            etag: this.etagOf(entry.size, entry.updatedAt),
-          };
-        }
-        // If not found in parent listing, still a directory (empty or race) — return minimal stat
-        return {
-          path,
-          isDirectory: true,
-          size: 0,
-          createdAt: new Date(0),
-          updatedAt: new Date(0),
-          etag: this.etagOf(0, new Date(0)),
-        };
-      }
       if (this.isEnoent(err)) {
         throw new NotFoundError(ws, path, err);
       }
@@ -200,12 +175,6 @@ export class GitFilesystemStorageBackend implements IStorageBackend {
   private toSegments(p: Path): string[] { return String(p).split('/').filter(Boolean); }
 
   private etagOf(size: number, mtime: Date): string { return `${mtime.getTime()}-${size}`; }
-
-  private isMessageMatch(err: unknown, msg: string): boolean {
-    if (err == null || typeof err !== 'object') return false;
-    const e = err as Record<string, unknown>;
-    return typeof e['message'] === 'string' && e['message'] === msg;
-  }
 
   private isEnoent(err: unknown): boolean {
     // Note: errors from @hamak/filesystem-server-impl (ESM) may not pass

@@ -21,13 +21,13 @@ import {
   type IStoreManager,
   type FileSystemState,
   type StoreExtensionsRegistry,
-} from '@hamak/ui-store-api';
+} from '@hamak/ui-store/api';
 import {
   StoreFileSystemFacade,
   AutosaveProviderRegistry,
   createAutosaveMiddleware,
-  type FileSystemAdapter, // class — exported from @hamak/ui-store-impl, NOT api
-} from '@hamak/ui-store-impl';
+  type FileSystemAdapter, // class — exported from @hamak/ui-store, NOT api
+} from '@hamak/ui-store';
 import {
   RemoteFsAutosaveProvider,
   PATH_TRANSLATOR_TOKEN,
@@ -160,8 +160,8 @@ export function createAppStoreFsPlugin(): PluginModule {
     async activate(ctx) {
       // 4. Resolve the framework-created 'fs' adapter via the store manager.
       //    `getFileSystemAdapter()` is NOT in IStoreManager's public surface
-      //    (verified at @hamak/ui-store-api/dist/api/store-manager.d.ts);
-      //    it's on the impl class only (@hamak/ui-store-impl/dist/core/
+      //    (verified at @hamak/ui-store/dist/api/store-manager.d.ts);
+      //    it's on the impl class only (@hamak/ui-store/dist/impl/core/
       //    store-manager.js:30). The cast follows the precedent from
       //    remote-fs-plugin-factory.js:89.
       const storeManager = ctx.resolve<IStoreManager & {
@@ -171,7 +171,7 @@ export function createAppStoreFsPlugin(): PluginModule {
       if (!adapter) {
         throw new Error(
           '[store-fs] FileSystemAdapter not found on store manager. ' +
-          'Verify @hamak/ui-store-impl version provides it (>=0.5.5).',
+          'Verify @hamak/ui-store version provides it (>=0.5.5).',
         );
       }
 

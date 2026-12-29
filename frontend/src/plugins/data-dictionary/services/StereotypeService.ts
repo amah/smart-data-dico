@@ -19,7 +19,7 @@
 
 import type { Action, Dispatch } from 'redux';
 import { useSelector } from 'react-redux';
-import type { StoreFileSystemFacade } from '@hamak/ui-store-impl';
+import type { StoreFileSystemFacade } from '@hamak/ui-store';
 import type { FileNode } from '@hamak/shared-utils';
 import { stereotypeApi } from '../../../services/api';
 import type { Stereotype, StereotypeTarget } from '../../../types';
@@ -172,14 +172,14 @@ export class StereotypeService {
    */
   private hydrate(list: Stereotype[], contentIsPresent: boolean): void {
     // `setFile` against a path whose parent directories do not exist is a
-    // silent no-op (verified at frontend/node_modules/@hamak/ui-store-impl/
+    // silent no-op (verified at frontend/node_modules/@hamak/ui-store/
     // dist/fs/commands/fs-commands.js:127-149 — when `getFileSystemNode`
     // returns undefined for the parent path, executeSetFile `return`s
     // without warning). The framework's initial state is `root.children: {}`
     // so neither `dictionaries` nor `dictionaries/.dico` exists yet. We
     // therefore dispatch `mkdir` with `parents: true` first; the action
     // creator `FileSystemAdapter.mkdir(path, parents?, extensionStates?)`
-    // is verified at @hamak/ui-store-impl/dist/fs/core/fs-adapter.d.ts:53
+    // is verified at @hamak/ui-store/dist/impl/fs/core/fs-adapter.d.ts:53
     // and at fs-adapter.js:97-100 (positional args, NOT an options object).
     // The handler honours `parents=true` by creating every missing
     // intermediate directory (executeMkdir at fs-commands.js:69-104,

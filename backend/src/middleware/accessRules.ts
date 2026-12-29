@@ -25,6 +25,8 @@ function ruleFor(method: string, rawPath: string): ReturnType<typeof authorizeJw
   if (method === 'OPTIONS' || path === '/api/auth/login') return undefined;
   // How the server reaches the AI and other programs; a connection can start one.
   if (isUnder('/api/ai/config', '/api/ai/mcp', '/api/ai/test-tools')) return admins;
+  // Where the project is stored and sent to.
+  if (/^\/api\/git\/[^/]+\/(clone|init|remote)(\/|$)/.test(path)) return admins;
   if (isUnder('/fs', '/api/git')) return isRead ? everybody : editors;
   if (isUnder('/api/ai/prompts')) return isRead ? everybody : editors;
   if (isUnder('/api/ai')) return everybody;

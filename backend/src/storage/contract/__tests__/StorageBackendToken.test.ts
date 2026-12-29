@@ -17,12 +17,10 @@ describe('registerStorageBackend wiring', () => {
   it('AC#12 — registers a GitFilesystemStorageBackend in the storageRegistry', () => {
     // Minimal mock — only the interface shape matters; no calls are made during registration
     const mockWm: IWorkspaceManager = {
-      readFile: jest.fn(),
-      listFiles: jest.fn(),
+      resolvePath: jest.fn(),
       writeFile: jest.fn(),
       deleteFile: jest.fn(),
       createDirectory: jest.fn(),
-      getFile: jest.fn(),
     };
 
     const backend = registerStorageBackend(mockWm);
