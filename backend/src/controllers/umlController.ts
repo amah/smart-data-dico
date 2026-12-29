@@ -2,11 +2,8 @@ import type { Request, Response } from 'express';
 import { listBehaviors } from '../services/behaviorListService.js';
 import { classifierDetail, diagramModel } from '../services/diagramModelService.js';
 import { packageOverview } from '../services/packageOverviewService.js';
-import { loadUmlModel } from '../services/modelSnapshotLoader.js';
 import { deleteSystemElement, readSystemModel, saveSystemElement, SystemModelError } from '../services/systemModelService.js';
 import { listStereotypeDefinitions, saveClassifier, saveStereotypes } from '../services/classifierEditService.js';
-import { VersionError } from '../services/projectGit.js';
-import { compareModels, countChanges } from '../uml/compare.js';
 import { logger } from '../utils/logger.js';
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
@@ -110,26 +107,6 @@ export const patchClassifier = (req: Request, res: Response) => systemAnswer(res
  *     tags: [Visualization]
  */
 export const patchElement = (req: Request, res: Response) => systemAnswer(res, () => saveStereotypes(req.params.id, req.body ?? {}));
-
-/**
- * @swagger
- * /api/uml/changes:
- *   get:
- *     summary: What changed between two versions of the model, as a tree
- *     description: The parameters before and after are branches, tags or commits. Without one, the current files.
- *     tags: [Visualization]
- */
-export const getChanges = async (req: Request, res: Response) => {
-  try {
-    const [before, after] = await Promise.all([loadUmlModel(text(req.query.before) ?? ''), loadUmlModel(text(req.query.after) ?? '')]);
-    const changes = compareModels(before, after);
-    res.json({ data: { changes, count: countChanges(changes) } });
-  } catch (error) {
-    if (error instanceof VersionError) return res.status(error.status).json({ message: error.message });
-    logger.error(`Error comparing versions: ${error}`);
-    res.status(500).json({ message: 'The versions could not be compared', error: (error as Error).message });
-  }
-};
 
 const systemAnswer = async (res: Response, work: () => Promise<unknown>) => {
   try {

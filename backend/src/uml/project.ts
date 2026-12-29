@@ -54,6 +54,9 @@ export class UmlProject {
     this.view = view;
   }
 
+  /** A model with nothing in it, to compare the first version with. */
+  static readonly nothing = (): UmlProject => UmlProject.open(new Map([[CONFIG, '{ "format": "uml" }']]));
+
   /**
    * Reads the files that hold the model; others are ignored. A file that can't
    * be read is left out and listed in `problems`, so the rest can still be shown.

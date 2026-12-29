@@ -68,7 +68,7 @@ export class UmlStorageBackend implements IStorageBackend {
   }
 
   /** Look at the files again on the next read. */
-  private recheck(): void {
+  recheck(): void {
     if (this.open) this.open.checkedAt = 0;
   }
 
@@ -142,6 +142,9 @@ export class UmlStorageBackend implements IStorageBackend {
     const open = await this.current(ws);
     return open.project ? (open as Open & { project: UmlProject }) : undefined;
   }
+
+  /** The project as it is read now, when it is one in the UML format. Its files are shared: never change them in place. */
+  async projectOf(ws: WorkspaceId): Promise<UmlProject | undefined> { return (await this.uml(ws))?.project; }
 
   // ── Reading ─────────────────────────────────────────────────────────────
 

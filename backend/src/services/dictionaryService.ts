@@ -20,10 +20,9 @@ const getDataDir = () => config.dataDir;
  * Provides functionality for managing data dictionaries
  */
 export class DictionaryService {
-  private _storage?: IStorageBackend;
+  private readonly _storage?: IStorageBackend;
   private get storage(): IStorageBackend {
-    if (!this._storage) this._storage = storageRegistry.getBackend();
-    return this._storage;
+    return this._storage ?? storageRegistry.getBackend();
   }
 
   constructor(

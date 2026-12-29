@@ -249,13 +249,9 @@ async function listPackageYamlFilePaths(packageName: string): Promise<Path[]> {
 // ~160s for 2000 entities. This short-TTL memo collapses those redundant loads
 // to a single read. It is invalidated immediately on any in-process write (via
 // writeSectionsToStorage), and the TTL bounds staleness from external edits
-// (git pull, manual edit, another user) to PACKAGE_CACHE_TTL_MS. Cache in-flight
+// (git pull, manual edit, another user) to `config.packageCacheTtl` (`PACKAGE_CACHE_TTL_MS`). Cache in-flight
 // promises too: whole-model consumers start together on Home and otherwise all
 // parse the same package before the first caller has a value to cache (#217).
-const parsedPackageCacheTtl = Number(process.env.PACKAGE_CACHE_TTL_MS);
-const PACKAGE_CACHE_TTL_MS = Number.isFinite(parsedPackageCacheTtl) && parsedPackageCacheTtl >= 0
-  ? parsedPackageCacheTtl
-  : 30_000;
 interface PackageCacheEntry {
   model?: PackageModel;
   expires?: number;
@@ -300,7 +296,7 @@ export async function loadPackage(packageName: string): Promise<PackageModel> {
     if (_packageCache.get(packageName) === entry) {
       _packageCache.set(packageName, {
         model,
-        expires: Date.now() + PACKAGE_CACHE_TTL_MS,
+        expires: Date.now() + config.packageCacheTtl,
       });
     }
     return model;

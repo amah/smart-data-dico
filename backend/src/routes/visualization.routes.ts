@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getGraphData, getImpactAnalysis, getLineage } from '../controllers/serviceController.js';
-import { deleteSystem, getBehaviors, getChanges, getClassifier, getDiagramModel, getPackageOverview, getStereotypeDefinitions, getSystemModel, patchClassifier, patchElement, postSystemElement } from '../controllers/umlController.js';
+import { deleteSystem, getBehaviors, getClassifier, getDiagramModel, getPackageOverview, getStereotypeDefinitions, getSystemModel, patchClassifier, patchElement, postSystemElement } from '../controllers/umlController.js';
+import { getChanges } from '../controllers/changesController.js';
 import { diagramController } from '../controllers/diagramController.js';
 import { UserRole } from '../middleware/auth.js';
 import { authorizeJwt } from '../middleware/jwtAuth.js';
