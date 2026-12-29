@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { useState } from 'react';
@@ -52,9 +52,9 @@ describe('useEntityInUrl', () => {
     const { onFocus, settle } = setup('/diagram');
     settle();
     await userEvent.click(screen.getByText('open User'));
-    expect(shown()).toBe('User ?entity=users/User');
+    await waitFor(() => expect(shown()).toBe('User ?entity=users/User'));
     await userEvent.click(screen.getByText('open edge'));
-    expect(shown()).toBe('r ');
+    await waitFor(() => expect(shown()).toBe('r '));
     expect(onFocus).not.toHaveBeenCalled();
   });
 
@@ -62,9 +62,9 @@ describe('useEntityInUrl', () => {
     const { settle } = setup('/diagram?entity=users/User');
     settle();
     await userEvent.click(screen.getByText('go to Order'));
-    expect(shown()).toBe('Order ?entity=orders/Order');
+    await waitFor(() => expect(shown()).toBe('Order ?entity=orders/Order'));
     await userEvent.click(screen.getByText('nothing open'));
-    expect(shown()).toBe('none ');
+    await waitFor(() => expect(shown()).toBe('none '));
   });
 
   it('ignores an entity that is not in the diagram', () => {
