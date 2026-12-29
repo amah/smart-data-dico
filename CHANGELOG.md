@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-29
+
+**Before you upgrade a server** (`PROFILE=team` or `server`): set `JWT_SECRET`, add accounts, and give
+scripts a login, see Security below. On your own computer nothing is needed. Projects in the earlier
+format open as before; convert them when you want to.
+
 ### Added
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
@@ -66,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
-- **The Docker image** can be built again, runs Node 24 and has Git, so versions work in it.
+- **The Docker image** is built like the npm package, runs Node 24 and has Git, so versions work in it.
 - **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
   with accounts.
 - **Buttons without their icon** on the actions, events and state machine tabs, and a false warning
