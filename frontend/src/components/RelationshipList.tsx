@@ -51,7 +51,6 @@ interface RelationshipListProps {
   entityUuid: string;
   entityName: string;
   serviceName: string;
-  onRelationshipUpdated?: () => void;
 }
 
 type EntityLookup = Record<string, { name: string; service: string }>;
@@ -62,7 +61,6 @@ const RelationshipList = ({
   entityUuid,
   entityName,
   serviceName,
-  onRelationshipUpdated,
 }: RelationshipListProps) => {
   const [searchTerm, setSearchTerm] = useState('');
   const { allColumns } = useStereotypeMetadata('relationship');
@@ -110,8 +108,7 @@ const RelationshipList = ({
   ) => {
     const updated = updater(rel);
     await model().save('associations.save', [packageOf.get(rel.uuid) ?? serviceName, rel.uuid, updated]);
-    onRelationshipUpdated?.();
-  }, [packageOf, serviceName, onRelationshipUpdated]);
+  }, [packageOf, serviceName]);
 
   // Prune stale uuids so the header checkbox tri-state stays accurate
   // when relationships are removed (by this action or another client).
@@ -150,11 +147,10 @@ const RelationshipList = ({
         console.error(`Bulk delete: ${failed}/${n} relationships failed`);
       }
       setSelection(new Set());
-      onRelationshipUpdated?.();
     } finally {
       setBulkSaving(false);
     }
-  }, [selection, packageOf, serviceName, onRelationshipUpdated]);
+  }, [selection, packageOf, serviceName]);
 
   const filtered = useMemo(() => {
     const needle = searchTerm.trim().toLowerCase();

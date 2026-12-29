@@ -6,8 +6,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { server } from '../../test/setup';
 import MetamodelPage from '../MetamodelPage';
 
-const run = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../kernel/useCommand', () => ({ useCommand: () => run }));
 
 const ddd = {
   name: 'ddd', label: 'DDD', extends: ['uml'], builtIn: true, active: false, content: 'name: ddd\n',
@@ -19,7 +17,6 @@ let saved: { name: unknown; content: string } | null;
 beforeEach(() => {
   applied = [];
   saved = null;
-  run.mockClear();
   server.use(
     http.get('/api/metamodel', () => HttpResponse.json({ data: {
       uml: { name: 'uml', version: '2.5.1', metaclasses: [{ name: 'Class', specializes: 'Classifier', description: 'Objects.', storedAs: 'entities', stereotypeTarget: 'entity' }] },
@@ -42,13 +39,12 @@ describe('MetamodelPage', () => {
     expect(within(table).getByRole('row', { name: /Class.*entities/ })).toBeInTheDocument();
   });
 
-  it('applies a built-in profile and refreshes the stereotypes', async () => {
+  it('applies a built-in profile', async () => {
     await userEvent.click(await screen.findByRole('button', { name: /DDD/ }));
     expect(screen.getByRole('table', { name: 'Stereotypes of DDD' })).toHaveTextContent('«Aggregate Root»');
     expect(screen.getByLabelText(/read-only/)).toHaveAttribute('readonly');
     await userEvent.click(screen.getByRole('button', { name: 'Apply to this project' }));
     expect(await screen.findByRole('button', { name: 'Stop applying' })).toBeInTheDocument();
-    expect(run).toHaveBeenCalledWith('data-dictionary.stereotype.loadAll');
   });
 
   it('keeps the text and shows why when a new profile is refused, then saves it', async () => {

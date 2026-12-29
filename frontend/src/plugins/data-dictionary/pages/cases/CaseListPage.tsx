@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from '../../../../navigation';
 import TableHeader from '../../../../components/TableHeader';
 import { Button, DataTable, EmptyState, TOOL_BUTTON, type ColumnDef } from '../../../../components/ui';
-import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import { useService } from '../../../../kernel/useService';
+import { useAnswer } from '../../../../model/hooks';
 import type { Case } from '../../../../types';
-import { loadEntities } from '../../components/cases/caseEntities';
-import type { CaseService } from '../../services/CaseService';
+import { useCaseEntities } from '../../components/cases/caseEntities';
 
 interface Row extends Case {
   roots: string;
@@ -23,19 +21,12 @@ const COLUMNS: ColumnDef<Row>[] = [
 ];
 
 export default function CaseListPage() {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
   const navigate = useNavigate();
-  const [cases, setCases] = useState<Case[] | null>(null);
-  const [names, setNames] = useState<Map<string, string>>(new Map());
-  const [problem, setProblem] = useState('');
+  const { answer: cases, refusal, refresh } = useAnswer('cases.all', []);
+  const { entities } = useCaseEntities();
+  const names = useMemo(() => new Map((entities ?? []).map((e) => [e.uuid, e.name])), [entities]);
+  const problem = cases ? '' : refusal?.reason;
   const [search, setSearch] = useState('');
-
-  const load = useCallback(() => {
-    setProblem('');
-    caseService.getAll().then(setCases).catch(() => setProblem('Check that the server is running.'));
-    loadEntities().then((all) => setNames(new Map(all.map((e) => [e.uuid, e.name])))).catch(() => {});
-  }, [caseService]);
-  useEffect(load, [load]);
 
   const rows = useMemo(() => (cases ?? []).map((c): Row => ({
     ...c,
@@ -52,7 +43,7 @@ export default function CaseListPage() {
       <TableHeader title="Cases" shown={cases ? shown.length : undefined} total={cases?.length} search={search} onSearch={setSearch}>
         <Button variant="primary" icon="plus" className={TOOL_BUTTON} title="New case" onClick={create}><span className="max-sm:sr-only">New case</span></Button>
       </TableHeader>
-      {problem ? <EmptyState kind="error" title="The cases could not be loaded" message={problem} action={{ label: 'Try again', onClick: load }} />
+      {problem ? <EmptyState kind="error" title="The cases could not be loaded" message={problem} action={{ label: 'Try again', onClick: () => void refresh() }} />
         : !cases ? <EmptyState kind="loading" message="Loading the cases…" />
           : cases.length === 0 ? <EmptyState icon="eye" title="No cases yet" message="A case shows the part of the model one business activity needs: an entity such as Order, what it is made of, and what you add to it." action={{ label: 'New case', onClick: create }} />
             : (

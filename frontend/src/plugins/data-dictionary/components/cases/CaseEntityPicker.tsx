@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { loadEntities, type FlatEntity } from './caseEntities';
+import { useState } from 'react';
+import { useCaseEntities, type FlatEntity } from './caseEntities';
 
 interface CaseEntityPickerProps {
   selected: string[];
@@ -7,14 +7,10 @@ interface CaseEntityPickerProps {
 }
 
 export default function CaseEntityPicker({ selected, onChange }: CaseEntityPickerProps) {
-  const [entities, setEntities] = useState<FlatEntity[]>([]);
+  const { entities: known, hasFailed } = useCaseEntities();
+  const entities = known ?? [];
   const [search, setSearch] = useState('');
-  const [hasFailed, setHasFailed] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    loadEntities().then(setEntities).catch(() => setHasFailed('yes')).finally(() => setLoading(false));
-  }, []);
+  const loading = !known && !hasFailed;
 
   const toggle = (uuid: string) => {
     if (selected.includes(uuid)) {

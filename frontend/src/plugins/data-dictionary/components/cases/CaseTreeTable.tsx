@@ -26,7 +26,6 @@ interface Props {
   /** What the case says about its paths, for the annotations. */
   said?: CaseNode[];
   /** Called after a metadata value is saved, so the parent can re-resolve. */
-  onMetadataUpdated?: () => void;
   onMetadataFailed?: (entityName: string) => void;
   /** Add an entity to the case, or take it out. Absent when the case can't be changed. */
   onScope?: (node: ResolvedNode, isWanted: boolean) => void;
@@ -48,7 +47,7 @@ const flipped = (set: Set<string>, path: string) => {
   return next;
 };
 
-export default function CaseTreeTable({ nodes, said, onMetadataUpdated, onMetadataFailed, onScope, changed, children, actions = [] }: Props) {
+export default function CaseTreeTable({ nodes, said, onMetadataFailed, onScope, changed, children, actions = [] }: Props) {
   const tree = useMemo(() => buildTree(nodes, said), [nodes, said]);
   const nodeByPath = useMemo(() => new Map(nodes.map((n) => [n.path, n])), [nodes]);
   const hasNotes = !!said?.some((n) => n.metadata?.length);
@@ -192,11 +191,10 @@ export default function CaseTreeTable({ nodes, said, onMetadataUpdated, onMetada
     try {
       if (field) await saveAttrMeta(owner.service, owner.entityName, field, name, value);
       else await saveEntityMeta(owner.service, owner.entityName, name, value);
-      onMetadataUpdated?.();
     } catch {
       onMetadataFailed?.(owner.entityName);
     }
-  }, [onMetadataUpdated, onMetadataFailed]);
+  }, [onMetadataFailed]);
 
   const columns = useMemo<ColumnDef<CaseRow>[]>(() => [
     {

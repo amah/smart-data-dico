@@ -18,10 +18,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link, useParams } from '../navigation';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
-import { useService } from '../kernel/useService';
-import { CASE_SERVICE_TOKEN, RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { CaseService } from '../plugins/data-dictionary/services/CaseService';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -59,10 +55,10 @@ interface EntityLookupEntry {
 }
 
 const NO_RELATIONSHIPS: Relationship[] = [];
+const NO_CASES: Case[] = [];
+const NO_RULES: Rule[] = [];
 
 const RelationshipDetailPage = () => {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ '*': string }>();
   const { service, entityName, uuid } = parseParams(params['*'] || '');
 
@@ -79,8 +75,7 @@ const RelationshipDetailPage = () => {
     for (const pkg of packages ?? []) for (const e of pkg.entities ?? []) map[e.uuid] = { name: e.name, service: pkg.name, uuid: e.uuid };
     return map;
   }, [packages]);
-  const [rules, setRules] = useState<Rule[]>([]);
-  const [cases, setCases] = useState<Case[]>([]);
+  const { answer: cases = NO_CASES } = useAnswer('cases.all', []);
   const { allColumns: metaColumns } = useStereotypeMetadata('relationship');
 
   // The same association in the UML model.
@@ -89,22 +84,13 @@ const RelationshipDetailPage = () => {
   const canEdit = useCanEdit();
   const inUml = stereotypeList?.canEdit ? uml?.associations.find(a => a.id === uuid) : undefined;
 
-  useEffect(() => {
-    caseService.getAll().then(setCases).catch(() => setCases([]));
-  }, [caseService]);
-
   const rel = useMemo<Relationship | null>(
     () => rels.find(r => r.uuid === uuid) ?? null,
     [rels, uuid],
   );
 
-  // Pull rules for the source entity — then filter to those targeting this rel.
-  useEffect(() => {
-    if (!rel) return;
-    ruleService.getRulesForEntity(rel.source.entity)
-      .then(setRules)
-      .catch(() => setRules([]));
-  }, [rel?.source.entity, ruleService]);
+  // Those of the source entity; the ones about this association are taken from them.
+  const { answer: rules = NO_RULES } = useAnswer('classes.rules', rel ? [rel.source.entity] : undefined);
 
   const saveRelationship = useCallback(async (updater: (r: Relationship) => Relationship) => {
     if (!service || !rel) return;

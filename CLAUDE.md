@@ -62,13 +62,13 @@ Backend is a plain Express app; the framework provides only the FS and git route
 - **Framework routes** (mounted in `src/server.ts`): `/fs` and its alias `/fs/raw` (filesystem via `@hamak/filesystem-server-impl`), `/fs/logical` (our UUID-addressed element API), `/api/git` (git via `@hamak/ui-remote-git-fs-backend`)
 
 ### Frontend — Microkernel Plugin Architecture
-The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered in `src/kernel/bootstrap.ts` and contribute services, commands and reducers; **page routes are all declared in `src/App.tsx`**, not in the plugins. A plugin's `dependsOn` must list every plugin whose DI token it resolves (enforced by `src/__tests__/plugin-dependency-graph.test.ts`).
+The frontend uses the `@hamak/app-framework` microkernel. Plugins are registered in `src/kernel/bootstrap.ts` and contribute services, commands and reducers. Commands are only for what our own server does (databases, versions, imports from SQL); what reads or changes the model is an operation in `src/model/`. **Page routes are all declared in `src/App.tsx`**, not in the plugins. A plugin's `dependsOn` must list every plugin whose DI token it resolves (enforced by `src/__tests__/plugin-dependency-graph.test.ts`).
 
 - **store** — Redux store; the answers of `src/model/` are kept in it
 - **store-fs** — filesystem-backed store over the `dictionaries` workspace (depends on `store`, `remote-fs`)
 - **shell** — Layout/theming, synced with DaisyUI themes
 - **auth** — Authentication wrapping existing `authApi`, session restore
-- **data-dictionary** — Package/entity/case/rule/action/state-machine pages, services and slices
+- **data-dictionary** — Package/entity/case/rule/action/state-machine pages, and the commands of our server
 - **visualization** — Diagrams (Cytoscape.js)
 - **search** — Search and flat views
 - **remote-fs** — filesystem client for backend `/fs`

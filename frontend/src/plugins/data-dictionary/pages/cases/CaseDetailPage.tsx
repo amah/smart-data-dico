@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '../../../../navigation';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
 import { Button, EmptyState, HeaderToolsPlace, PageHeader, TOOL_BUTTON } from '../../../../components/ui';
-import { CASE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import { useCommand } from '../../../../kernel/useCommand';
-import { useService } from '../../../../kernel/useService';
+import { model } from '../../../../model/access';
+import { useAnswer } from '../../../../model/hooks';
 import type { CaseNode, ResolvedCase, ResolvedNode } from '../../../../types';
 import CaseScopeMenu from '../../components/cases/CaseScopeMenu';
 import CaseTreeTable from '../../components/cases/CaseTreeTable';
 import { isIn, isOut, scopeFor } from '../../components/cases/caseTree';
-import type { CaseService } from '../../services/CaseService';
 
 type Said = Pick<CaseNode, 'traverse' | 'exclude' | 'metadata'>;
 
@@ -30,38 +28,21 @@ export default function CaseDetailPage() {
 }
 
 function CaseDetail({ id }: { id: string }) {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const run = useCommand();
   const navigate = useNavigate();
-  const [resolved, setResolved] = useState<ResolvedCase | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { answer: resolved, refusal, refresh } = useAnswer('cases.resolved', [id]);
+  const isGone = refusal?.kind === 'missing';
+  const problem = isGone ? 'There is no such case. It may have been deleted.' : refusal && !resolved ? refusal.reason : null;
   const [notice, setNotice] = useState<Notice | null>(null);
+  useEffect(() => setNotice(null), [id]);
   const [changed, setChanged] = useState<{ path: string }>();
   const [tools, setTools] = useState<HTMLElement | null>(null);
-
-  /** Shows the case as it is now. Answers can come in another order than the questions: only the last one counts. */
-  const asked = useRef(0);
-  const show = useCallback(async (): Promise<ResolvedCase> => {
-    const mine = ++asked.current;
-    const next = await caseService.resolve(id);
-    if (mine === asked.current) setResolved(next);
-    return next;
-  }, [id, caseService]);
-
-  const load = useCallback(() => {
-    setProblem(null);
-    setResolved(null);
-    setNotice(null);
-    show().catch((e) => setProblem(e?.response?.status === 404 ? 'There is no such case. It may have been deleted.' : 'The case could not be loaded. Check that the server is running.'));
-  }, [show]);
-  useEffect(load, [load]);
 
   /** Save what the case says about a path, and show what that changes. */
   const say = async (path: string, change: Said, done: (next: ResolvedCase) => string) => {
     const { path: _, ...before }: CaseNode = resolved?.nodes?.find((n) => n.path === path) ?? { path };
     try {
-      await caseService.upsertNode(id, { path, ...before, ...change });
-      const next = await show();
+      await model().save('cases.saveNode', [id, { path, ...before, ...change }]);
+      const next = await model().read('cases.resolved', [id]);
       setChanged({ path });
       const undo = Object.fromEntries(Object.keys(change).map((key) => [key, before[key as keyof Said]]));
       setNotice({ text: done(next), action: { label: 'Undo', run: () => void say(path, undo, () => 'Undone.') } });
@@ -82,7 +63,7 @@ function CaseDetail({ id }: { id: string }) {
   const remove = async () => {
     if (!window.confirm(`Delete the case "${resolved?.name}"? The entities in it stay.`)) return;
     try {
-      await run('data-dictionary.case.delete', { id });
+      await model().save('cases.delete', [id]);
       navigate('/cases');
     } catch {
       setNotice({ isProblem: true, text: 'The case could not be deleted.', action: { label: 'Try again', run: () => void remove() } });
@@ -109,7 +90,7 @@ function CaseDetail({ id }: { id: string }) {
         tools={<div ref={setTools} className="flex items-center gap-1.5 min-w-0 flex-1" />}
       />
       <HeaderToolsPlace value={tools}>
-        {problem ? <EmptyState kind="error" title="No case to show" message={problem} action={{ label: 'Try again', onClick: load }} />
+        {problem ? <EmptyState kind="error" title="No case to show" message={problem} action={{ label: 'Try again', onClick: () => void refresh() }} />
           : !resolved ? <EmptyState kind="loading" message="Loading the case…" />
             : (
               <CaseTreeTable
@@ -119,7 +100,6 @@ function CaseDetail({ id }: { id: string }) {
                 changed={changed}
                 onScope={scope}
                 actions={[{ label: 'Edit the case', run: () => navigate(`/cases/${id}/edit`) }, { label: 'Delete the case', run: () => void remove() }]}
-                onMetadataUpdated={() => { show().catch(() => {}); }}
                 onMetadataFailed={(name) => setNotice({ isProblem: true, text: `The value for ${name} could not be saved.` })}
               >
                 <CaseScopeMenu

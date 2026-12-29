@@ -22,9 +22,6 @@ import { Link, useParams } from '../navigation';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import OrmMappingSection from '../components/OrmMappingSection';
-import { useService } from '../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { RuleService } from '../plugins/data-dictionary/services/RuleService';
 import {
   useStereotypeMetadata,
   getMetadataValue,
@@ -56,9 +53,9 @@ import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { appliedOf, titleOf } from '../utils/classifierForm';
 
 const NO_RELATIONSHIPS: Relationship[] = [];
+const NO_RULES: Rule[] = [];
 
 const AttributeDetailPage = () => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const params = useParams<{ '*': string }>();
   const { service, entityName, attributeName } = parseParams(params['*'] || '');
 
@@ -68,19 +65,14 @@ const AttributeDetailPage = () => {
   // The page stays with what it has when it can't be read again.
   const stale = !!entity && !!refusal;
   const { answer: rels = NO_RELATIONSHIPS } = useAnswer('associations.ofPackage', service ? [service] : undefined);
-  const [rules, setRules] = useState<Rule[]>([]);
+  // Rules, for "Used by".
+  const { answer: rules = NO_RULES } = useAnswer('classes.rules', entity ? [entity.uuid] : undefined);
   const { allColumns: metaColumns } = useStereotypeMetadata('attribute');
 
   // The same attribute in the UML model.
   const { list: stereotypeList, failed: listFailed } = useStereotypeList();
   const { detail: uml, failed: umlFailed } = useUmlClassifier(service, entity?.name, undefined);
   const canEdit = useCanEdit();
-
-  // Rules, for "Used by".
-  useEffect(() => {
-    if (!entity?.uuid) return;
-    ruleService.getRulesForEntity(entity.uuid).then(setRules).catch(() => setRules([]));
-  }, [entity?.uuid, ruleService]);
 
   const attribute = useMemo<Attribute | null>(
     () => entity?.attributes.find(a => a.name === attributeName) ?? null,

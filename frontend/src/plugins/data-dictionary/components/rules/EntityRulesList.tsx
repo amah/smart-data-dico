@@ -11,8 +11,6 @@ interface EntityRulesListProps {
   attributes: Attribute[];
   /** All rules touching the entity. */
   rules: Rule[];
-  /** Called after a rule is created / edited / deleted so the parent can refetch. */
-  onRulesChanged?: () => void;
 }
 
 const severityRank: Record<RuleSeverityValue, number> = { error: 0, warning: 1, info: 2 };
@@ -45,7 +43,6 @@ const EntityRulesList = ({
   entityName,
   attributes,
   rules,
-  onRulesChanged,
 }: EntityRulesListProps) => {
   const [editorRule, setEditorRule] = useState<Rule | null>(null);
   const [creating, setCreating] = useState(false);
@@ -88,7 +85,6 @@ const EntityRulesList = ({
   const handleEditorSaved = () => {
     setEditorRule(null);
     setCreating(false);
-    onRulesChanged?.();
   };
 
   return (

@@ -88,30 +88,9 @@ describe('runCommand — pre-bootstrap guard (source verified)', () => {
 
 // ── Type-narrowing — compile-time coverage ────────────────────────────────
 describe('CommandMap — type-level coverage (compile-time)', () => {
-  it('CommandOutput<"search.search"> is not `any` (type-level check)', () => {
-    type SearchResult = CommandOutput<'search.search'>;
-    expectTypeOf<SearchResult>().not.toBeAny();
-  });
-
-  it('CommandOutput<"data-dictionary.stereotype.loadAll"> extends array type', () => {
-    type LoadAllResult = CommandOutput<'data-dictionary.stereotype.loadAll'>;
-    expectTypeOf<LoadAllResult>().toMatchTypeOf<unknown[]>();
-  });
-
-  it('CommandOutput<"data-dictionary.integrity.getReport"> has the IntegrityReport shape', () => {
-    type ReportResult = CommandOutput<'data-dictionary.integrity.getReport'>;
-    // The type is IntegrityReport which is an object type, not void/primitive
-    expectTypeOf<ReportResult>().not.toBeAny();
-  });
-
-  it('CommandName covers all 19 command names', () => {
-    // If this file compiles, all 19 CommandName literals are correctly typed.
-    // We verify a sample: the type assignment is a compile-time guard.
-    const n1: CommandName = 'data-dictionary.stereotype.loadAll';
-    const n2: CommandName = 'search.search';
-    const n3: CommandName = 'data-dictionary.quality.getReport';
-    expect(n1).toBe('data-dictionary.stereotype.loadAll');
-    expect(n2).toBe('search.search');
-    expect(n3).toBe('data-dictionary.quality.getReport');
+  it('has the output of a command, and its name', () => {
+    expectTypeOf<CommandOutput<'data-dictionary.import-export.commitSqlDdl'>>().not.toBeAny();
+    const name: CommandName = 'data-dictionary.import-export.commitSqlDdl';
+    expect(name).toContain('import-export');
   });
 });

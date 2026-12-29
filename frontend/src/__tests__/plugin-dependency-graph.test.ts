@@ -26,15 +26,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { bootstrapApplication, host } from '../kernel/bootstrap';
 import {
   STORE_FS_TOKEN,
-  STEREOTYPE_SERVICE_TOKEN,
-  INTEGRITY_SERVICE_TOKEN,
   DIFF_SERVICE_TOKEN,
   IMPORT_EXPORT_SERVICE_TOKEN,
   GIT_SERVICE_TOKEN,
   PUBLISH_SERVICE_TOKEN,
-  CASE_SERVICE_TOKEN,
-  RULE_SERVICE_TOKEN,
-  SEARCH_SERVICE_TOKEN,
   AI_SERVICE_TOKEN,
   AUTH_SERVICE_TOKEN,
 } from '../kernel/tokens';
@@ -201,18 +196,6 @@ describe("plugin DI tokens — each plugin's actual resolves succeed", () => {
 
   // ── data-dictionary ───────────────────────────────────────────────────────
 
-  it('data-dictionary → STEREOTYPE_SERVICE_TOKEN is non-null', () => {
-    const ctx = host.rootActivationCtx!;
-    const value = ctx.resolve(STEREOTYPE_SERVICE_TOKEN);
-    expect(value).toBeTruthy();
-  });
-
-  it('data-dictionary → INTEGRITY_SERVICE_TOKEN is non-null', () => {
-    const ctx = host.rootActivationCtx!;
-    const value = ctx.resolve(INTEGRITY_SERVICE_TOKEN);
-    expect(value).toBeTruthy();
-  });
-
   it('data-dictionary → DIFF_SERVICE_TOKEN is non-null', () => {
     const ctx = host.rootActivationCtx!;
     const value = ctx.resolve(DIFF_SERVICE_TOKEN);
@@ -225,29 +208,9 @@ describe("plugin DI tokens — each plugin's actual resolves succeed", () => {
     expect(value).toBeTruthy();
   });
 
-  it('data-dictionary → CASE_SERVICE_TOKEN is non-null', () => {
-    const ctx = host.rootActivationCtx!;
-    const value = ctx.resolve(CASE_SERVICE_TOKEN);
-    expect(value).toBeTruthy();
-  });
-
-  it('data-dictionary → RULE_SERVICE_TOKEN is non-null', () => {
-    const ctx = host.rootActivationCtx!;
-    const value = ctx.resolve(RULE_SERVICE_TOKEN);
-    expect(value).toBeTruthy();
-  });
-
   it('data-dictionary → PUBLISH_SERVICE_TOKEN is non-null', () => {
     const ctx = host.rootActivationCtx!;
     const value = ctx.resolve(PUBLISH_SERVICE_TOKEN);
-    expect(value).toBeTruthy();
-  });
-
-  // ── search ────────────────────────────────────────────────────────────────
-
-  it('search → SEARCH_SERVICE_TOKEN is non-null', () => {
-    const ctx = host.rootActivationCtx!;
-    const value = ctx.resolve(SEARCH_SERVICE_TOKEN);
     expect(value).toBeTruthy();
   });
 
@@ -294,10 +257,6 @@ describe("plugin DI tokens — each plugin's actual resolves succeed", () => {
     expect(ctx.resolve(STORE_MANAGER_TOKEN)).toBe(ctx.resolve(STORE_MANAGER_TOKEN));
   });
 
-  it('SEARCH_SERVICE_TOKEN resolves to the same singleton on repeated calls', () => {
-    const ctx = host.rootActivationCtx!;
-    expect(ctx.resolve(SEARCH_SERVICE_TOKEN)).toBe(ctx.resolve(SEARCH_SERVICE_TOKEN));
-  });
 });
 
 // ---------------------------------------------------------------------------

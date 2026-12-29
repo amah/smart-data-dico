@@ -7,25 +7,19 @@
  * One row above the diagram has the path, the kind of diagram and its controls:
  * those are drawn by the diagrams themselves, through HeaderTools.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useParams, useSearchParams } from '../navigation';
 import Breadcrumbs from '../components/Breadcrumbs';
 import DiagramViewer from '../components/CytoscapeGraph/DiagramViewer';
 import { HeaderToolsPlace, PageHeader } from '../components/ui';
-import { CASE_SERVICE_TOKEN } from '../kernel/tokens';
-import { useService } from '../kernel/useService';
-import type { CaseService } from '../plugins/data-dictionary/services/CaseService';
+import { useAnswer } from '../model/hooks';
 
 export default function VisualizationPage() {
   const { service } = useParams<{ service?: string }>();
   const [searchParams] = useSearchParams();
   const caseId = searchParams.get('case') || searchParams.get('perspective') || undefined;
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const [caseName, setCaseName] = useState('');
-  useEffect(() => {
-    setCaseName('');
-    if (caseId) caseService.getById(caseId).then((c) => setCaseName(c.name)).catch(() => setCaseName('Case'));
-  }, [caseId, caseService]);
+  const { answer, refusal } = useAnswer('cases.one', caseId ? [caseId] : undefined);
+  const caseName = answer?.name ?? (refusal ? 'Case' : '');
   const [tools, setTools] = useState<HTMLElement | null>(null);
 
   return (

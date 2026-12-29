@@ -6,7 +6,7 @@
  */
 import type {
   Action, Case, CaseNode, DiagramLayout, Documentation, DocumentationChunk, Entity, Event, ImpactAnalysis, LineageResult,
-  MetadataEntry, Package, Relationship, ResolvedCase, ReviewComment, Rule, StateMachine, Stereotype, StereotypeTarget,
+  MetadataEntry, Package, Relationship, ResolvedCase, ReviewComment, Rule, SearchResult, StateMachine, Stereotype, StereotypeTarget,
 } from '../types';
 import type { BehaviorList } from '../types/behaviors';
 import type { Bookmarks, BookmarkTarget } from '../types/bookmarks';
@@ -17,15 +17,18 @@ import type { SearchIndexHealth, SearchSuggestHit } from '../types/search';
 import type { SystemElementInput, SystemModel } from '../types/system';
 import type { ClassifierDetail, ClassifierPatch, DiagramModel, PackageOverview, StereotypeList, StereotypePatch } from '../types/uml';
 import type { DocumentationFilters, DocumentationInput } from '../plugins/data-dictionary/services/DocumentationService';
-import type { QualityReport } from '../plugins/data-dictionary/services/ImportExportService';
+import type { ImportResponse, QualityReport } from '../plugins/data-dictionary/services/ImportExportService';
 import type { IntegrityReport } from '../plugins/data-dictionary/services/IntegrityService';
 import type { RuleListFilters } from '../plugins/data-dictionary/services/RuleService';
+import type { SearchFilters } from '../plugins/search/services/SearchService';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
 import type { DiagramShape } from '../utils/diagramShapes';
 import type { ElementStyle, StyleRule } from '../utils/elementStyle';
 
 /** A class as a page edits it. A package is named by its path, such as `orders` or `orders/billing`. */
 type ClassPlace = [packagePath: string, name: string];
+
+type Imported = NonNullable<ImportResponse['data']>;
 
 export interface Reads {
   // Packages. `path` is below the root package.
@@ -93,11 +96,14 @@ export interface Reads {
   // Worked out from the model
   'integrity.report': () => IntegrityReport;
   'quality.report': (packagePath?: string) => QualityReport;
+  'search.results': (text: string, filters?: SearchFilters) => SearchResult[];
   'search.suggestions': (text: string, limit?: number) => { ready: boolean; hits: SearchSuggestHit[] };
   /** Everything that can be found, for search in the page. */
   'search.records': () => IndexRecord[];
   'search.status': () => SearchIndexHealth;
-  /** What changed in the model between two versions. */
+  'packages.asJsonSchema': (packagePath: string) => unknown;
+  'packages.asMarkdown': (packagePath: string) => string;
+  /** What changed in the model between two versions. The current files are the version ''. */
   'versions.changes': (before: string, after: string) => ModelChanges;
 
   // The person
@@ -110,6 +116,9 @@ export interface Changes {
   // `path` is below the root package
   'packages.add': (data: { name: string; description?: string; type?: string; metadata?: MetadataEntry[] }, rootPackage?: string, path?: string[]) => void;
   'packages.save': (rootPackage: string, path: string[], data: Partial<Package>) => void;
+  /** Adds the classes the text describes. Gives them, with what could not be read. */
+  'packages.importJsonSchema': (packagePath: string, schema: unknown) => Imported;
+  'packages.importSql': (packagePath: string, sql: string) => Imported;
   /** With `withContent`, also when there is something in it. */
   'packages.delete': (rootPackage: string, path: string[], withContent?: boolean) => void;
 

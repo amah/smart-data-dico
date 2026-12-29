@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from '../navigation';
-import { useService } from '../kernel/useService';
-import { STEREOTYPE_SERVICE_TOKEN } from '../kernel/tokens';
-import type { StereotypeService } from '../plugins/data-dictionary/services/StereotypeService';
+import { model } from '../model/access';
+import { useAnswer } from '../model/hooks';
+import { errorTexts } from '../utils/errorText';
 import StereotypeForm from '../components/StereotypeForm';
 import type { Stereotype, StereotypeTarget } from '../types';
-import { useCommand } from '../kernel/useCommand';
 import {
   Button,
   Chip,
@@ -24,79 +23,30 @@ const TARGET_LABELS: Record<StereotypeTarget, string> = {
 
 const VISIBLE_TARGETS: StereotypeTarget[] = ['entity', 'attribute', 'relationship', 'package', 'model'];
 
-export default function StereotypesPage() {
-  const service = useService<StereotypeService>(STEREOTYPE_SERVICE_TOKEN);
-  const run = useCommand();
+const NO_STEREOTYPES: Stereotype[] = [];
+const problemStyle = { margin: '0 0 12px', color: 'var(--danger)' };
 
-  // EPHEMERAL UI state only — modal open / row being edited. Per
-  // patterns.md §1.5 ("Ephemeral UI state … does still use useState").
+export default function StereotypesPage() {
+  const { answer, refusal, refresh } = useAnswer('stereotypes.all', []);
+  const stereotypes = answer ?? NO_STEREOTYPES;
+  const [problem, setProblem] = useState<string | null>(null);
+
   const [showCreate, setShowCreate] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  // FILE IO state — loading / loaded / error — comes from the Store FS
-  // node, NOT from useState. Per patterns.md §2 ("Loading, error, dirty —
-  // never useState").
-  const file = service.useFile();
-  const stereotypes: Stereotype[] = file?.content ?? [];
-  // Cookbook-canonical loading derivation from patterns.md §2 (lines 40-41):
-  //   const loading = file?.state.contentLoading ?? false;
-  // The expression below is the logical-equivalent form that handles the
-  // "no node yet" case correctly:
-  //   const loading = !file || (!file.state.contentLoaded && !file.state.contentLoadError);
-  // Rationale for not consulting `contentLoading`: in this pilot the framework
-  // never mutates that field on our path. There is no GET_REQUEST/GET_COMPLETED
-  // flow because we use the legacy REST shim — we drive Store FS purely via
-  // setFile, which sets `contentLoaded` directly without touching
-  // `contentLoading`. (`contentLoading` is the GET-in-flight flag, set by
-  // the store-sync middleware on rfsActions.ofGetRequest, which this pilot
-  // bypasses per Risk 1.) Including it in the derivation would be
-  // misleading dead weight.
-  const loading = !file || (!file.state.contentLoaded && !file.state.contentLoadError);
-  const loaded = file?.state.contentLoaded ?? false;
-
-  // Hydrate cache on first mount. Subsequent reads come from Store FS via
-  // useFile(). The effect itself is fine — patterns.md only forbids the
-  // useState flags, not the imperative dispatcher.
-  useEffect(() => {
-    // Only fire if we haven't loaded yet (node has not had setFile called
-    // with contentIsPresent: true). This is the Store-FS-native equivalent
-    // of "loaded ?": ask the node, not a ref/useState.
-    if (!loaded) {
-      void run('data-dictionary.stereotype.loadAll').catch(() => {
-        // Error already surfaced via the notification toast (StereotypeService
-        // calls notify('error', …) on failure). No useState<Error> needed.
-      });
-    }
-    // We deliberately run on every mount-with-not-loaded; the imperative
-    // call is idempotent at the service layer and re-fetches under the
-    // pilot's "no debounce" rule (Risk noted in service JSDoc).
-  }, [run, loaded]);
-
-  const handleCreate = async (data: Stereotype) => {
+  const save = async (change: () => Promise<void>, then: () => void) => {
+    setProblem(null);
     try {
-      await run('data-dictionary.stereotype.create', { data });
-      setShowCreate(false);
-    } catch {
-      // Notify-via-service path handles this via the command handler.
+      await change();
+      then();
+    } catch (e) {
+      setProblem(errorTexts(e, 'The stereotype could not be saved.').join(' '));
     }
   };
-
-  const handleUpdate = async (data: Stereotype) => {
-    try {
-      await run('data-dictionary.stereotype.update', { id: data.id, data });
-      setEditingId(null);
-    } catch {
-      // Same comment as handleCreate.
-    }
-  };
-
+  const handleCreate = (data: Stereotype) => save(() => model().save('stereotypes.add', [data]), () => setShowCreate(false));
+  const handleUpdate = (data: Stereotype) => save(() => model().save('stereotypes.save', [data.id, data]), () => setEditingId(null));
   const handleDelete = async (id: string) => {
-    if (!confirm(`Delete stereotype "${id}"?`)) return;
-    try {
-      await run('data-dictionary.stereotype.delete', { id });
-    } catch {
-      // Same comment as handleCreate.
-    }
+    if (confirm(`Delete stereotype "${id}"?`)) await save(() => model().save('stereotypes.delete', [id]), () => {});
   };
 
   const knownDomains = Array.from(
@@ -129,13 +79,12 @@ export default function StereotypesPage() {
     }));
   })();
 
-  if (loading) {
+  if (!answer && refusal) {
+    return <EmptyState kind="error" title="The stereotypes could not be loaded" message={refusal.reason} action={{ label: 'Try again', onClick: () => void refresh() }} />;
+  }
+  if (!answer) {
     return <EmptyState kind="loading" message="Loading stereotypes…" />;
   }
-
-  // errorMessage is from contentLoadError on the node. The notification
-  // toast handles user-facing error display; the page renders no inline
-  // banner — toasts replace the legacy red banner that used useState<Error>.
 
   return (
     <div className="flex flex-col min-h-0" style={{ flex: 1, gap: 12 }}>
@@ -173,6 +122,7 @@ export default function StereotypesPage() {
         </Button>
       </Toolbar>
 
+      {problem && !showCreate && !editingId && <p role="alert" style={problemStyle}>{problem}</p>}
       {groupedByDomain.length === 0 && (
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}>
           No stereotypes defined yet.
@@ -237,7 +187,8 @@ export default function StereotypesPage() {
         </section>
       ))}
 
-      <Modal open={showCreate} title="Create Stereotype" onClose={() => setShowCreate(false)} width={640}>
+      <Modal open={showCreate} title="Create Stereotype" onClose={() => { setShowCreate(false); setProblem(null); }} width={640}>
+        {problem && <p role="alert" style={problemStyle}>{problem}</p>}
         <StereotypeForm
           knownDomains={knownDomains}
           onSubmit={handleCreate}
@@ -245,7 +196,8 @@ export default function StereotypesPage() {
         />
       </Modal>
 
-      <Modal open={!!editingId} title="Edit Stereotype" onClose={() => setEditingId(null)} width={640}>
+      <Modal open={!!editingId} title="Edit Stereotype" onClose={() => { setEditingId(null); setProblem(null); }} width={640}>
+        {problem && <p role="alert" style={problemStyle}>{problem}</p>}
         {editingId && (
           <StereotypeForm
             initialValues={stereotypes.find((s) => s.id === editingId)}

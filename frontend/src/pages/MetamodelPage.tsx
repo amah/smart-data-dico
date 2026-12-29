@@ -5,7 +5,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from '../navigation';
 import { Button, Chip, EmptyState, Toolbar } from '../components/ui';
-import { useCommand } from '../kernel/useCommand';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import type { MetamodelProfile } from '../types/metamodel';
@@ -39,7 +38,6 @@ const cell: CSSProperties = { padding: '6px 10px', textAlign: 'left', verticalAl
 const NO_ANSWER = 'The server could not be reached. Try again.';
 
 export default function MetamodelPage() {
-  const run = useCommand();
   const { answer: metamodel, refusal } = useAnswer('profiles.all', []);
   const [selected, setSelected] = useState<string>(CORE);
   const [draft, setDraft] = useState<string | null>(null); // edited text, null when untouched
@@ -61,8 +59,6 @@ export default function MetamodelPage() {
       await action();
       setDraft(null);
       setSelected(then);
-      // The Stereotypes page keeps its list; a failure there shows its own message.
-      await run('data-dictionary.stereotype.loadAll').catch(() => {});
     } catch (e) {
       setErrors(errorTexts(e, NO_ANSWER));
     } finally {

@@ -30,14 +30,6 @@ const NEW_FILES = [
     'store',
     'storeFsPlugin.ts',
   ),
-  path.join(
-    FRONTEND,
-    'src',
-    'plugins',
-    'data-dictionary',
-    'services',
-    'StereotypeService.ts',
-  ),
   path.join(FRONTEND, 'src', 'kernel', 'useService.ts'),
   path.join(
     FRONTEND,
@@ -48,12 +40,6 @@ const NEW_FILES = [
   ),
 ];
 
-const STEREOTYPES_PAGE = path.join(
-  FRONTEND,
-  'src',
-  'pages',
-  'StereotypesPage.tsx',
-);
 
 function readLinesOf(file: string): string[] {
   return fs.readFileSync(file, 'utf8').split('\n');
@@ -88,36 +74,6 @@ describe('#166 acceptance #13 — banned useState patterns', () => {
     },
   );
 
-  it('StereotypesPage.tsx has no useState<(boolean|Error|string \\| null)>(...) beyond allowed showCreate/editingId', () => {
-    const lines = readLinesOf(STEREOTYPES_PAGE);
-    // Match INVOCATIONS (the trailing `(` is required) so prose
-    // references in comments don't false-positive.
-    const banned = /useState<\s*(boolean|Error|string\s*\|\s*null)\s*>\s*\(/;
-    const allowlist = /(showCreate|editingId)/;
-
-    const hits: Array<{ line: number; text: string }> = [];
-    for (let i = 0; i < lines.length; i++) {
-      const raw = lines[i];
-      const codeOnly = raw.replace(/\/\/.*$/, '');
-      if (!banned.test(codeOnly)) continue;
-      if (allowlist.test(codeOnly)) continue;
-      hits.push({ line: i + 1, text: raw });
-    }
-    expect(
-      hits,
-      `Disallowed useState declarations in StereotypesPage.tsx:\n${JSON.stringify(hits, null, 2)}`,
-    ).toEqual([]);
-  });
-
-  it('StereotypesPage.tsx is migrated: imports useService and STEREOTYPE_SERVICE_TOKEN; no stereotypeApi direct import', () => {
-    const content = fs.readFileSync(STEREOTYPES_PAGE, 'utf8');
-    expect(content).toMatch(/from\s+['"]\.\.\/kernel\/useService['"]/);
-    expect(content).toMatch(/STEREOTYPE_SERVICE_TOKEN/);
-    // Page must NOT import stereotypeApi from services/api anymore.
-    expect(content).not.toMatch(
-      /import\s+\{[^}]*stereotypeApi[^}]*\}\s+from\s+['"][^'"]*services\/api['"]/,
-    );
-  });
 });
 
 describe('#166 — kernel/bootstrap registration', () => {
@@ -137,26 +93,14 @@ describe('#166 — kernel/bootstrap registration', () => {
     expect(storeFsBlock![0]).toMatch(/['"]remote-fs['"]/);
   });
 
-  it('bootstrap.ts data-dictionary plugin dependsOn includes store-fs', () => {
-    const bootstrap = fs.readFileSync(
-      path.join(FRONTEND, 'src', 'kernel', 'bootstrap.ts'),
-      'utf8',
-    );
-    const block = bootstrap.match(
-      /registerPlugin\(\s*['"]data-dictionary['"][^]*?\)\s*;/,
-    );
-    expect(block).not.toBeNull();
-    expect(block![0]).toMatch(/['"]store-fs['"]/);
-  });
 });
 
 describe('#166 — tokens', () => {
-  it('tokens.ts exports STORE_FS_TOKEN and STEREOTYPE_SERVICE_TOKEN', () => {
+  it('tokens.ts exports STORE_FS_TOKEN', () => {
     const content = fs.readFileSync(
       path.join(FRONTEND, 'src', 'kernel', 'tokens.ts'),
       'utf8',
     );
     expect(content).toMatch(/export\s+const\s+STORE_FS_TOKEN\s*=/);
-    expect(content).toMatch(/export\s+const\s+STEREOTYPE_SERVICE_TOKEN\s*=/);
   });
 });

@@ -1,26 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { Core } from 'cytoscape';
-import { useService } from '../../kernel/useService';
-import { CASE_SERVICE_TOKEN } from '../../kernel/tokens';
-import type { CaseService } from '../../plugins/data-dictionary/services/CaseService';
-import type { ResolvedCase } from '../../types';
+import { useAnswer } from '../../model/hooks';
 import { setFade } from './fadeLayers';
 
 export function useCytoscapeCaseOverlay(
   cy: Core | null,
   caseId?: string,
 ) {
-  const caseService = useService<CaseService>(CASE_SERVICE_TOKEN);
-  const [resolved, setResolved] = useState<ResolvedCase | null>(null);
-
-  useEffect(() => {
-    if (!caseId) {
-      setResolved(null);
-      return;
-    }
-
-    caseService.resolve(caseId).then(setResolved).catch(() => setResolved(null));
-  }, [caseId, caseService]);
+  const { answer: resolved = null } = useAnswer('cases.resolved', caseId ? [caseId] : undefined);
 
   // Apply the overlay whenever the resolved case or the graph instance changes,
   // and clear it when the case goes away.

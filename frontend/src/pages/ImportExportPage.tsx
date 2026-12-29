@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { useAnswer } from '../model/hooks';
-import { useCommand } from '../kernel/useCommand';
+import { model } from '../model/access';
 import SchemaImportWizard from '../components/SchemaImportWizard';
 import Breadcrumbs from '../components/Breadcrumbs';
 import { PageHeader } from '../components/ui';
 
 export default function ImportExportPage() {
-  const run = useCommand();
   const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>('wizard');
-  const { answer: services = [], refresh } = useAnswer('packages.names', []);
+  const { answer: services = [] } = useAnswer('packages.names', []);
   const [selectedService, setSelectedService] = useState('');
   const [importFormat, setImportFormat] = useState<'json-schema' | 'sql-ddl'>('json-schema');
   const [importText, setImportText] = useState('');
@@ -24,12 +23,12 @@ export default function ImportExportPage() {
       let res;
       if (importFormat === 'json-schema') {
         const schema = JSON.parse(importText);
-        res = await run('data-dictionary.import-export.importJsonSchema', { schema, service: selectedService });
+        res = await model().save('packages.importJsonSchema', [selectedService, schema]);
       } else {
-        res = await run('data-dictionary.import-export.importSqlDdl', { sql: importText, service: selectedService });
+        res = await model().save('packages.importSql', [selectedService, importText]);
       }
-      const count = res.data?.entities?.length || 0;
-      const errors = res.data?.errors || [];
+      const count = res.entities?.length || 0;
+      const errors = res.errors || [];
       setResult({
         type: errors.length > 0 ? 'error' : 'success',
         text: `Imported ${count} entities.${errors.length > 0 ? ` Errors: ${errors.join(', ')}` : ''}`,
@@ -47,11 +46,11 @@ export default function ImportExportPage() {
     setResult(null);
     try {
       if (exportFormat === 'json-schema') {
-        const schema = await run('data-dictionary.import-export.exportJsonSchema', { service: selectedService });
+        const schema = await model().read('packages.asJsonSchema', [selectedService]);
         const blob = new Blob([JSON.stringify(schema, null, 2)], { type: 'application/json' });
         downloadBlob(blob, `${selectedService}-schema.json`);
       } else {
-        const md = await run('data-dictionary.import-export.exportMarkdown', { service: selectedService });
+        const md = await model().read('packages.asMarkdown', [selectedService]);
         const blob = new Blob([md], { type: 'text/markdown' });
         downloadBlob(blob, `${selectedService}-data-dictionary.md`);
       }
@@ -142,8 +141,6 @@ export default function ImportExportPage() {
       {activeTab === 'wizard' && (
         <SchemaImportWizard
           services={services}
-          // The import can have created packages.
-          onComplete={() => { void refresh(); }}
         />
       )}
 

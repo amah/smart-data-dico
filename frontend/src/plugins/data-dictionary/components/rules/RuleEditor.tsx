@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { model } from '../../../../model/access';
 import { useAnswer } from '../../../../model/hooks';
-import { useService } from '../../../../kernel/useService';
-import { RULE_SERVICE_TOKEN } from '../../../../kernel/tokens';
-import type { RuleService } from '../../services/RuleService';
+import { errorText, errorTexts } from '../../../../utils/errorText';
 import type {
   Rule,
   RuleScope,
@@ -50,7 +49,6 @@ const NO_PACKAGES: Package[] = [];
 const NO_STEREOTYPES: Stereotype[] = [];
 
 const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
-  const ruleService = useService<RuleService>(RULE_SERVICE_TOKEN);
   const isNew = rule === null;
   const [name, setName] = useState(rule?.name || '');
   const [description, setDescription] = useState(rule?.description || '');
@@ -162,14 +160,13 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
         metadata: metadata.length > 0 ? metadata : undefined,
       };
       if (isNew) {
-        await ruleService.create(payload);
+        await model().save('rules.add', [payload]);
       } else {
-        await ruleService.update(rule!.uuid, payload);
+        await model().save('rules.save', [rule!.uuid, payload]);
       }
       onSaved();
-    } catch (err: any) {
-      const msg = err?.response?.data?.errors?.join(', ') || err?.response?.data?.message || 'Failed to save rule.';
-      setError(msg);
+    } catch (err) {
+      setError(errorTexts(err, 'Failed to save rule.').join(', '));
     } finally {
       setSaving(false);
     }
@@ -180,10 +177,10 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
     if (!window.confirm(`Delete rule "${rule.name}"? This cannot be undone.`)) return;
     setSaving(true);
     try {
-      await ruleService.delete(rule.uuid);
+      await model().save('rules.delete', [rule.uuid]);
       onSaved();
-    } catch {
-      setError('Failed to delete rule.');
+    } catch (err) {
+      setError(errorText(err, 'Failed to delete rule.'));
       setSaving(false);
     }
   };

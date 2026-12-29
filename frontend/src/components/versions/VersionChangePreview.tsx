@@ -5,6 +5,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useCommand } from '../../kernel/useCommand';
+import { model } from '../../model/access';
 import type { ChangeNode } from '../../types/changes';
 import type { VersionChangePreview as Preview } from '../../plugins/data-dictionary/services/PublishService';
 import { errorText } from '../../utils/errorText';
@@ -32,7 +33,7 @@ export function useVersionChange(change: VersionChange | null) {
           : await run('data-dictionary.publish.previewRevert', { commitHash: wanted.commit });
         if (isCurrent) setState({ preview });
         if (reasonAgainst(preview) || preview.files.length === 0) return;
-        const { changes } = await run('data-dictionary.diff.getChanges', { before: preview.head, after: preview.result });
+        const { changes } = await model().read('versions.changes', [preview.head, preview.result]);
         if (isCurrent) setState({ preview, changes });
       } catch (e) {
         if (isCurrent) setState((s) => ({ ...s, error: errorText(e, 'The preview could not be made.') }));
