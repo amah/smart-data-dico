@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { model } from '../model/access';
@@ -35,6 +36,8 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
   const error = problem ?? (pkg ? null : refusal?.reason);
   const [showCreateSub, setShowCreateSub] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  /** As it was when its form opened. */
+  const [editedPackage, setEditedPackage] = useState<Package>();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showBatchCreate, setShowBatchCreate] = useState(false);
   const [batchText, setBatchText] = useState('');
@@ -160,7 +163,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       await model().save('packages.save', [rootPackage, subPath, {
         description: data.description,
         type: data.type,
-      }]);
+      }], editedPackage);
       setShowEdit(false);
     } catch (err) {
       setError(errorText(err, 'Failed to update package'));
@@ -262,8 +265,8 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         description={pkg.description}
         actions={
           <>
-            <Button size="sm" variant="ghost" icon="edit" onClick={() => setShowEdit(true)}>Edit</Button>
-            <Button size="sm" variant="danger" icon="close" onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
+            <Only may="packages.save"><Button size="sm" variant="ghost" icon="edit" onClick={() => { setEditedPackage(pkg); setShowEdit(true); }}>Edit</Button></Only>
+            <Only may="packages.delete"><Button size="sm" variant="danger" icon="close" onClick={() => setShowDeleteConfirm(true)}>Delete</Button></Only>
           </>
         }
       />
@@ -299,15 +302,21 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                   onChange={(e) => setEntityFilter(e.target.value)}
                 />
               )}
-              <button className="btn btn-sm btn-outline" onClick={() => setShowBatchCreate(true)}>
-                Batch Add
-              </button>
-              <Link to={`${packageUrl}/entities/create`} className="btn btn-sm btn-primary">
-                Add Entity
-              </Link>
-              <Link to="/cases/create" className="btn btn-sm btn-primary">
-                Add Case
-              </Link>
+              <Only may="classes.add">
+                <button className="btn btn-sm btn-outline" onClick={() => setShowBatchCreate(true)}>
+                  Batch Add
+                </button>
+              </Only>
+              <Only may="classes.add">
+                <Link to={`${packageUrl}/entities/create`} className="btn btn-sm btn-primary">
+                  Add Entity
+                </Link>
+              </Only>
+              <Only may="cases.add">
+                <Link to="/cases/create" className="btn btn-sm btn-primary">
+                  Add Case
+                </Link>
+              </Only>
             </div>
           </div>
           {(entityCount === 0 && subPackageCount === 0) ? (
@@ -382,35 +391,41 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                     <span className="text-sm font-medium">{selected.size} selected</span>
                     {/* Pick a style → applies to all selected immediately (no Apply button).
                         Each option is a visual excerpt of the style, not just its name. */}
-                    <div className="dropdown">
-                      <label tabIndex={0} className={`btn btn-sm btn-primary ${bulkApplying ? 'btn-disabled' : ''}`}>
-                        {bulkApplying ? 'Applying…' : 'Set style ▾'}
-                      </label>
-                      <ul tabIndex={0} className="dropdown-content menu z-50 mt-1 p-1 shadow-lg bg-base-100 rounded-box w-64 max-h-80 overflow-y-auto flex-nowrap">
-                        <li>
-                          <button className="flex items-center gap-2" onClick={() => applyBulkStyle('')}>
-                            <span className="inline-flex items-center justify-center w-11 h-7 shrink-0 rounded border border-dashed border-base-300 text-base-content/40 text-xs">none</span>
-                            <span>Default (clear override)</span>
-                          </button>
-                        </li>
-                        {elementStyles.map((s) => (
-                          <li key={s.name}>
-                            <button className="flex items-center gap-2" onClick={() => applyBulkStyle(s.name)}>
-                              <StyleSwatch style={s} />
-                              <span className="truncate">{s.label || s.name}</span>
+                    <Only may="classes.style">
+                      <div className="dropdown">
+                        <label tabIndex={0} className={`btn btn-sm btn-primary ${bulkApplying ? 'btn-disabled' : ''}`}>
+                          {bulkApplying ? 'Applying…' : 'Set style ▾'}
+                        </label>
+                        <ul tabIndex={0} className="dropdown-content menu z-50 mt-1 p-1 shadow-lg bg-base-100 rounded-box w-64 max-h-80 overflow-y-auto flex-nowrap">
+                          <li>
+                            <button className="flex items-center gap-2" onClick={() => applyBulkStyle('')}>
+                              <span className="inline-flex items-center justify-center w-11 h-7 shrink-0 rounded border border-dashed border-base-300 text-base-content/40 text-xs">none</span>
+                              <span>Default (clear override)</span>
                             </button>
                           </li>
-                        ))}
-                      </ul>
-                    </div>
+                          {elementStyles.map((s) => (
+                            <li key={s.name}>
+                              <button className="flex items-center gap-2" onClick={() => applyBulkStyle(s.name)}>
+                                <StyleSwatch style={s} />
+                                <span className="truncate">{s.label || s.name}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </Only>
                     {/* Bulk hide / unhide — toggles the reserved system.hidden flag on all selected. */}
                     <span className="w-px h-5 bg-base-300" aria-hidden />
-                    <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => applyBulkHidden(true)} disabled={bulkApplying}>
-                      Hide
-                    </Button>
-                    <Button size="sm" variant="secondary" icon="eye" onClick={() => applyBulkHidden(false)} disabled={bulkApplying}>
-                      Unhide
-                    </Button>
+                    <Only may="classes.hide">
+                      <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => applyBulkHidden(true)} disabled={bulkApplying}>
+                        Hide
+                      </Button>
+                    </Only>
+                    <Only may="classes.hide">
+                      <Button size="sm" variant="secondary" icon="eye" onClick={() => applyBulkHidden(false)} disabled={bulkApplying}>
+                        Unhide
+                      </Button>
+                    </Only>
                     <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} disabled={bulkApplying}>
                       Clear
                     </Button>
@@ -504,40 +519,42 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
                               : <span className="text-base-content/40">—</span>}
                           </td>
                           <td className="text-right">
-                            <Menu
-                              align="end"
-                              width={220}
-                              trigger={({ toggle }) => (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  icon="moreV"
-                                  iconOnly
-                                  aria-label={`Actions for ${r.entity.name}`}
-                                  onClick={toggle}
-                                />
-                              )}
-                            >
-                              {({ close }) => (
-                                <div className="p-1">
-                                  <div className="px-2 py-1 text-xs font-semibold opacity-70">Move to package</div>
-                                  {moveTargetsFor(r.pkg).length === 0 ? (
-                                    <div className="px-2 py-1 text-xs opacity-50">No other packages</div>
-                                  ) : (
-                                    moveTargetsFor(r.pkg).map((p) => (
-                                      <button
-                                        key={p}
-                                        className="block w-full text-left px-2 py-1 text-sm rounded hover:bg-base-200 font-mono"
-                                        disabled={bulkApplying}
-                                        onClick={() => { close(); moveEntity(r.pkg, r.entity.name, p); }}
-                                      >
-                                        {p}
-                                      </button>
-                                    ))
-                                  )}
-                                </div>
-                              )}
-                            </Menu>
+                            <Only may="classes.move">
+                              <Menu
+                                align="end"
+                                width={220}
+                                trigger={({ toggle }) => (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    icon="moreV"
+                                    iconOnly
+                                    aria-label={`Actions for ${r.entity.name}`}
+                                    onClick={toggle}
+                                  />
+                                )}
+                              >
+                                {({ close }) => (
+                                  <div className="p-1">
+                                    <div className="px-2 py-1 text-xs font-semibold opacity-70">Move to package</div>
+                                    {moveTargetsFor(r.pkg).length === 0 ? (
+                                      <div className="px-2 py-1 text-xs opacity-50">No other packages</div>
+                                    ) : (
+                                      moveTargetsFor(r.pkg).map((p) => (
+                                        <button
+                                          key={p}
+                                          className="block w-full text-left px-2 py-1 text-sm rounded hover:bg-base-200 font-mono"
+                                          disabled={bulkApplying}
+                                          onClick={() => { close(); moveEntity(r.pkg, r.entity.name, p); }}
+                                        >
+                                          {p}
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                )}
+                              </Menu>
+                            </Only>
                           </td>
                         </tr>
                       ))}
@@ -562,9 +579,11 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title text-lg">Sub-packages</h2>
-            <button className="btn btn-sm btn-primary" onClick={() => setShowCreateSub(true)}>
-              Add Sub-package
-            </button>
+            <Only may="packages.add">
+              <button className="btn btn-sm btn-primary" onClick={() => setShowCreateSub(true)}>
+                Add Sub-package
+              </button>
+            </Only>
           </div>
           {subPackageCount === 0 ? (
             <p className="text-base-content/50">No sub-packages.</p>

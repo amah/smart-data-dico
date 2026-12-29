@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { Link, useNavigate } from '../navigation';
 
 import { model } from '../model/access';
@@ -80,9 +81,11 @@ const ServiceList = () => {
           Package Hierarchy
         </h1>
         <Toolbar.Spacer />
-        <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
-          New package
-        </Button>
+        <Only may="packages.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
+            New package
+          </Button>
+        </Only>
         <ViewModeSwitcher value={viewMode} onChange={setViewMode} />
       </Toolbar>
 

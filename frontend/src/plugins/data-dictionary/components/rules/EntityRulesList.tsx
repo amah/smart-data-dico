@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Rule, RuleSeverityValue, RuleEnforcement, Attribute } from '../../../../types';
 import RuleEditor from './RuleEditor';
 import { formatRuleName } from '../../../../utils/formatRuleName';
@@ -100,12 +101,14 @@ const EntityRulesList = ({
             )}
           </div>
         </div>
-        <button
-          className="btn btn-sm btn-primary"
-          onClick={() => setCreating(true)}
-        >
-          + New Rule
-        </button>
+        <Only may="rules.add">
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => setCreating(true)}
+          >
+            + New Rule
+          </button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -180,12 +183,14 @@ const EntityRulesList = ({
                 )}
 
                 <div className="card-actions justify-end mt-2">
-                  <button
-                    className="btn btn-xs btn-ghost"
-                    onClick={() => setEditorRule(rule)}
-                  >
-                    Edit
-                  </button>
+                  <Only may="rules.save">
+                    <button
+                      className="btn btn-xs btn-ghost"
+                      onClick={() => setEditorRule(rule)}
+                    >
+                      Edit
+                    </button>
+                  </Only>
                 </div>
               </div>
             </div>

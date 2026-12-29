@@ -1,7 +1,9 @@
 import { Link } from '../navigation';
+import { useOffers } from '../model/hooks';
 import SearchIndexStatus from './SearchIndexStatus';
 
 const Footer = () => {
+  const hasIndex = useOffers('search.status');
   const currentYear = new Date().getFullYear();
   
   return (
@@ -10,7 +12,7 @@ const Footer = () => {
         <div className="flex items-center gap-3 text-xs">
           <p className="max-md:hidden">Copyright © {currentYear} - Data Dictionary Management System</p>
           <span className="max-md:hidden text-base-content/30" aria-hidden="true">•</span>
-          <SearchIndexStatus />
+          {hasIndex && <SearchIndexStatus />}
         </div>
         <div className="flex items-center gap-4 text-xs [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-6">
           <Link to="/about">About</Link>

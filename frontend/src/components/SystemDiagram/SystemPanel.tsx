@@ -1,5 +1,6 @@
 /** The details of an actor, use case, component, artifact or node: what it says about others and they about it. */
 import { useState } from 'react';
+import { Only } from '../../hooks/useCanEdit';
 import { Link } from '../../navigation';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { model as modelAccess } from '../../model/access';
@@ -60,8 +61,8 @@ export default function SystemPanel({ model, element, area, onSelect, onChanged,
         {element.description && <p className="m-0 mt-2 whitespace-pre-line">{element.description}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="primary" icon="edit" className="max-sm:min-h-11" onClick={() => setOpen('edit')}>Edit</Button>
-        <Button size="sm" icon="close" className="max-sm:min-h-11" onClick={() => setOpen('delete')}>Delete…</Button>
+        <Only may="system.save"><Button size="sm" variant="primary" icon="edit" className="max-sm:min-h-11" onClick={() => setOpen('edit')}>Edit</Button></Only>
+        <Only may="system.delete"><Button size="sm" icon="close" className="max-sm:min-h-11" onClick={() => setOpen('delete')}>Delete…</Button></Only>
         {area === 'tables' && <Link className="link inline-flex items-center min-h-6 max-sm:min-h-11" to={urlIn('diagrams', { package: element.package, view: VIEW_OF[element.metaclass], of: element.id })}>Show in diagram</Link>}
       </div>
       {links && list(links.label, linked)}

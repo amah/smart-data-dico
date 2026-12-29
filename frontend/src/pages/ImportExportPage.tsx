@@ -6,7 +6,13 @@ import Breadcrumbs from '../components/Breadcrumbs';
 import { PageHeader } from '../components/ui';
 
 export default function ImportExportPage() {
-  const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>('wizard');
+  const access = model();
+  const canImport = access.offers('packages.importJsonSchema') || access.offers('packages.importSql');
+  const canExport = access.offers('packages.asJsonSchema') || access.offers('packages.asMarkdown');
+  // The wizard compares with a database or a script on our own server.
+  const tabs = ([['wizard', 'Wizard', access.offers('database')], ['import', 'Import', canImport], ['export', 'Export', canExport]] as const)
+    .filter(([, , isOffered]) => isOffered).map(([id, label]) => ({ id, label }));
+  const [activeTab, setActiveTab] = useState<'wizard' | 'import' | 'export'>(tabs[0]?.id ?? 'wizard');
   const { answer: services = [] } = useAnswer('packages.names', []);
   const [selectedService, setSelectedService] = useState('');
   const [importFormat, setImportFormat] = useState<'json-schema' | 'sql-ddl'>('json-schema');
@@ -102,11 +108,7 @@ export default function ImportExportPage() {
               gap: 2,
             }}
           >
-            {([
-              { id: 'wizard', label: 'Wizard' },
-              { id: 'import', label: 'Import' },
-              { id: 'export', label: 'Export' },
-            ] as const).map((t) => {
+            {tabs.map((t) => {
               const active = activeTab === t.id;
               return (
                 <button

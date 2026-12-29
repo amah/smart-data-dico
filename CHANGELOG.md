@@ -12,7 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the app. Not published yet.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
-  Its styles (`host.css`) change nothing around it.
+  Its styles (`host.css`) change nothing around it. The pages ask and change the model through
+  one list of operations, which the application can answer itself, without our server. What it
+  doesn't offer isn't shown, and it can refuse a save when someone else changed the same element.
+- **Buttons that change something are hidden from viewers**, who were refused only after pressing them.
+- **Side panels say why a save failed**, and a save no longer puts back older values of fields
+  that weren't edited.
 - **UML as the format of the model.** New projects are stored as UML 2.5.1 in
   YAML: classes, associations, data types, operations, signals and state
   machines. Projects in the earlier format still open and can be converted,

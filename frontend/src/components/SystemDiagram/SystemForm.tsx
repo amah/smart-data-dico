@@ -23,7 +23,9 @@ type Extends = NonNullable<SystemElementInput['extends']>;
 const input = { ...fieldStyle, width: '100%' };
 const control = 'max-sm:min-h-11';
 
-export default function SystemForm({ model, metaclass, element, packageName, onClose, onSaved }: SystemFormProps) {
+export default function SystemForm({ model, metaclass, element: given, packageName, onClose, onSaved }: SystemFormProps) {
+  // As it was when the form opened.
+  const [element] = useState(given);
   const { overview } = usePackageOverview();
   const packages = overview?.packages.map((p) => p.path) ?? [];
   const [kind, setKind] = useState(metaclass);
@@ -55,7 +57,7 @@ export default function SystemForm({ model, metaclass, element, packageName, onC
         ...((kind === 'Actor' || kind === 'UseCase') && { isAbstract }),
         ...(kind === 'UseCase' && { extensionPoints: points.split(',').map((p) => p.trim()).filter(Boolean), extends: extended.filter((x) => x.extendedCase) }),
         ...(links && { linked }),
-      }]);
+      }], element);
       window.dispatchEvent(new Event(VERSIONS_CHANGED));
       await onSaved(id);
     } catch (e) {

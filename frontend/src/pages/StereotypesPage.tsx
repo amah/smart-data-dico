@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
@@ -32,7 +33,8 @@ export default function StereotypesPage() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  /** As it was when its form opened. */
+  const [editing, setEditing] = useState<Stereotype>();
 
   const save = async (change: () => Promise<void>, then: () => void) => {
     setProblem(null);
@@ -44,7 +46,7 @@ export default function StereotypesPage() {
     }
   };
   const handleCreate = (data: Stereotype) => save(() => model().save('stereotypes.add', [data]), () => setShowCreate(false));
-  const handleUpdate = (data: Stereotype) => save(() => model().save('stereotypes.save', [data.id, data]), () => setEditingId(null));
+  const handleUpdate = (data: Stereotype) => save(() => model().save('stereotypes.save', [data.id, data], editing), () => setEditing(undefined));
   const handleDelete = async (id: string) => {
     if (confirm(`Delete stereotype "${id}"?`)) await save(() => model().save('stereotypes.delete', [id]), () => {});
   };
@@ -112,17 +114,19 @@ export default function StereotypesPage() {
           </p>
         </div>
         <Toolbar.Spacer />
-        <Button
-          size="md"
-          variant="primary"
-          icon="plus"
-          onClick={() => setShowCreate(true)}
-        >
-          Create Stereotype
-        </Button>
+        <Only may="stereotypes.add">
+          <Button
+            size="md"
+            variant="primary"
+            icon="plus"
+            onClick={() => setShowCreate(true)}
+          >
+            Create Stereotype
+          </Button>
+        </Only>
       </Toolbar>
 
-      {problem && !showCreate && !editingId && <p role="alert" style={problemStyle}>{problem}</p>}
+      {problem && !showCreate && !editing && <p role="alert" style={problemStyle}>{problem}</p>}
       {groupedByDomain.length === 0 && (
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-subtle)' }}>
           No stereotypes defined yet.
@@ -177,7 +181,7 @@ export default function StereotypesPage() {
                   <StereotypeCard
                     key={s.id}
                     stereotype={s}
-                    onEdit={() => setEditingId(s.id)}
+                    onEdit={() => setEditing(s)}
                     onDelete={() => handleDelete(s.id)}
                   />
                 ))}
@@ -196,14 +200,14 @@ export default function StereotypesPage() {
         />
       </Modal>
 
-      <Modal open={!!editingId} title="Edit Stereotype" onClose={() => { setEditingId(null); setProblem(null); }} width={640}>
+      <Modal open={!!editing} title="Edit Stereotype" onClose={() => { setEditing(undefined); setProblem(null); }} width={640}>
         {problem && <p role="alert" style={problemStyle}>{problem}</p>}
-        {editingId && (
+        {editing && (
           <StereotypeForm
-            initialValues={stereotypes.find((s) => s.id === editingId)}
+            initialValues={editing}
             knownDomains={knownDomains}
             onSubmit={handleUpdate}
-            onCancel={() => setEditingId(null)}
+            onCancel={() => setEditing(undefined)}
             isEdit
           />
         )}
@@ -254,8 +258,8 @@ const StereotypeCard = ({ stereotype: s, onEdit, onDelete }: StereotypeCardProps
         <Link to="/metamodel" className="underline" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>From a profile</Link>
       ) : (
       <div style={{ display: 'inline-flex', gap: 4 }}>
-        <Button size="sm" variant="ghost" icon="edit" iconOnly aria-label="edit" onClick={onEdit} />
-        <Button size="sm" variant="ghost" icon="close" iconOnly aria-label="delete" onClick={onDelete} />
+        <Only may="stereotypes.save"><Button size="sm" variant="ghost" icon="edit" iconOnly aria-label="edit" onClick={onEdit} /></Only>
+        <Only may="stereotypes.delete"><Button size="sm" variant="ghost" icon="close" iconOnly aria-label="delete" onClick={onDelete} /></Only>
       </div>
       )}
     </div>

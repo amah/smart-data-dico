@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useMay } from '../../hooks/useCanEdit';
 import { useParams, useNavigate } from '../../navigation';
 import type { ElementDefinition } from 'cytoscape';
 import type { UmlProperty } from '../../types/uml';
@@ -163,6 +164,12 @@ export default function CytoscapeGraph({
     [navigate],
   );
 
+  const canAdd = useMay('classes.add');
+  const canStyle = useMay('classes.style');
+  const canHide = useMay('classes.hide');
+  const canMove = useMay('classes.move');
+  const canConnect = useMay('associations.add');
+
   // Format painter (#element-style) — style entities from the diagram: copy a
   // format from an entity or the list, then paint targets. Persists system.style.
   const painter = useFormatPainter(cy, elementStyles, service, (svc, name, styleName) => remember(svc, name, { styleName }));
@@ -289,7 +296,7 @@ export default function CytoscapeGraph({
     return Array.from(set).sort();
   }, [services, service]);
   const entityCreation = useCytoscapeEntityCreation(cy, {
-    packageOptions,
+    packageOptions: canAdd ? packageOptions : [],
     defaultPackage: service || packageOptions[0] || '',
     stereotypes,
     onEntityCreated: addNode,
@@ -366,8 +373,8 @@ export default function CytoscapeGraph({
         onLoadLayout={persistence.loadLayout}
         onDeleteLayout={persistence.deleteLayout}
         exportFilenameBase={service}
-        onAddEntity={packageOptions.length > 0 ? () => entityCreation.startCreate(service || packageOptions[0]) : undefined}
-        painter={painter}
+        onAddEntity={canAdd && packageOptions.length > 0 ? () => entityCreation.startCreate(service || packageOptions[0]) : undefined}
+        painter={canStyle ? painter : undefined}
         styles={elementStyles}
       />
 
@@ -438,14 +445,14 @@ export default function CytoscapeGraph({
             onNavigate={handleNodeClick}
             embeddables={embeddables}
             styles={elementStyles}
-            onApplyStyle={applyStyleFromPanel}
+            onApplyStyle={canStyle ? applyStyleFromPanel : undefined}
             onCopyFormat={(name) => painter.copyAndArm(name)}
             onPasteFormat={() => painter.clipboard && applyStyleFromPanel(painter.clipboard === CLEAR_STYLE ? null : painter.clipboard)}
             clipboard={painter.clipboard}
-            onToggleHidden={toggleHiddenFromPanel}
+            onToggleHidden={canHide ? toggleHiddenFromPanel : undefined}
             packages={allPackages}
-            onMoveEntity={moveEntityFromPanel}
-            onConnect={infoPanel.id && infoPanel.service
+            onMoveEntity={canMove ? moveEntityFromPanel : undefined}
+            onConnect={canConnect && infoPanel.id && infoPanel.service
               ? () => connectFrom(infoPanel.id!, infoPanel.label, infoPanel.service!)
               : undefined}
           />
@@ -457,7 +464,7 @@ export default function CytoscapeGraph({
             x={edgeCreation.contextMenu.x}
             y={edgeCreation.contextMenu.y}
             entityLabel={edgeCreation.contextMenu.nodeLabel}
-            onConnect={() => {
+            onConnect={!canConnect ? undefined : () => {
               const { nodeId, nodeLabel, nodeService } = edgeCreation.contextMenu!;
               connectFrom(nodeId, nodeLabel, nodeService);
             }}

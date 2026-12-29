@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 
@@ -57,9 +58,11 @@ export default function ReviewComments({ service, entityName }: ReviewCommentsPr
                 )}
               </div>
               {!c.resolved && (
-                <button className="btn btn-ghost btn-xs" onClick={() => handleResolve(c.id)}>
-                  Resolve
-                </button>
+                <Only may="classes.resolveComment">
+                  <button className="btn btn-ghost btn-xs" onClick={() => handleResolve(c.id)}>
+                    Resolve
+                  </button>
+                </Only>
               )}
               {c.resolved && <span className="badge badge-success badge-xs">resolved</span>}
             </div>
@@ -69,27 +72,29 @@ export default function ReviewComments({ service, entityName }: ReviewCommentsPr
       </div>
 
       {/* Add comment form */}
-      <div className="border-t border-base-300 pt-3 space-y-2">
-        <textarea
-          className="textarea textarea-bordered textarea-sm w-full"
-          placeholder="Add a comment..."
-          value={newMessage}
-          onChange={(e) => setNewMessage(e.target.value)}
-          rows={2}
-        />
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            className="input input-bordered input-sm w-48"
-            placeholder="Target field (optional)"
-            value={newField}
-            onChange={(e) => setNewField(e.target.value)}
+      <Only may="classes.comment">
+        <div className="border-t border-base-300 pt-3 space-y-2">
+          <textarea
+            className="textarea textarea-bordered textarea-sm w-full"
+            placeholder="Add a comment..."
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            rows={2}
           />
-          <button className="btn btn-sm btn-primary" onClick={handleAdd} disabled={!newMessage.trim()}>
-            Add Comment
-          </button>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              className="input input-bordered input-sm w-48"
+              placeholder="Target field (optional)"
+              value={newField}
+              onChange={(e) => setNewField(e.target.value)}
+            />
+            <button className="btn btn-sm btn-primary" onClick={handleAdd} disabled={!newMessage.trim()}>
+              Add Comment
+            </button>
+          </div>
         </div>
-      </div>
+      </Only>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useOffers } from '../model/hooks';
 
 interface AppStatus {
   mode: 'desktop' | 'server';
@@ -19,10 +20,12 @@ const defaultStatus: AppStatus = {
 let cachedStatus: AppStatus | null = null;
 
 export function useAppMode(): AppStatus {
-  const [status, setStatus] = useState<AppStatus>(cachedStatus || { ...defaultStatus, isLoading: true });
+  // Without sign-in of our own there is nobody to ask: whoever shows the app has let the person in.
+  const hasSignIn = useOffers('signIn');
+  const [status, setStatus] = useState<AppStatus>(hasSignIn ? cachedStatus || { ...defaultStatus, isLoading: true } : defaultStatus);
 
   useEffect(() => {
-    if (cachedStatus) return;
+    if (cachedStatus || !hasSignIn) return;
     fetch('/api/status')
       .then(r => r.json())
       .then(d => {
@@ -45,7 +48,7 @@ export function useAppMode(): AppStatus {
         }
       })
       .catch(() => setStatus(defaultStatus));
-  }, []);
+  }, [hasSignIn]);
 
   return status;
 }

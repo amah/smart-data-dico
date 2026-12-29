@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { flatPackages } from '../utils/packages';
+import { usePanelForm } from '../hooks/usePanelForm';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import { Entity, Package } from '../types';
@@ -105,6 +107,7 @@ const EntityFlatTable = () => {
     () => (openKey && rows.find(r => entityKey(r.packageName, r.entity.name) === openKey)) || null,
     [rows, openKey],
   );
+  const canDelete = useMay('classes.delete');
   const [selection, setSelection] = useState<Set<string | number>>(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
@@ -177,8 +180,9 @@ const EntityFlatTable = () => {
     packageName: string,
     originalName: string,
     next: Entity,
+    before: Entity,
   ) => {
-    await model().save('classes.save', [packageName, originalName, next]);
+    await model().save('classes.save', [packageName, originalName, next], before);
   }, []);
 
   const handleCreateEntity = async (draft: { name: string; description: string; packageName: string }) => {
@@ -364,7 +368,7 @@ const EntityFlatTable = () => {
         >
           {hiddenCount > 0 && hiddenCount}
         </Button>
-        <AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} />
+        <Only may="classes.add"><AddMenu choices={[{ label: 'Add Entity', onChoose: () => setCreateOpen(true) }]} /></Only>
       </TableHeader>
 
       {loading ? (
@@ -384,7 +388,7 @@ const EntityFlatTable = () => {
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
           onRowClick={(r) => setOpenKey(entityKey(r.packageName, r.entity.name))}
-          selection={selection}
+          selection={canDelete ? selection : undefined}
           onSelectionChange={setSelection}
           resizeKey="entity-flat"
           stickyHeader
@@ -396,23 +400,27 @@ const EntityFlatTable = () => {
             const hidden = hiddenSet.has(r.entity.uuid);
             return (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={hidden ? 'eye' : 'eyeOff'}
-                  iconOnly
-                  aria-label={`${hidden ? 'Unhide' : 'Hide'} ${r.entity.name}`}
-                  title={hidden ? 'Unhide' : 'Hide'}
-                  onClick={() => handleToggleHidden(r)}
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="close"
-                  iconOnly
-                  aria-label={`Delete ${r.entity.name}`}
-                  onClick={() => setDeleteTarget(r)}
-                />
+                <Only may="classes.hide">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={hidden ? 'eye' : 'eyeOff'}
+                    iconOnly
+                    aria-label={`${hidden ? 'Unhide' : 'Hide'} ${r.entity.name}`}
+                    title={hidden ? 'Unhide' : 'Hide'}
+                    onClick={() => handleToggleHidden(r)}
+                  />
+                </Only>
+                <Only may="classes.delete">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="close"
+                    iconOnly
+                    aria-label={`Delete ${r.entity.name}`}
+                    onClick={() => setDeleteTarget(r)}
+                  />
+                </Only>
               </span>
             );
           }}
@@ -448,12 +456,13 @@ const EntityFlatTable = () => {
 
       {editing && (
         <EntitySidePanel
+          key={editing.entity.uuid}
           flat={editing}
           metaColumns={allColumns}
           onClose={() => setOpenKey(null)}
           onSave={async (patch) => {
             const next: Entity = { ...editing.entity, ...patch };
-            await saveEntity(editing.packageName, editing.entity.name, next);
+            await saveEntity(editing.packageName, editing.entity.name, next, editing.entity);
             if (next.name !== editing.entity.name) setOpenKey(entityKey(editing.packageName, next.name));
           }}
           onMetadataChange={async (col, value) => {
@@ -461,7 +470,7 @@ const EntityFlatTable = () => {
               ...editing.entity,
               metadata: setMetadataValue(editing.entity.metadata, col.name, value),
             };
-            await saveEntity(editing.packageName, editing.entity.name, next);
+            await saveEntity(editing.packageName, editing.entity.name, next, editing.entity);
           }}
           onDelete={() => setDeleteTarget(editing)}
         />
@@ -573,31 +582,9 @@ const EntitySidePanel = ({
   onDelete,
 }: EntitySidePanelProps) => {
   const { entity, packageName } = flat;
-  const [name, setName] = useState(entity.name);
-  const [description, setDescription] = useState(entity.description ?? '');
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    setName(entity.name);
-    setDescription(entity.description ?? '');
-    setSavedAt(null);
-  }, [entity.uuid]);
-
-  const dirty = name !== entity.name || description !== (entity.description ?? '');
-
-  const handleSave = async () => {
-    if (!dirty) return;
-    setSaving(true);
-    try {
-      await onSave({ name, description });
-      setSavedAt(Date.now());
-    } catch (err) {
-      console.error('Failed to save entity:', err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { fields: { name, description }, set, isDirty: dirty, saving, problem, isSaved, save: handleSave } = usePanelForm(
+    { name: entity.name, description: entity.description ?? '' }, onSave,
+  );
 
   return (
     <>
@@ -679,7 +666,7 @@ const EntitySidePanel = ({
               type="text"
               value={name}
               aria-label="Name"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
               style={fieldStyleMono}
             />
           </Field>
@@ -687,7 +674,7 @@ const EntitySidePanel = ({
             <textarea
               value={description}
               aria-label="Description"
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               rows={4}
               style={{ ...fieldStyle, minHeight: 72, padding: '6px 8px', fontFamily: 'inherit' }}
             />
@@ -738,23 +725,28 @@ const EntitySidePanel = ({
             gap: 8,
           }}
         >
-          <Button
-            size="md"
-            variant="primary"
-            icon="check"
-            onClick={handleSave}
-            disabled={!dirty || saving}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="classes.save">
+            <Button
+              size="md"
+              variant="primary"
+              icon="check"
+              onClick={handleSave}
+              disabled={!dirty || saving}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          {savedAt && !dirty && (
+          {problem && <p role="alert" style={{ flex: 1, margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{problem}</p>}
+          {isSaved && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)' }}>Saved</span>
           )}
           <div style={{ flex: 1 }} />
-          <Button size="sm" variant="danger" icon="close" onClick={onDelete}>
-            Delete
-          </Button>
+          <Only may="classes.delete">
+            <Button size="sm" variant="danger" icon="close" onClick={onDelete}>
+              Delete
+            </Button>
+          </Only>
         </div>
       </aside>
     </>

@@ -447,7 +447,7 @@ async function saveEntityMeta(
 ): Promise<void> {
   const entity = await model().read('classes.one', [service, entityName]);
   entity.metadata = setMetadataValue(entity.metadata, metaName, value);
-  await model().save('classes.save', [service, entityName, entity]);
+  await model().save('classes.save', [service, entityName, entity], entity);
 }
 
 /**
@@ -464,7 +464,7 @@ async function saveAttrMeta(
   const attr = (entity.attributes || []).find((a: Attribute) => a.name === attrName);
   if (!attr) return;
   attr.metadata = setMetadataValue(attr.metadata, metaName, value);
-  await model().save('classes.save', [service, entityName, entity]);
+  await model().save('classes.save', [service, entityName, entity], entity);
 }
 
 // ──────────────── Column-chooser helpers ────────────────

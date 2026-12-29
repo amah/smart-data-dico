@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { Link } from '../navigation';
 import { Attribute, AttributeType } from '../types';
 import { getMetadataValue, type MetadataColumn } from '../hooks/useStereotypeMetadata';
+import { usePanelForm } from '../hooks/usePanelForm';
 import ElementLinks from './ElementLinks';
 import { Button, Field, MetadataField, fieldStyle, fieldStyleMono } from './ui';
 
@@ -47,53 +47,13 @@ const AttributeSidePanel = ({
   onOpenRules,
   contextLabel,
 }: AttributeSidePanelProps) => {
-  const [name, setName] = useState(attr.name);
-  const [type, setType] = useState<AttributeType>(attr.type);
-  const [description, setDescription] = useState(attr.description ?? '');
-  const [required, setRequired] = useState(!!attr.required);
-  const [defaultValue, setDefaultValue] = useState<string>(
-    attr.defaultValue === undefined || attr.defaultValue === null ? '' : String(attr.defaultValue),
-  );
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-
-  // Re-hydrate when switching rows.
-  useEffect(() => {
-    setName(attr.name);
-    setType(attr.type);
-    setDescription(attr.description ?? '');
-    setRequired(!!attr.required);
-    setDefaultValue(
-      attr.defaultValue === undefined || attr.defaultValue === null ? '' : String(attr.defaultValue),
-    );
-    setSavedAt(null);
-  }, [attr.uuid]);
-
-  const dirty =
-    name !== attr.name ||
-    type !== attr.type ||
-    description !== (attr.description ?? '') ||
-    required !== !!attr.required ||
-    defaultValue !== (attr.defaultValue === undefined || attr.defaultValue === null ? '' : String(attr.defaultValue));
-
-  const handleSave = async () => {
-    if (!dirty) return;
-    setSaving(true);
-    try {
-      await onSave({
-        name,
-        type,
-        description,
-        required,
-        defaultValue: defaultValue === '' ? undefined : defaultValue,
-      });
-      setSavedAt(Date.now());
-    } catch (err) {
-      console.error('Failed to save attribute:', err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { fields: { name, type, description, required, defaultValue }, set, isDirty: dirty, saving, problem, isSaved, save: handleSave } = usePanelForm({
+    name: attr.name,
+    type: attr.type,
+    description: attr.description ?? '',
+    required: !!attr.required,
+    defaultValue: attr.defaultValue === undefined || attr.defaultValue === null ? '' : String(attr.defaultValue),
+  }, (fields) => onSave({ ...fields, defaultValue: fields.defaultValue === '' ? undefined : fields.defaultValue }));
 
   const showFullEditor = !!serviceName && !!entityName;
   const showMetadata = !!metaColumns && metaColumns.length > 0 && !!onMetadataChange;
@@ -185,7 +145,7 @@ const AttributeSidePanel = ({
               type="text"
               value={name}
               aria-label="Name"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
               style={fieldStyleMono}
             />
           </Field>
@@ -193,7 +153,7 @@ const AttributeSidePanel = ({
             <select
               value={type}
               aria-label="Type"
-              onChange={(e) => setType(e.target.value as AttributeType)}
+              onChange={(e) => set({ type: e.target.value as AttributeType })}
               style={fieldStyleMono}
             >
               {Object.values(AttributeType).map(t => (
@@ -205,7 +165,7 @@ const AttributeSidePanel = ({
             <textarea
               value={description}
               aria-label="Description"
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               rows={3}
               style={{ ...fieldStyle, minHeight: 60, padding: '6px 8px', fontFamily: 'inherit' }}
             />
@@ -216,7 +176,7 @@ const AttributeSidePanel = ({
                 type="checkbox"
                 aria-label="Required"
                 checked={required}
-                onChange={(e) => setRequired(e.target.checked)}
+                onChange={(e) => set({ required: e.target.checked })}
               />
             </Field>
             <Field label="Default value" grow>
@@ -224,7 +184,7 @@ const AttributeSidePanel = ({
                 type="text"
                 value={defaultValue}
                 aria-label="Default value"
-                onChange={(e) => setDefaultValue(e.target.value)}
+                onChange={(e) => set({ defaultValue: e.target.value })}
                 style={fieldStyleMono}
               />
             </Field>
@@ -288,7 +248,8 @@ const AttributeSidePanel = ({
             {saving ? 'Saving…' : 'Save'}
           </Button>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          {savedAt && !dirty && (
+          {problem && <p role="alert" style={{ flex: 1, margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{problem}</p>}
+          {isSaved && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)' }}>Saved</span>
           )}
         </div>

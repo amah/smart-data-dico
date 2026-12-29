@@ -20,11 +20,13 @@ async function follow(request: Promise<ChangeResult<Bookmarks>>, shows = true): 
   } else if (mine === latest) set({ bookmarks: result.answer });
 }
 
-export const loadBookmarks = () => follow(model().read('bookmarks.all', []).then(
+/** Nothing is kept when the source has no place for it. */
+const areKept = () => model().offers('bookmarks.all');
+export const loadBookmarks = async () => areKept() ? follow(model().read('bookmarks.all', []).then(
   (answer) => ({ saved: true, answer }),
   (error) => ({ saved: false, refusal: error.refusal }),
-));
-export const recordVisit = (target: BookmarkTarget) => follow(model().change('bookmarks.visit', [target]), false);
+)) : undefined;
+export const recordVisit = (target: BookmarkTarget) => model().offers('bookmarks.visit') ? follow(model().change('bookmarks.visit', [target]), false) : loadBookmarks();
 export const addFavorite = (target: BookmarkTarget) => follow(model().change('bookmarks.add', [target]));
 export const removeFavorite = (key: string) => follow(model().change('bookmarks.remove', [key]));
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Only } from '../hooks/useCanEdit';
 import { flatPackages } from '../utils/packages';
 import { Link } from '../navigation';
+import { usePanelForm } from '../hooks/usePanelForm';
 import { model } from '../model/access';
 import { useAnswer } from '../model/hooks';
 import { Package } from '../types';
@@ -60,7 +62,9 @@ const PackageFlatTable = () => {
     localStorage.setItem(PACKAGE_COL_KEY, JSON.stringify([...metaVisible]));
   }, [metaVisible]);
 
-  const [editing, setEditing] = useState<Package | null>(null);
+  const [editingId, setEditingId] = useState<string>();
+  /** As it is now: the panel stays open after a save. */
+  const editing = packages.find((p) => p.id === editingId);
 
   // Auto-populate visible metadata columns from the data on first load.
   useEffect(() => {
@@ -96,7 +100,7 @@ const PackageFlatTable = () => {
     const { name, ...others } = patch;
     const [root, ...path] = pkg.name.split('/');
     // The list shows a package inside another one by its path; only the last part is its name.
-    await model().save('packages.save', [root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) }]);
+    await model().save('packages.save', [root, path, { ...others, ...(name && name !== pkg.name && { name: name.split('/').pop() }) }], pkg);
   }, []);
 
   const savePackageMetadata = useCallback(async (
@@ -106,7 +110,7 @@ const PackageFlatTable = () => {
   ) => {
     const nextMetadata = setMetadataValue(pkg.metadata, metaName, value);
     const [root, ...path] = pkg.name.split('/');
-    await model().save('packages.save', [root, path, { metadata: nextMetadata }]);
+    await model().save('packages.save', [root, path, { metadata: nextMetadata }], pkg);
   }, []);
 
   // ──────────────── Columns ────────────────
@@ -264,7 +268,7 @@ const PackageFlatTable = () => {
           getRowKey={(p) => p.id ?? p.name}
           visibleColumns={allVisibleKeys}
           onVisibleColumnsChange={handleVisibleChange}
-          onRowClick={(p) => setEditing(p)}
+          onRowClick={(p) => setEditingId(p.id)}
           resizeKey="package-flat"
           stickyHeader
           maxHeight="none"
@@ -285,9 +289,10 @@ const PackageFlatTable = () => {
 
       {editing && (
         <PackageSidePanel
+          key={editing.id}
           pkg={editing}
           metaColumns={allColumns}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditingId(undefined)}
           onSave={async (patch) => {
             await savePackageField(editing, patch);
           }}
@@ -330,31 +335,9 @@ const PackageSidePanel = ({
   onSave,
   onMetadataChange,
 }: PackageSidePanelProps) => {
-  const [name, setName] = useState(pkg.name);
-  const [description, setDescription] = useState(pkg.description ?? '');
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-
-  useEffect(() => {
-    setName(pkg.name);
-    setDescription(pkg.description ?? '');
-    setSavedAt(null);
-  }, [pkg.id]);
-
-  const dirty = name !== pkg.name || description !== (pkg.description ?? '');
-
-  const handleSave = async () => {
-    if (!dirty) return;
-    setSaving(true);
-    try {
-      await onSave({ name, description });
-      setSavedAt(Date.now());
-    } catch (err) {
-      console.error('Failed to save package:', err);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { fields: { name, description }, set, isDirty: dirty, saving, problem, isSaved, save: handleSave } = usePanelForm(
+    { name: pkg.name, description: pkg.description ?? '' }, onSave,
+  );
 
   return (
     <>
@@ -433,7 +416,7 @@ const PackageSidePanel = ({
               type="text"
               value={name}
               aria-label="Name"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
               style={fieldStyleMono}
             />
           </Field>
@@ -441,7 +424,7 @@ const PackageSidePanel = ({
             <textarea
               value={description}
               aria-label="Description"
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => set({ description: e.target.value })}
               rows={4}
               style={{ ...fieldStyle, minHeight: 72, padding: '6px 8px', fontFamily: 'inherit' }}
             />
@@ -492,17 +475,20 @@ const PackageSidePanel = ({
             gap: 8,
           }}
         >
-          <Button
-            size="md"
-            variant="primary"
-            icon="check"
-            onClick={handleSave}
-            disabled={!dirty || saving}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="packages.save">
+            <Button
+              size="md"
+              variant="primary"
+              icon="check"
+              onClick={handleSave}
+              disabled={!dirty || saving}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          {savedAt && !dirty && (
+          {problem && <p role="alert" style={{ flex: 1, margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>{problem}</p>}
+          {isSaved && (
             <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--success)' }}>Saved</span>
           )}
         </div>

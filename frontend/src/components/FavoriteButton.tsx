@@ -1,4 +1,5 @@
 import { addFavorite, removeFavorite, useBookmarks } from '../hooks/useBookmarks';
+import { useOffers } from '../model/hooks';
 import type { BookmarkTarget } from '../types/bookmarks';
 import { isAbout, nameOf } from '../utils/bookmarks';
 import Icon from './ui/Icon';
@@ -6,6 +7,7 @@ import Icon from './ui/Icon';
 /** A star that adds an element or page to the user's favorites, or takes it away. */
 export default function FavoriteButton({ target }: { target: BookmarkTarget }) {
   const { bookmarks } = useBookmarks();
+  if (!useOffers('bookmarks.add')) return null;
   const favorite = bookmarks?.favorites.find((b) => isAbout(b, target));
   const label = favorite ? `Remove ${nameOf(target)} from favorites` : `Add ${nameOf(target)} to favorites`;
   return (

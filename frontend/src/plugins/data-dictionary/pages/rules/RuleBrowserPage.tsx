@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { Only } from '../../../../hooks/useCanEdit';
 import { useAnswer } from '../../../../model/hooks';
 import type { Rule, RuleScope, RuleSeverityValue, RuleEnforcement } from '../../../../types';
 import RuleEditor from '../../components/rules/RuleEditor';
@@ -242,14 +243,16 @@ const RuleBrowserPage = () => {
           ]}
           label="Enforcement"
         />
-        <Button
-          size="md"
-          variant="primary"
-          icon="plus"
-          onClick={() => setCreating(true)}
-        >
-          New Rule
-        </Button>
+        <Only may="rules.add">
+          <Button
+            size="md"
+            variant="primary"
+            icon="plus"
+            onClick={() => setCreating(true)}
+          >
+            New Rule
+          </Button>
+        </Only>
       </Toolbar>
 
       {loading ? (

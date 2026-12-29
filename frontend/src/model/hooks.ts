@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { keyOf, model, type Answered } from './access';
-import type { AnswerOf, ArgumentsOf, OperationName, ReadName, Refusal } from './operations';
+import type { AnswerOf, ArgumentsOf, Feature, OperationName, ReadName, Refusal } from './operations';
 
 const NOTHING: Answered<never> = { isReading: true };
 
 export interface AnswerState<A> {
   /** Undefined until it is there. While it is read again, and when that fails, the one from before stays. */
   answer?: A;
-  /** To give with a change of this answer. A form keeps the one it was filled with. */
-  version?: string;
   refusal?: Refusal;
   isReading: boolean;
   /** Reads it again, and is done once `answer` is the new one. */
@@ -89,4 +87,4 @@ export function useAnswerAtOpening<N extends ReadName>(name: N, args: ArgumentsO
 }
 
 /** Whether something can be asked or changed here. A page hides what can't. */
-export const useOffers = (name: OperationName): boolean => model().offers(name);
+export const useOffers = (name: OperationName | Feature): boolean => model().offers(name);

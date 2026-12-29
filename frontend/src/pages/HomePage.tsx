@@ -19,7 +19,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from '../navigation';
-import { useAnswer } from '../model/hooks';
+import { useAnswer, useOffers } from '../model/hooks';
+import { isOffered } from '../utils/offered';
 import { useCommand } from '../kernel/useCommand';
 import { BookmarkRow } from '../components/BookmarkMenu';
 import { useBookmarks } from '../hooks/useBookmarks';
@@ -85,11 +86,12 @@ const HomePage = () => {
   const [openDiff, setOpenDiff] = useState<number | null>(null);
 
   const run = useCommand();
+  const canAdd = useOffers('packages.add');
 
   const { answer: allPackages, refusal } = useAnswer('packages.all', []);
-  const { answer: quality } = useAnswer('quality.report', []);
+  const { answer: quality } = useAnswer('quality.report', isOffered('/quality') ? [] : undefined);
   // A calculation over the whole model: asked once the packages are there, so that the page isn't held up (#218/#219).
-  const { answer: integrity } = useAnswer('integrity.report', allPackages ? [] : undefined);
+  const { answer: integrity } = useAnswer('integrity.report', allPackages && isOffered('/integrity') ? [] : undefined);
   const loading = !allPackages && !refusal;
   const packages = useMemo(() => (allPackages ?? []).map((pkg): PackageCard => ({
     name: pkg.name,
@@ -110,7 +112,9 @@ const HomePage = () => {
   };
 
   // Git status is cheap and independent, so it can populate immediately.
+  const hasVersions = useOffers('versions');
   useEffect(() => {
+    if (!hasVersions) return;
     let cancelled = false;
     run('data-dictionary.git.getStatus')
       .then((status: any) => {
@@ -126,7 +130,7 @@ const HomePage = () => {
       .catch(() => { /* best effort */ });
 
     return () => { cancelled = true; };
-  }, [run]);
+  }, [run, hasVersions]);
 
   const totalEntities = packages.reduce((sum, pkg) => sum + pkg.entityCount, 0);
   const totalRels = packages.reduce((sum, pkg) => sum + pkg.relationshipCount, 0);
@@ -175,9 +179,11 @@ const HomePage = () => {
             {packages.length} packages · {totalEntities} entities · {totalRels} relationships
           </p>
         </div>
-        <Link to="/packages">
-          <Button size="md" variant="primary" icon="plus">New package</Button>
-        </Link>
+        {canAdd && (
+          <Link to="/packages">
+            <Button size="md" variant="primary" icon="plus">New package</Button>
+          </Link>
+        )}
       </div>
 
       {/* KPI strip */}
@@ -188,7 +194,7 @@ const HomePage = () => {
           gap: 12,
         }}
       >
-        <KpiTile
+        {isOffered('/quality') && <KpiTile
           label="Quality"
           icon="chart"
           valueRender={() => kpis.quality === null
@@ -196,8 +202,8 @@ const HomePage = () => {
             : <span style={{ color: `var(--${scoreTone(kpis.quality)})` }}>{kpis.quality}%</span>}
           href="/quality"
           extra={kpis.quality !== null && <ProgressBar value={kpis.quality} tone={scoreTone(kpis.quality)} />}
-        />
-        <KpiTile
+        />}
+        {isOffered('/integrity') && <KpiTile
           label="Integrity"
           icon="shield"
           valueRender={() => kpis.integrityErrors === null
@@ -213,8 +219,8 @@ const HomePage = () => {
               {kpis.integrityErrors === 0 ? 'no errors' : `${kpis.integrityErrors} to review`}
             </span>
           )}
-        />
-        <KpiTile
+        />}
+        {isOffered('/version/save') && <KpiTile
           label="Unsaved changes"
           icon="branch"
           valueRender={() => kpis.openDiff === null
@@ -226,8 +232,8 @@ const HomePage = () => {
               {kpis.openDiff === 0 ? 'everything is saved' : `file${kpis.openDiff === 1 ? '' : 's'} to save`}
             </span>
           )}
-        />
-        <KpiTile
+        />}
+        {isOffered('/diff/physical') && <KpiTile
           label="Physical sync"
           icon="layers"
           valueRender={() => <Unknown />}
@@ -237,7 +243,7 @@ const HomePage = () => {
               drift report not run
             </span>
           }
-        />
+        />}
       </div>
 
       {loading ? (
@@ -694,8 +700,8 @@ const PackageCardView = ({ pkg }: { pkg: PackageCard }) => {
             <div>
               <MenuItem href={`/packages/${pkg.name}`} onClose={close}>Open</MenuItem>
               <MenuItem href={urlIn('diagrams', { package: pkg.name })} onClose={close}>Diagram</MenuItem>
-              <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>
-              <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>
+              {isOffered('/quality') && <MenuItem href={`/quality`} onClose={close}>Quality report</MenuItem>}
+              {isOffered('/version/history') && <MenuItem href={`/version/history`} onClose={close}>Commit history</MenuItem>}
             </div>
           )}
         </Menu>

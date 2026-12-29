@@ -3,6 +3,7 @@
  * stereotypes. Project profiles are edited here as YAML (or JSON) text.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Only, useMay } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { Button, Chip, EmptyState, Toolbar } from '../components/ui';
 import { model } from '../model/access';
@@ -41,8 +42,13 @@ export default function MetamodelPage() {
   const { answer: metamodel, refusal } = useAnswer('profiles.all', []);
   const [selected, setSelected] = useState<string>(CORE);
   const [draft, setDraft] = useState<string | null>(null); // edited text, null when untouched
+  /** The profile as it was when its text was first changed. */
+  const [before, setBefore] = useState<MetamodelProfile>();
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const canSave = useMay('profiles.save');
+  const canApply = useMay('profiles.apply');
+  const canDelete = useMay('profiles.delete');
 
   const select = (name: string) => {
     if (draft !== null && !confirm('Discard your unsaved changes?')) return;
@@ -81,7 +87,7 @@ export default function MetamodelPage() {
       setErrors([`There is already a profile named '${name}'`]);
       return;
     }
-    void change(() => model().save('profiles.save', [name, text]), name);
+    void change(() => model().save('profiles.save', [name, text], selected === DRAFT ? undefined : before), name);
   };
   const toggleApplied = (p: MetamodelProfile) => {
     const next = metamodel.applied.includes(p.name) ? metamodel.applied.filter((n) => n !== p.name) : [...metamodel.applied, p.name];
@@ -98,7 +104,7 @@ export default function MetamodelPage() {
           </p>
         </div>
         <Toolbar.Spacer />
-        <Button variant="primary" icon="plus" style={{ whiteSpace: 'nowrap' }} onClick={() => select(DRAFT)}>New profile</Button>
+        <Only may="profiles.save"><Button variant="primary" icon="plus" style={{ whiteSpace: 'nowrap' }} onClick={() => select(DRAFT)}>New profile</Button></Only>
       </Toolbar>
 
       <div className="flex flex-col md:flex-row" style={{ gap: 12 }}>
@@ -150,10 +156,10 @@ export default function MetamodelPage() {
                 {profile.builtIn ? (
                   profile.active && !metamodel.applied.includes(profile.name)
                     ? <span style={small}>Active because another profile extends it</span>
-                    : <Button variant={profile.active ? 'secondary' : 'primary'} disabled={saving} onClick={() => toggleApplied(profile)}>
+                    : canApply && <Button variant={profile.active ? 'secondary' : 'primary'} disabled={saving} onClick={() => toggleApplied(profile)}>
                         {profile.active ? 'Stop applying' : 'Apply to this project'}
                       </Button>
-                ) : (
+                ) : canDelete && (
                   <Button variant="danger" disabled={saving} onClick={() => {
                     if (confirm(`Delete profile "${profile.name}"? Elements keep the stereotypes they have.`)) void change(() => model().save('profiles.delete', [profile.name]), CORE);
                   }}>Delete</Button>
@@ -166,13 +172,13 @@ export default function MetamodelPage() {
           {(profile || selected === DRAFT) && (
             <div style={{ ...box, padding: 12 }}>
               <label htmlFor="profile-source" style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
-                {profile?.builtIn ? 'Definition (read-only)' : 'Definition, in YAML or JSON'}
+                {profile?.builtIn || !canSave ? 'Definition (read-only)' : 'Definition, in YAML or JSON'}
               </label>
               <textarea
                 id="profile-source"
                 value={text}
-                readOnly={profile?.builtIn}
-                onChange={(e) => setDraft(e.target.value)}
+                readOnly={profile?.builtIn || !canSave}
+                onChange={(e) => { if (draft === null) setBefore(profile); setDraft(e.target.value); }}
                 spellCheck={false}
                 rows={Math.min(28, Math.max(14, text.split('\n').length + 1))}
                 style={{
@@ -181,7 +187,7 @@ export default function MetamodelPage() {
                   background: 'var(--bg-subtle)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
                 }}
               />
-              {!profile?.builtIn && (
+              {!profile?.builtIn && canSave && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                   <Button variant="primary" disabled={saving || draft === null} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
                   {draft !== null && <Button variant="ghost" disabled={saving} onClick={() => { setDraft(null); setErrors([]); if (selected === DRAFT) setSelected(CORE); }}>Cancel</Button>}

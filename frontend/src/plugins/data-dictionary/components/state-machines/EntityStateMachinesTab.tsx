@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { StateMachine, SMState, Transition, Entity } from '../../../../types';
 import { model } from '../../../../model/access';
 import { errorText } from '../../../../utils/errorText';
@@ -80,7 +81,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
       if (isNew) {
         await model().save('stateMachines.add', [payload]);
       } else if (machine) {
-        await model().save('stateMachines.save', [machine.uuid, payload]);
+        await model().save('stateMachines.save', [machine.uuid, payload], machine);
       }
       onSaved?.();
       onClose();
@@ -336,9 +337,11 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
 
       {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button size="sm" variant="primary" icon="plus" onClick={() => setPanelMachine('new')}>
-          New state machine
-        </Button>
+        <Only may="stateMachines.add">
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setPanelMachine('new')}>
+            New state machine
+          </Button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -381,16 +384,18 @@ export function EntityStateMachinesTab({ entity, machines, classifier, onMachine
                 {sm.description}
               </span>
             )}
-            <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-              <Button size="sm" variant="ghost" icon="edit" onClick={e => { e.stopPropagation(); setPanelMachine(sm); }} />
-              <Button
-                size="sm"
-                variant="danger"
-                icon="close"
-                disabled={deleting === sm.uuid}
-                onClick={e => { e.stopPropagation(); handleDelete(sm); }}
-              />
-            </div>
+            <Only may="stateMachines.save">
+              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                <Button size="sm" variant="ghost" icon="edit" onClick={e => { e.stopPropagation(); setPanelMachine(sm); }} />
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon="close"
+                  disabled={deleting === sm.uuid}
+                  onClick={e => { e.stopPropagation(); handleDelete(sm); }}
+                />
+              </div>
+            </Only>
           </div>
 
           {/* Card body */}

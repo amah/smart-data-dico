@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
+import { Only } from '../../../../hooks/useCanEdit';
 import { model } from '../../../../model/access';
 import { useAnswer } from '../../../../model/hooks';
 import { errorText, errorTexts } from '../../../../utils/errorText';
@@ -162,7 +163,7 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
       if (isNew) {
         await model().save('rules.add', [payload]);
       } else {
-        await model().save('rules.save', [rule!.uuid, payload]);
+        await model().save('rules.save', [rule!.uuid, payload], rule!);
       }
       onSaved();
     } catch (err) {
@@ -421,16 +422,20 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
       >
         <div>
           {!isNew && (
-            <Button size="sm" variant="danger" icon="close" onClick={handleDelete} disabled={saving}>
-              Delete
-            </Button>
+            <Only may="rules.delete">
+              <Button size="sm" variant="danger" icon="close" onClick={handleDelete} disabled={saving}>
+                Delete
+              </Button>
+            </Only>
           )}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button size="md" variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button size="md" variant="primary" icon="check" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          <Only may="rules.save">
+            <Button size="md" variant="primary" icon="check" onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </Only>
         </div>
       </div>
     </Modal>

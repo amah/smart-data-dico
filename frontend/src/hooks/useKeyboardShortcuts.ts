@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from '../navigation';
+import { isOffered } from '../utils/offered';
 
 const STORAGE_KEY = 'keyboard-shortcuts-enabled';
 
@@ -80,7 +81,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
         if (key === 'h') { navigate('/'); return; }
         if (key === 'd') { navigate('/diagram'); return; }
         if (key === 't') { navigate('/flat/packages'); return; }
-        if (key === 'q') { navigate('/quality'); return; }
+        if (key === 'q' && isOffered('/quality')) { navigate('/quality'); return; }
         return;
       }
 

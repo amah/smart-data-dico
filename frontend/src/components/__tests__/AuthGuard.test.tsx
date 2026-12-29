@@ -11,6 +11,8 @@ async function open() {
   vi.resetModules();
   const { default: AuthGuard } = await import('../AuthGuard');
   const { servicesApi } = await import('../../services/api');
+  const [{ startModel }, { serverSource }] = await Promise.all([import('../../model/access'), import('../../model/server')]);
+  startModel(serverSource);
   const read = vi.fn();
   const Page = () => { read(); return <p>the model</p>; };
   render(

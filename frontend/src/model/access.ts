@@ -1,7 +1,8 @@
 /** Between the pages and what answers: keeps the answers, and tells why something was refused. */
 import {
-  RefusedError, type AnswerOf, type ArgumentsOf, type ChangeName, type ModelSource, type OperationName, type ReadName, type Refusal,
+  RefusedError, type AnswerOf, type ArgumentsOf, type ChangeName, type Feature, type ModelSource, type OperationName, type ReadName, type Refusal,
 } from './operations';
+import { eachPart, withSameParts } from './sameParts';
 
 /** What is known of one question. */
 export interface Answered<A = unknown> {
@@ -61,7 +62,7 @@ export function reduxAnswers(store: { getState: () => unknown; dispatch: (action
   };
 }
 
-export type ChangeResult<A = unknown> = { saved: true; answer: A; /** For the next change of the same form. */ version?: string } | { saved: false; refusal: Refusal };
+export type ChangeResult<A = unknown> = { saved: true; answer: A } | { saved: false; refusal: Refusal };
 
 export const keyOf = (name: ReadName, args: readonly unknown[]) => {
   const given = [...args];
@@ -105,6 +106,8 @@ export class ModelAccess {
   private held?: Set<string>;
   private isOver = false;
   private stopListening?: () => void;
+  /** The version each part of an answer was last seen at. Nothing is kept for a source without versions. */
+  private versions = new WeakMap<object, string>();
 
   constructor(readonly source: ModelSource, readonly answers: AnswerStore) {
     this.stopListening = source.onOutsideChange?.(() => { void this.readAgain(); });
@@ -117,7 +120,7 @@ export class ModelAccess {
     this.answers.drop([...new Set([...this.asked.keys(), ...this.shown.keys(), ...this.unseen])]);
   }
 
-  offers(name: OperationName): boolean { return this.source.offers(name); }
+  offers(name: OperationName | Feature): boolean { return this.source.offers(name); }
 
   known<N extends ReadName>(key: string): Answered<AnswerOf<N>> | undefined {
     return this.answers.get(key) as Answered<AnswerOf<N>> | undefined;
@@ -139,32 +142,41 @@ export class ModelAccess {
    * Rejects with a `RefusedError`. A page shows `useAnswer` instead.
    */
   async read<N extends ReadName>(name: N, args: ArgumentsOf<N>): Promise<AnswerOf<N>> {
-    const { answer, refusal } = await this.askAgain(name, args);
+    const { answer, refusal, version } = await this.askAgain(name, args);
     if (refusal) throw new RefusedError(refusal);
-    return structuredClone(answer) as AnswerOf<N>;
+    const copy = structuredClone(answer) as AnswerOf<N>;
+    this.seen(copy, version);
+    return copy;
   }
 
   /**
-   * Never rejects. Is done once saved and what is on the screen was read again. `basedOn` is the `version` of the answer that
-   * was edited, as it was when the editing began: the source refuses with `conflict` when the model has moved on.
+   * Never rejects. Is done once saved and what is on the screen was read again.
+   *
+   * `edited` is what the change was made from, an answer or a part of one, the same object as the page got it: the source is
+   * told its version, and refuses with `conflict` when it has changed since. A form that replaces a whole object gives the one
+   * it was filled with. One that changes a few values of the newest object gives that one.
    */
-  async change<N extends ChangeName>(name: N, args: ArgumentsOf<N>, basedOn?: string): Promise<ChangeResult<AnswerOf<N>>> {
+  async change<N extends ChangeName>(name: N, args: ArgumentsOf<N>, edited?: object): Promise<ChangeResult<AnswerOf<N>>> {
     if (!this.offers(name)) return { saved: false, refusal: NOT_OFFERED };
     try {
-      const { answer, version } = await this.source.run(name, args, { basedOn });
+      const { answer, version } = await this.source.run(name, args, { basedOn: edited && this.versions.get(edited) });
+      this.seen(answer, version);
       // The user's own lists aren't in the model.
       const area = name.startsWith('bookmarks.') ? 'bookmarks.' : '';
       if (this.held) this.held.add(area);
       else await atMost(this.readAgain(area), LONGEST_WAIT);
-      return { saved: true, answer, ...(version !== undefined && { version }) };
+      return { saved: true, answer };
     } catch (error) {
-      return { saved: false, refusal: refusalOf(error, 'This could not be saved.') };
+      const refusal = refusalOf(error, 'This could not be saved.');
+      // Shows what the others did. What was edited and is still the same follows to the new version.
+      if (refusal.kind === 'conflict') await atMost(this.readAgain(), LONGEST_WAIT);
+      return { saved: false, refusal };
     }
   }
 
   /** As `change`, for where an error is expected: gives the answer, or rejects with a `RefusedError`. */
-  async save<N extends ChangeName>(name: N, args: ArgumentsOf<N>, basedOn?: string): Promise<AnswerOf<N>> {
-    const result = await this.change(name, args, basedOn);
+  async save<N extends ChangeName>(name: N, args: ArgumentsOf<N>, edited?: object): Promise<AnswerOf<N>> {
+    const result = await this.change(name, args, edited);
     if (!result.saved) throw new RefusedError(result.refusal);
     return result.answer;
   }
@@ -210,6 +222,10 @@ export class ModelAccess {
     await Promise.all([...again].filter(([key]) => isOf(key)).map(([, { ask }]) => ask()));
   }
 
+  private seen(answer: unknown, version: string | undefined) {
+    if (version !== undefined) eachPart(answer, (part) => this.versions.set(part, version));
+  }
+
   private forget(keys: string[]) {
     if (!keys.length) return;
     keys.forEach((key) => this.unseen.delete(key));
@@ -246,9 +262,9 @@ export class ModelAccess {
       try {
         if (!this.offers(name)) throw new RefusedError(NOT_OFFERED);
         const { answer, version } = await this.source.run(name, args, {});
-        // The same content stays the same object, so that nothing is drawn again for it.
-        const isSame = before?.answer !== undefined && JSON.stringify(before.answer) === JSON.stringify(answer);
-        value = { answer: isSame ? before.answer : answer, version, isReading: false };
+        const kept = withSameParts(before?.answer, answer);
+        this.seen(kept, version);
+        value = { answer: kept, version, isReading: false };
       } catch (error) {
         value = { answer: before?.answer, version: before?.version, refusal: refusalOf(error, 'The model could not be read.'), isReading: false };
       }

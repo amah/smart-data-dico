@@ -95,7 +95,7 @@ const RelationshipDetailPage = () => {
   const saveRelationship = useCallback(async (updater: (r: Relationship) => Relationship) => {
     if (!service || !rel) return;
     const updated = updater(rel);
-    await model().save('associations.save', [service, rel.uuid, updated]);
+    await model().save('associations.save', [service, rel.uuid, updated], rel);
   }, [service, rel]);
 
   if (loading) {
@@ -169,11 +169,11 @@ const RelationshipDetailPage = () => {
           />
         }
         meta={rel.type ? <Chip tone={rel.type === 'lineage' ? 'info' : 'meta'}>{rel.type}</Chip> : undefined}
-        actions={
+        actions={canEdit && (
           <Link to={`/packages/${service}/entities/${entityName}/relationships/${rel.uuid}/edit`}>
             <Button size="sm" variant="secondary" icon="edit">Form editor</Button>
           </Link>
-        }
+        )}
       />
 
       {/* Identity visual: source → target */}
@@ -397,6 +397,7 @@ const Section = ({
   savingDisabled,
   children,
 }: SectionProps) => {
+  const canEdit = useCanEdit();
   const [open, setOpen] = useState(initiallyOpen);
   const isOpen = editing ? true : open;
   return (
@@ -456,7 +457,7 @@ const Section = ({
           </span>
         )}
         <div style={{ flex: 1 }} />
-        {editable && !editing && (
+        {editable && canEdit && !editing && (
           <Button size="sm" variant="ghost" icon="edit" onClick={onEditToggle}>Edit</Button>
         )}
         {editing && (

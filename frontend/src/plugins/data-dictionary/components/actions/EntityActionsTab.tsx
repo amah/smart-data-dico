@@ -7,6 +7,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
+import { Only } from '../../../../hooks/useCanEdit';
 import type { Action, ActionKind, Event, FlowStep, ActionParam, FlowStepKind, Entity } from '../../../../types';
 import { FLOW_STEP_KINDS, ACTION_KINDS } from '../../../../types';
 import { model } from '../../../../model/access';
@@ -120,7 +121,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
       if (isNew) {
         await model().save('actions.add', [payload]);
       } else if (action) {
-        await model().save('actions.save', [action.uuid, payload]);
+        await model().save('actions.save', [action.uuid, payload], action);
       }
       onSaved?.();
       onClose();
@@ -536,14 +537,16 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
 
       {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button
-          size="sm"
-          variant="primary"
-          icon="plus"
-          onClick={() => setSelectedAction('new')}
-        >
-          New action
-        </Button>
+        <Only may="actions.add">
+          <Button
+            size="sm"
+            variant="primary"
+            icon="plus"
+            onClick={() => setSelectedAction('new')}
+          >
+            New action
+          </Button>
+        </Only>
       </div>
 
       {/* Empty state */}
@@ -609,21 +612,23 @@ export function EntityActionsTab({ entity, actions, events = [], classifier, onA
                     {action.description}
                   </span>
                 )}
-                <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="edit"
-                    onClick={(e) => { e.stopPropagation(); setSelectedAction(action); }}
-                  />
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    icon="close"
-                    disabled={deleting === action.uuid}
-                    onClick={(e) => { e.stopPropagation(); handleDelete(action); }}
-                  />
-                </div>
+                <Only may="actions.save">
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="edit"
+                      onClick={(e) => { e.stopPropagation(); setSelectedAction(action); }}
+                    />
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon="close"
+                      disabled={deleting === action.uuid}
+                      onClick={(e) => { e.stopPropagation(); handleDelete(action); }}
+                    />
+                  </div>
+                </Only>
               </div>
 
               {/* Expanded detail */}

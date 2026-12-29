@@ -26,7 +26,7 @@ import { stereotypesById, stereotypesOf, umlKeywords } from '../utils/uml';
 import { typeText } from '../utils/umlElement';
 import { useUmlClassifier } from '../hooks/useUmlClassifier';
 import { useStereotypeList } from '../hooks/useStereotypeList';
-import { useCanEdit } from '../hooks/useCanEdit';
+import { useCanEdit, useMay, Only } from '../hooks/useCanEdit';
 import { ClassifierFacts, ReadingNote } from './definition/StoredValues';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
 import { Button, Chip, EmptyState, Icon, PageHeader } from './ui';
@@ -82,6 +82,8 @@ const EntityDetail = (props: EntityDetailProps) => {
   // The same entity in the UML model.
   const { list: stereotypeList, failed: listFailed } = useStereotypeList();
   const canEdit = useCanEdit();
+  const canSubmit = useMay('classes.submit');
+  const canApprove = useMay('classes.approve');
   const { detail: uml, failed: umlFailed } = useUmlClassifier(props.packagePath?.join('/') || service, entityData?.name, undefined);
   const umlTypes = useMemo(() => new Map((uml?.classifier.ownedAttributes ?? []).map((a) => [a.id ?? '', typeText(a)])), [uml]);
   // Those of its package first, then those stored in other packages.
@@ -185,7 +187,7 @@ const EntityDetail = (props: EntityDetailProps) => {
   const saveChanges = async (next: Entity) => {
     if (!service || !entityData) return;
     const latest = await model().read('classes.one', [service, entityData.name]);
-    await model().save('classes.save', [service, next.name, withChanges(latest, entityData, next)]);
+    await model().save('classes.save', [service, next.name, withChanges(latest, entityData, next)], latest);
   };
 
   // Reset the "enable ORM" reveal when switching to another entity.
@@ -336,7 +338,7 @@ const EntityDetail = (props: EntityDetailProps) => {
           description={entityData?.description}
           actions={
             <>
-              {(statusValue === 'draft' || statusValue === 'returned') && (
+              {canSubmit && (statusValue === 'draft' || statusValue === 'returned') && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -348,7 +350,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                   Submit
                 </Button>
               )}
-              {statusValue === 'submitted' && (
+              {canApprove && statusValue === 'submitted' && (
                 <>
                   <Button
                     size="sm"
@@ -373,10 +375,12 @@ const EntityDetail = (props: EntityDetailProps) => {
                   </Button>
                 </>
               )}
-              <Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button>
-              <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
-                <Button size="sm" variant="primary" icon="edit">Edit</Button>
-              </Link>
+              <Only may="classes.add"><Button size="sm" variant="ghost" icon="copy" onClick={handleCloneEntity}>Clone</Button></Only>
+              <Only may="classes.save">
+                <Link to={`/packages/${service}/entities/${entity}/edit`} style={{ display: 'inline-flex' }}>
+                  <Button size="sm" variant="primary" icon="edit">Edit</Button>
+                </Link>
+              </Only>
             </>
           }
         />
@@ -484,7 +488,7 @@ const EntityDetail = (props: EntityDetailProps) => {
                 classifier={uml.classifier}
                 all={ormEntities.map((r) => r.entity)}
                 list={stereotypeList}
-                onSave={(patch) => model().save('classes.define', [uml.classifier.id!, patch])}
+                onSave={(patch) => model().save('classes.define', [uml.classifier.id!, patch], uml.classifier)}
               />
             )) : <EntityDefinitionEditor
               key={entityData.uuid}
