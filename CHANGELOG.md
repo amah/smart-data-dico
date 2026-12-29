@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier one. Reinstall it with `npm run install:skill`.
 
 ### Fixed
+- **Links from an element to itself** show in every diagram, such as a category
+  with its parent or a transition back to the same state. Boxes hid them.
 - **Documentation of things that don't exist**: rate limits, paging and
   versioning of the API, Auth0 settings, running the MCP server from the npm
   package, and a commit after each edit.

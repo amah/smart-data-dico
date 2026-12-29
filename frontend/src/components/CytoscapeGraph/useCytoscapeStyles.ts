@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Core } from 'cytoscape';
 import { createStylesheet, buildServiceColorMap } from './cytoscapeStylesheet';
+import { SELF_LOOP } from './selfLoop';
 import type { ElementStyle } from '../../utils/elementStyle';
 import type { DiagramShape } from '../../utils/diagramShapes';
 
@@ -24,7 +25,7 @@ export function useCytoscapeStyles(
         const cy = cyRef.current;
         if (cy) {
           const newStyles = createStylesheet(serviceColorMap, elementStyles, shapes);
-          cy.style().fromJson(newStyles).update();
+          cy.style().fromJson([SELF_LOOP, ...newStyles]).update();
         }
       }
     });
