@@ -204,16 +204,16 @@ const DerivedTypesPage = () => {
 
       {/* Split layout */}
       <div
+        // On a phone the list is above the form, and the page scrolls.
+        className="grid grid-cols-[280px_1fr] flex-1 max-sm:grid-cols-1 max-sm:flex-none"
         style={{
-          display: 'grid',
-          gridTemplateColumns: '280px 1fr',
           gap: 12,
-          flex: 1,
           minHeight: 0,
         }}
       >
         {/* Left list */}
         <aside
+          className="max-sm:!max-h-60"
           style={{
             background: 'var(--bg-raised)',
             border: '1px solid var(--border)',
@@ -386,7 +386,7 @@ const TypeEditor = ({ type, siblings, usedBy, onChange, onRemove }: TypeEditorPr
 
       {/* Identity section */}
       <Section title="Identity">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 180px', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 180px)', gap: 10 }}>
           <Field label="Name">
             <input
               type="text"

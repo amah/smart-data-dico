@@ -68,8 +68,9 @@ const DocumentationBrowserPage = () => {
 
       {error && <div style={{ padding: 16, color: 'var(--danger)' }}>Failed to load documentation. {error}</div>}
       {!loading && filtered.length === 0 ? <EmptyState title="No documentation" message="Add Markdown files under a project or package documentation directory." /> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 34%) 1fr', minHeight: 0, flex: 1 }}>
-          <div style={{ overflow: 'auto', borderRight: '1px solid var(--border)' }}>
+        // A phone has room for one of them: the list, or the document that was chosen.
+        <div className="grid grid-cols-[minmax(280px,34%)_1fr] max-sm:grid-cols-1" style={{ minHeight: 0, flex: 1 }}>
+          <div className={selected ? 'max-sm:hidden' : undefined} style={{ overflow: 'auto', borderRight: '1px solid var(--border)' }}>
             {filtered.map(document => (
               <button key={document.uuid} type="button" onClick={() => { setSelected(document); setEditing(false); }} style={{ display: 'block', width: '100%', padding: 14, textAlign: 'left', border: 0, borderBottom: '1px solid var(--border)', background: selected?.uuid === document.uuid ? 'var(--surface-hover)' : 'transparent', color: 'inherit', cursor: 'pointer' }}>
                 <strong>{document.title}</strong>
@@ -82,7 +83,8 @@ const DocumentationBrowserPage = () => {
               </button>
             ))}
           </div>
-          <div style={{ overflow: 'auto', padding: '20px 28px' }}>
+          <div className={`px-7 max-sm:px-3 py-5 ${selected ? '' : 'max-sm:hidden'}`} style={{ overflow: 'auto' }}>
+            {selected && <Button className="sm:hidden mb-3" size="sm" onClick={() => { setSelected(null); setEditing(false); }}>All documents</Button>}
             {!selected ? <EmptyState title="Select a document" message="Choose a document to read its business context and provenance." /> : (
               <>
                 <div style={{ display: 'flex', alignItems: 'start', gap: 12 }}>

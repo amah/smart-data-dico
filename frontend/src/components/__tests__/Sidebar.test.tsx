@@ -38,6 +38,13 @@ describe('Sidebar', () => {
     expect(links.slice(0, 2).map((l) => l.getAttribute('href'))).toEqual(['/diagram', '/flat/packages']);
   });
 
+  it('has a link to the search only where nothing else leads to it', () => {
+    const { rerender } = render(<MemoryRouter initialEntries={['/search']}><Sidebar /></MemoryRouter>);
+    expect(screen.queryByRole('link', { name: 'Search' })).toBeNull();
+    rerender(<MemoryRouter initialEntries={['/search']}><Sidebar withSearch /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('shows the pages of the section you are in, with the current one marked', () => {
     show('/integrity');
     expect(screen.getByRole('link', { name: 'Integrity' })).toHaveAttribute('aria-current', 'page');

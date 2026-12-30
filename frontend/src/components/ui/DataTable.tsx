@@ -377,6 +377,7 @@ function DataTable<Row>({
   // When sticky features are on the outer container becomes a scroll
   // viewport; `overflow: hidden` would clip sticky cells and defeat the
   // feature, so we switch to `overflow: auto` and cap the height.
+  // Without them the table is as high as its rows, and only scrolls sideways.
   const needsScroll = !!stickyHeader || !!stickyFirstColumn;
   const resolvedMaxHeight = maxHeight ?? (stickyHeader ? '70vh' : undefined);
   const firstDataCol = standardCols[0];
@@ -390,7 +391,7 @@ function DataTable<Row>({
         border: '1px solid var(--border)',
         borderTopWidth: attached ? 0 : 1,
         borderRadius: attached ? '0 0 var(--radius-md) var(--radius-md)' : 'var(--radius-md)',
-        overflow: needsScroll ? 'auto' : 'hidden',
+        overflow: needsScroll ? 'auto' : 'auto hidden',
         maxHeight: resolvedMaxHeight,
       }}
     >
@@ -599,7 +600,9 @@ function DataTable<Row>({
         <div
           aria-label="Table pagination"
           style={{
-            position: stickyHeader ? 'sticky' : undefined,
+            // Stays in sight when the table is moved sideways.
+            position: 'sticky',
+            left: 0,
             bottom: stickyHeader ? 0 : undefined,
             zIndex: stickyHeader ? 20 : undefined,
             display: 'flex',
@@ -639,6 +642,8 @@ function DataTable<Row>({
       {showFilterRow && anyFilter && (
         <div
           style={{
+            position: 'sticky',
+            left: 0,
             display: 'flex',
             justifyContent: 'flex-end',
             padding: '4px 8px',

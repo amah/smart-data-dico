@@ -1,20 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-
-/** The whole app in a part of another application's page (`host/main.tsx`), at `/site/models`. */
-const HOST_PAGE = `<!doctype html><html><body><div id="host"></div>
-<script type="module">
-import RefreshRuntime from '/@react-refresh';
-RefreshRuntime.injectIntoGlobalHook(window);
-window.$RefreshReg$ = () => {};
-window.$RefreshSig$ = () => (type) => type;
-window.__vite_plugin_react_preamble_installed__ = true;
-</script>
-<script type="module" src="/e2e/host/main.tsx"></script></body></html>`;
+import { HOST_PAGE, showInHost } from './host/page';
 
 test.setTimeout(90_000);
 test.beforeEach(async ({ page }) => {
   page.setDefaultTimeout(40_000);
-  await page.route(/\/site\//, (route) => route.fulfill({ contentType: 'text/html', body: HOST_PAGE }));
+  await showInHost(page);
 });
 
 const app = (page: Page) => page.locator('.sdd-look');
@@ -70,7 +60,7 @@ test('changes with the theme of the host, and changes nothing around it', async 
 });
 
 test('draws the model of the host without a server', async ({ page }) => {
-  await page.route(/\/site\//, (route) => route.fulfill({ contentType: 'text/html', body: HOST_PAGE.replace('id="host"', 'id="host" data-model="memory"') }));
+  await showInHost(page, HOST_PAGE.replace('id="host"', 'id="host" data-model="memory"'));
   const asked: string[] = [];
   page.on('request', (request) => { if (/^\/(api|fs)\b/.test(new URL(request.url()).pathname)) asked.push(request.url()); });
   const problems: string[] = [];

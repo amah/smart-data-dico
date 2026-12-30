@@ -80,7 +80,7 @@ add('view-routing', createViewRoutingPlugin());
 const dictionary = createDictionaryPlugin({
   path: '/site/models',
   model: () => PROJECTS[useChosen().project],
-  useLook: () => ({ theme: useChosen().theme, tokens: { '--accent': 'rgb(0, 119, 102)' } }),
+  useLook: () => ({ theme: useChosen().theme, tokens: { '--accent': 'rgb(0, 119, 102)', '--font-heading': 'Georgia' } }),
 });
 add('dictionary', dictionary, ['view-routing']);
 add('host', { initialize(ctx) { routes = ctx.resolve(ROUTE_REGISTRY_TOKEN); }, activate() {} }, ['view-routing']);

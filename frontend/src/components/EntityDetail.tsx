@@ -29,7 +29,7 @@ import { useStereotypeList } from '../hooks/useStereotypeList';
 import { useCanEdit, useMay, Only } from '../hooks/useCanEdit';
 import { ClassifierFacts, ReadingNote } from './definition/StoredValues';
 import { useHighlightOnArrival } from '../hooks/useHighlightOnArrival';
-import { Button, Chip, EmptyState, Icon, PageHeader } from './ui';
+import { Button, Chip, EmptyState, Icon, PageHeader, TabList } from './ui';
 import Breadcrumbs from './Breadcrumbs';
 
 /**
@@ -388,16 +388,18 @@ const EntityDetail = (props: EntityDetailProps) => {
       </div>
 
       {/* ───── Tabs ───── */}
-      <div
-        role="tablist"
+      <TabList
+        open={activeTab}
         style={{
           display: 'flex',
-          gap: 0,
+          flexShrink: 0,
           padding: '0 8px',
           background: 'var(--bg-raised)',
           border: '1px solid var(--border)',
           borderTop: 0,
-          borderBottom: '1px solid var(--border)',
+          borderBottom: 0,
+          // The line below them is drawn inside, so that the mark of the open tab covers it.
+          boxShadow: 'inset 0 -1px 0 var(--border)',
         }}
       >
         {tabs.map((t) => {
@@ -420,7 +422,6 @@ const EntityDetail = (props: EntityDetailProps) => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                marginBottom: -1,
                 cursor: 'pointer',
                 opacity: !isActive && isEmpty ? 0.55 : 1,
               }}
@@ -440,7 +441,7 @@ const EntityDetail = (props: EntityDetailProps) => {
             </button>
           );
         })}
-      </div>
+      </TabList>
 
       {/* ───── Tab content ───── */}
       <div

@@ -30,6 +30,7 @@ import {
   Icon,
   Input,
   StatusChip,
+  TabList,
   Toolbar,
 } from '../components/ui';
 import type { ColumnDef, StatusValue } from '../components/ui';
@@ -436,8 +437,8 @@ const IntegrityPage = () => {
       </div>
 
       {/* Tabs */}
-      <div
-        role="tablist"
+      <TabList
+        open={tab}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -485,7 +486,7 @@ const IntegrityPage = () => {
             </button>
           );
         })}
-      </div>
+      </TabList>
 
       {/* Toolbar */}
       <Toolbar attached>

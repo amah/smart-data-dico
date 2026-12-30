@@ -17,6 +17,8 @@ import PackageExplorer from './PackageExplorer';
 
 interface SidebarProps {
   collapsed?: boolean;
+  /** With a link to the search page, where nothing else leads to it. */
+  withSearch?: boolean;
 }
 
 interface Page {
@@ -95,14 +97,16 @@ const SECTIONS: Section[] = [
   },
 ];
 
+const SEARCH: Section = { to: '/search', label: 'Search', icon: 'search', under: ['/search'] };
+
 const isUnder = (pathname: string, start: string) => pathname === start || pathname.startsWith(`${start}/`);
 
-const Sidebar = ({ collapsed = false }: SidebarProps) => {
+const Sidebar = ({ collapsed = false, withSearch = false }: SidebarProps) => {
   const { pathname } = useLocation();
   const place = usePlace();
   useVisits();
 
-  const sections = SECTIONS.flatMap((section) => {
+  const sections = (withSearch ? [...SECTIONS.slice(0, 2), SEARCH, ...SECTIONS.slice(2)] : SECTIONS).flatMap((section) => {
     const pages = section.pages?.filter((page) => isOffered(page.to));
     if (pages) return pages.length ? [{ ...section, pages, to: isOffered(section.to) ? section.to : pages[0].to }] : [];
     return isOffered(section.to) ? [section] : [];
