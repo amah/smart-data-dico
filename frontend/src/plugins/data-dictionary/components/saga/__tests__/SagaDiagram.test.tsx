@@ -13,12 +13,7 @@ import type { Action, Event } from '../../../../types';
 import { actionsToSagaGraph } from '../actionsToSagaGraph';
 import { SagaDiagram, sagaGraphToElements } from '../SagaDiagram';
 
-vi.mock('../../../../../components/CytoscapeGraph/useCytoscapeInstance', () => ({
-  useCytoscapeInstance: () => ({ cyRef: { current: null }, cy: null }),
-}));
-vi.mock('../../../../../components/CytoscapeGraph/useCytoscapeLayout', () => ({
-  useCytoscapeLayout: () => ({ runLayout: vi.fn() }),
-}));
+vi.mock('../../../../../diagram', () => ({ Diagram: () => null }));
 
 const actionsFixture: Action[] = [
   { uuid: 'pay', name: 'pay', ownerRef: 'e', actionKind: 'command', flow: [{ kind: 'emitEvent', name: 'order.paid', eventRef: 'evt-paid' }] },
@@ -37,16 +32,16 @@ describe('sagaGraphToElements', () => {
 
   it('emits connected nodes and edges while dropping isolated actions', () => {
     const els = sagaGraphToElements(graph);
-    expect(els.filter((e) => e.data.nodeType === 'action')).toHaveLength(2);
-    expect(els.some((e) => e.data.label === 'status')).toBe(false);
-    expect(els.some((e) => e.data.nodeType === 'event')).toBe(true);
-    expect(els.some((e) => e.data.kind === 'emit')).toBe(true);
-    expect(els.some((e) => e.data.kind === 'react')).toBe(true);
+    expect(els.filter((e) => e.nodeType === 'action')).toHaveLength(2);
+    expect(els.some((e) => e.label === 'status')).toBe(false);
+    expect(els.some((e) => e.nodeType === 'event')).toBe(true);
+    expect(els.some((e) => e.kind === 'emit')).toBe(true);
+    expect(els.some((e) => e.kind === 'react')).toBe(true);
   });
 
   it('hides queries when filtered, keeping commands', () => {
     const els = sagaGraphToElements(graph, { query: true });
-    const actionLabels = els.filter((e) => e.data.nodeType === 'action').map((e) => e.data.label);
+    const actionLabels = els.filter((e) => e.nodeType === 'action').map((e) => e.label);
     expect(actionLabels).toContain('pay');
     expect(actionLabels).not.toContain('status');
   });
@@ -54,7 +49,7 @@ describe('sagaGraphToElements', () => {
   it('drops an event that loses all its edges under a filter', () => {
     // Hiding both commands removes pay (emit) and ship (react) → the event orphans.
     const els = sagaGraphToElements(graph, { command: true });
-    expect(els.some((e) => e.data.nodeType === 'event')).toBe(false);
+    expect(els.some((e) => e.nodeType === 'event')).toBe(false);
   });
 
   it('tags internal actions for dashed styling', () => {
@@ -65,8 +60,8 @@ describe('sagaGraphToElements', () => {
       internal: true,
       flow: [{ kind: 'emitEvent', name: 'x.done' }],
     }]);
-    const el = sagaGraphToElements(g).find((e) => e.data.nodeType === 'action')!;
-    expect(el.data.internal).toBe(1);
+    const el = sagaGraphToElements(g).find((e) => e.nodeType === 'action')!;
+    expect(el.internal).toBe(true);
   });
 });
 

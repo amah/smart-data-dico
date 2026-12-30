@@ -3,83 +3,74 @@
 exports[`draws the class model as before 1`] = `
 [
   {
-    "data": {
-      "attrCount": 2,
-      "attributes": [
-        {
-          "isID": true,
-          "name": "id",
-          "type": {
-            "metaclass": "PrimitiveType",
-            "name": "String",
-          },
+    "attrCount": 2,
+    "attributes": [
+      {
+        "isID": true,
+        "name": "id",
+        "type": {
+          "metaclass": "PrimitiveType",
+          "name": "String",
         },
-        {
-          "name": "total",
-          "type": {
-            "metaclass": "PrimitiveType",
-            "name": "Decimal",
-          },
+      },
+      {
+        "name": "total",
+        "type": {
+          "metaclass": "PrimitiveType",
+          "name": "Decimal",
         },
-      ],
-      "description": "A customer order",
-      "displayLabel": "Order",
-      "expanded": false,
-      "id": "Order",
-      "label": "Order",
-      "operations": [],
-      "parent": "pkg:orders",
-      "pkCount": 1,
-      "service": "orders",
-      "type": "entity",
-    },
-    "group": "nodes",
+      },
+    ],
+    "description": "A customer order",
+    "displayLabel": "Order",
+    "expanded": false,
+    "id": "Order",
+    "label": "Order",
+    "operations": [],
+    "parent": "pkg:orders",
+    "pkCount": 1,
+    "service": "orders",
+    "type": "entity",
   },
   {
-    "data": {
-      "attrCount": 1,
-      "attributes": [
-        {
-          "name": "qty",
-          "type": {
-            "metaclass": "PrimitiveType",
-            "name": "String",
-          },
+    "attrCount": 1,
+    "attributes": [
+      {
+        "name": "qty",
+        "type": {
+          "metaclass": "PrimitiveType",
+          "name": "String",
         },
-      ],
-      "description": "",
-      "displayLabel": "OrderItem",
-      "expanded": false,
-      "id": "OrderItem",
-      "label": "OrderItem",
-      "operations": [],
-      "parent": "pkg:orders",
-      "pkCount": 0,
-      "service": "orders",
-      "type": "entity",
-    },
-    "group": "nodes",
+      },
+    ],
+    "description": "",
+    "displayLabel": "OrderItem",
+    "expanded": false,
+    "id": "OrderItem",
+    "label": "OrderItem",
+    "operations": [],
+    "parent": "pkg:orders",
+    "pkCount": 0,
+    "service": "orders",
+    "type": "entity",
   },
   {
-    "data": {
-      "id": "Order-OrderItem",
-      "label": "Order has items",
-      "source": "Order",
-      "sourceArrow": "none",
-      "sourceEnd": {
-        "multiplicity": "1",
-        "name": "order",
-      },
-      "sourceEndLabel": "order 1",
-      "target": "OrderItem",
-      "targetArrow": "none",
-      "targetEnd": {
-        "multiplicity": "*",
-        "name": "items",
-      },
-      "targetEndLabel": "items *",
+    "id": "Order-OrderItem",
+    "label": "Order has items",
+    "source": "Order",
+    "sourceArrow": "none",
+    "sourceEnd": {
+      "multiplicity": "1",
+      "name": "order",
     },
-    "group": "edges",
+    "sourceEndLabel": "order 1",
+    "target": "OrderItem",
+    "targetArrow": "none",
+    "targetEnd": {
+      "multiplicity": "*",
+      "name": "items",
+    },
+    "targetEndLabel": "items *",
   },
 ]
 `;

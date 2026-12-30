@@ -3,22 +3,23 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { useState } from 'react';
-import cytoscape from 'cytoscape';
+import { headless } from '../../../test/headlessDiagram';
+import type { DiagramView } from '../../../diagram';
 import { useEntityInUrl } from '../useEntityInUrl';
 import type { InfoPanelData } from '../CytoscapeGraph.types';
 
-const node = (id: string, service: string, label: string) => ({ data: { id, service, label, type: 'entity' } });
-const graph = () => cytoscape({ headless: true, elements: [node('1', 'orders', 'Order'), node('2', 'users', 'User')] });
+const node = (id: string, service: string, label: string) => ({ id, service, label, type: 'entity' });
+const graph = () => headless([node('1', 'orders', 'Order'), node('2', 'users', 'User')]);
 const details = (service: string, label: string): InfoPanelData => ({ type: 'node', service, label });
 
-function Harness({ cy, onFocus }: { cy: cytoscape.Core; onFocus: (id: string) => void }) {
+function Harness({ view, onFocus }: { view: DiagramView; onFocus: (id: string) => void }) {
   const [panel, setPanel] = useState<InfoPanelData | null>(null);
   const [focus] = useState(() => (id: string) => {
     onFocus(id);
-    const n = cy.getElementById(id);
-    setPanel(details(n.data('service'), n.data('label')));
+    const { item } = view.box(id)!;
+    setPanel(details(item.service, item.label));
   });
-  useEntityInUrl(cy, panel, setPanel, focus);
+  useEntityInUrl(view, panel, setPanel, focus);
   const { search } = useLocation();
   return (
     <>
@@ -32,9 +33,9 @@ function Harness({ cy, onFocus }: { cy: cytoscape.Core; onFocus: (id: string) =>
 }
 
 function setup(address: string) {
-  const cy = graph();
+  const { cy, view } = graph();
   const onFocus = vi.fn();
-  render(<MemoryRouter initialEntries={[address]}><Harness cy={cy} onFocus={onFocus} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[address]}><Harness view={view} onFocus={onFocus} /></MemoryRouter>);
   return { onFocus, settle: () => act(() => { cy.emit('layoutstop'); }) };
 }
 const shown = () => screen.getByRole('status').textContent;

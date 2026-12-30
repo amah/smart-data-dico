@@ -6,6 +6,15 @@ const OF_OUR_SERVER = [
   'src/pages/{CreateDictionaryPage,Profile,ReverseEngineerPage}.tsx',
 ];
 
+/** Imported, exported again or loaded later. */
+const from = (path, message) => ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'ImportExpression'].map((kind) => ({ selector: `${kind}[source.value=${path}]`, message }));
+// `src/diagram/` is the package in `packages/diagram/`: only it knows the library that draws, and it knows nothing of the app.
+const ONLY_IN_THE_PACKAGE = [
+  ...from('/^cytoscape/', 'Draw with <Diagram> of src/diagram: only src/diagram/engine knows Cytoscape.'),
+  ...from('/\\u002fdiagram\\u002f(?!uml$)/', 'Import from src/diagram itself, as from the package.'),
+];
+const OUT_OF_THE_PACKAGE = from('/^\\.\\.\\u002f\\.\\.|^(?!\\.|react$|cytoscape)/', 'The diagram package knows nothing of the app, and needs only React and Cytoscape.');
+
 module.exports = {
   parser: '@typescript-eslint/parser',
   parserOptions: {
@@ -35,6 +44,8 @@ module.exports = {
       paths: [{ name: 'axios', allowTypeImports: true, message: OWN_SERVER }],
       patterns: [{ group: ['**/services/api', '**/services/httpClient', '**/services/ownServer'], allowTypeImports: true, message: OWN_SERVER }],
     }],
+    // Neither of the other two looks at what is loaded later, or can say this for some files only.
+    'no-restricted-syntax': ['error', ...ONLY_IN_THE_PACKAGE],
     'react-hooks/rules-of-hooks': 'error',
 
     // Downgrade or silence noisy rules for a never-linted codebase
@@ -73,6 +84,10 @@ module.exports = {
       rules: { '@typescript-eslint/no-restricted-imports': 'off' },
     },
     { files: ['src/navigation.tsx', 'src/main.tsx', 'src/components/ui/Markdown.tsx', '**/__tests__/**', '**/*.test.*'], rules: { 'no-restricted-imports': 'off' } },
+    { files: ['src/diagram/**'], rules: { 'no-restricted-syntax': ['error', ...OUT_OF_THE_PACKAGE, ...from('/^\\.\\.\\u002f(?!\\.|elk$|types$|shapes$|umlBox$|color$|freeSpot$)/', 'The diagram package knows nothing of the app.')] } },
+    { files: ['src/diagram/*'], rules: { 'no-restricted-syntax': ['error', ...OUT_OF_THE_PACKAGE, ...from('/^\\.\\.|^cytoscape/', 'Only engine/ knows Cytoscape, and nothing here knows the app.')] } },
+    // ELK is offered by the app, for its licence.
+    { files: ['src/main.tsx', '**/__tests__/**', 'src/test/**'], rules: { 'no-restricted-syntax': 'off' } },
   ],
   ignorePatterns: [
     'dist/',

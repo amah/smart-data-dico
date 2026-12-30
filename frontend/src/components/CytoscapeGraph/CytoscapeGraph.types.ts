@@ -1,6 +1,6 @@
-import type { Core } from 'cytoscape';
 import type { Package } from '../../types';
 import type { UmlLiteral, UmlOperation, UmlProperty } from '../../types/uml';
+import type { Direction } from '../../diagram';
 import type { TableConstraint } from '../../utils/umlElement';
 import type { DiagramEnd } from './diagramModel';
 import type { ViewMode } from './viewMode';
@@ -16,7 +16,7 @@ export type DetailMode = 'structural' | 'logical' | 'physical';
 
 export type LayoutName = 'dagre' | 'fcose' | 'elk';
 
-export type LayoutDirection = 'TB' | 'LR' | 'BT' | 'RL';
+export type LayoutDirection = Direction;
 
 export interface CytoscapeGraphProps {
   service?: string;
@@ -43,7 +43,7 @@ export interface TooltipData {
 
 export interface InfoPanelData {
   type: 'node' | 'edge';
-  /** Cytoscape node id — used to drive the Focus action (#focus). */
+  /** Id of the box — used to drive the Focus action (#focus). */
   id?: string;
   label: string;
   service?: string;
@@ -68,8 +68,4 @@ export interface InfoPanelData {
   /** The ends of an association. Absent for other edges, such as a foreign key. */
   sourceEnd?: DiagramEnd;
   targetEnd?: DiagramEnd;
-}
-
-export interface CytoscapeRef {
-  cy: Core | null;
 }

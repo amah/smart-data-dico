@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`@hamak/smart-data-dico-diagram`**, the diagrams without the rest of the app: a React component that draws
+  UML classes, packages and relations, or other boxes and lines, from plain data. It says what was selected,
+  opened and moved, and gives SVG and PNG.
+
 ### Security
 - **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
   shown instead, and a color of a style can't be the address of a picture. As a part of another

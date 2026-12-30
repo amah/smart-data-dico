@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import type { Relationship } from '../../../types';
 import { withMultiplicities } from '../../../utils/uml';
-import { endLabelOffset } from '../cytoscapeStylesheet';
+import { endLabelOffset } from '../../../diagram/uml';
 import type { DiagramEdge } from '../diagramModel';
 import { mapGraphDataToCytoscape } from '../mapGraphDataToCytoscape';
 import { buildViewElements } from '../viewElementBuilders';
 import { cls, edge } from './fixtures';
 
-const draw = (...edges: DiagramEdge[]) => mapGraphDataToCytoscape([], edges)[0].data;
+const draw = (...edges: DiagramEdge[]) => mapGraphDataToCytoscape([], edges)[0];
 
 it('draws exact multiplicities and the diamond the model states', () => {
   expect(draw(edge('A', 'B', { sourceEnd: { multiplicity: '1' }, targetEnd: { name: 'items', multiplicity: '1..*', aggregation: 'composite' } })))
@@ -32,11 +32,11 @@ it('writes kind and stereotype above the name, in every view of the model', () =
   };
   for (const orm of [false, true]) {
     const [currency, account, party] = buildViewElements('structural', nodes, [], undefined, { ...options, orm });
-    expect(currency.data).toMatchObject({ displayLabel: '«enumeration, Value Object»\nCurrency', styleName: 'value-object', literals: [{ name: 'EUR' }, { name: 'USD', label: 'Dollar' }] });
-    expect(account.data).toMatchObject({ displayLabel: '«Value Object»\nAccount', styleName: 'value-object' });
-    expect(party.data).toMatchObject({ displayLabel: '«gone»\nParty', isAbstract: true });
+    expect(currency).toMatchObject({ displayLabel: '«enumeration, Value Object»\nCurrency', styleName: 'value-object', literals: [{ name: 'EUR' }, { name: 'USD', label: 'Dollar' }] });
+    expect(account).toMatchObject({ displayLabel: '«Value Object»\nAccount', styleName: 'value-object' });
+    expect(party).toMatchObject({ displayLabel: '«gone»\nParty', isAbstract: true });
   }
-  expect(buildViewElements('physical', nodes, [], undefined, options)[2].data).not.toHaveProperty('isAbstract');
+  expect(buildViewElements('physical', nodes, [], undefined, options)[2]).not.toHaveProperty('isAbstract');
 });
 
 it('leaves room for the arrowhead next to an end label', () => {

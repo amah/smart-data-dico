@@ -1,7 +1,6 @@
-import type { Core, NodeSingular } from 'cytoscape';
+import type { Bounds, Point } from './types';
 
-export interface Point { x: number; y: number }
-export interface Box { x1: number; y1: number; x2: number; y2: number }
+type Corners = Pick<Bounds, 'x1' | 'y1' | 'x2' | 'y2'>;
 
 const DIRECTIONS = Array.from({ length: 16 }, (_, i) => {
   const angle = (i * Math.PI) / 8;
@@ -14,7 +13,7 @@ const DIRECTIONS = Array.from({ length: 16 }, (_, i) => {
  * In each one, whatever is in the way is stepped over whole, so a crowded
  * diagram of thousands of entities stays cheap and the search always ends.
  */
-export function nearestFreeSpot(from: Point, size: { w: number; h: number }, taken: Box[], gap = 20): Point {
+export function nearestFreeSpot(from: Point, size: { w: number; h: number }, taken: Corners[], gap = 20): Point {
   // Grown by half the new box: then only its centre has to stay out of them.
   const blocked = taken.map((b) => ({
     x1: b.x1 - size.w / 2 - gap,
@@ -44,18 +43,4 @@ export function nearestFreeSpot(from: Point, size: { w: number; h: number }, tak
     }
   }
   return best;
-}
-
-/** Moves a node that was just added off the ones it covers, and into view. */
-export function moveToFreeSpot(cy: Core, node: NodeSingular) {
-  const own = node.boundingBox();
-  const taken = cy.nodes(':childless').not(node).filter((n) => n.visible()).map((n) => n.boundingBox());
-  const { x, y } = node.position();
-  const spot = nearestFreeSpot({ x, y }, { w: own.w, h: own.h }, taken);
-  if (spot.x === x && spot.y === y) return;
-  node.position(spot);
-
-  const box = node.boundingBox();
-  const view = cy.extent();
-  if (box.x1 < view.x1 || box.x2 > view.x2 || box.y1 < view.y1 || box.y2 > view.y2) cy.center(node);
 }

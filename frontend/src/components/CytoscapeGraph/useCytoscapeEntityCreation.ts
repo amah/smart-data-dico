@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 import { model } from '../../model/access';
 import type { Entity, EntityKind } from '../../types';
 import type { UmlClassifier } from '../../types/uml';
 import { toNode, type DiagramNode } from './diagramModel';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
-import { moveToFreeSpot } from './freeSpot';
 import { METACLASS_OF_KIND, type StereotypesById } from '../../utils/uml';
 import { suppressNextContextMenu } from './suppressContextMenu';
 
@@ -15,7 +14,7 @@ export interface PendingCreate {
   packageOptions: string[];
   /** Pre-selected package. */
   defaultPackage: string;
-  /** Canvas position (Cytoscape model coords) to drop the new node. */
+  /** Position on the diagram to drop the new node. */
   position: { x: number; y: number } | null;
 }
 
@@ -41,7 +40,7 @@ interface EntityCreationState {
 
 export function useCytoscapeEntityCreation(
   /** The live instance (state, not a ref) so handlers bind once it exists. */
-  cy: Core | null,
+  view: DiagramView | null,
   options: {
     packageOptions: string[];
     defaultPackage: string;
@@ -54,8 +53,8 @@ export function useCytoscapeEntityCreation(
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   // What is on screen now, for use after a save has been awaited.
-  const latest = useRef({ cy, pending });
-  latest.current = { cy, pending };
+  const latest = useRef({ view, pending });
+  latest.current = { view, pending };
   const optionsRef = useRef(options);
 
   useEffect(() => {
@@ -64,28 +63,22 @@ export function useCytoscapeEntityCreation(
 
   // Background right-click → open create modal at the click position
   useEffect(() => {
-    if (!cy) return;
+    if (!view) return;
 
-    const onBgCxttap = (evt: any) => {
+    return view.on('menu', ({ box, line, at }) => {
       // Only when the user right-clicked on empty canvas, not on a node or edge
-      if (evt.target !== cy) return;
+      if (box || line) return;
       suppressNextContextMenu();
-      const pos = evt.position;
       const opts = optionsRef.current;
       if (opts.packageOptions.length === 0) return;
       setError(null);
       setPending({
         packageOptions: opts.packageOptions,
         defaultPackage: opts.defaultPackage,
-        position: pos ? { x: pos.x, y: pos.y } : null,
+        position: at ?? null,
       });
-    };
-
-    cy.on('cxttap', onBgCxttap);
-    return () => {
-      cy.off('cxttap', onBgCxttap);
-    };
-  }, [cy]);
+    });
+  }, [view]);
 
   const startCreate = useCallback(
     (defaultPackage: string, position?: { x: number; y: number }) => {
@@ -141,19 +134,16 @@ export function useCytoscapeEntityCreation(
       // Saved: a drawing problem from here on must not read as a failed save.
       setPending((current) => (current === pending ? null : current));
       try {
-        const { cy } = latest.current;
-        if (cy) {
-          const pos = pending.position ?? {
-            x: (cy.width() / 2 - cy.pan().x) / cy.zoom(),
-            y: (cy.height() / 2 - cy.pan().y) / cy.zoom(),
-          };
-          cy.add(mapGraphDataToCytoscape([node], [], undefined, optionsRef.current.stereotypes).map((e) => ({ ...e, position: pos })));
-          const drawn = cy.getElementById(node.id);
+        const { view } = latest.current;
+        if (view) {
+          const { size, pan, zoom } = view;
+          const at = pending.position ?? { x: (size.width / 2 - pan.x) / zoom, y: (size.height / 2 - pan.y) / zoom };
+          view.add(mapGraphDataToCytoscape([node], [], undefined, optionsRef.current.stereotypes).map((e) => ({ ...e, at })));
           // A right-click chose its own spot; the view centre may be taken.
-          if (!pending.position) moveToFreeSpot(cy, drawn);
+          if (!pending.position) view.placeFree(node.id);
           // Brief highlight pulse so the user can spot the new node
-          drawn.addClass('highlighted');
-          setTimeout(() => drawn.removeClass('highlighted'), 1800);
+          view.mark('highlighted', [...view.marked('highlighted'), node.id]);
+          setTimeout(() => { if (!view.isGone) view.mark('highlighted', view.marked('highlighted').filter((id) => id !== node.id)); }, 1800);
         }
       } catch (err) {
         console.error('Entity saved, but it could not be drawn:', err);

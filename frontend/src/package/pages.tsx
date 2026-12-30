@@ -10,7 +10,7 @@ import { AppBase, Route, Routes } from '../navigation';
 import { modelRoutes } from '../pages/modelRoutes';
 import type { DictionaryModel, Look } from './plugin';
 
-export { offerElk } from '../components/CytoscapeGraph/elk';
+export { offerElk } from '../diagram';
 
 interface DictionaryPagesProps extends Look {
   /** The address of the pages in the host, such as `/models`. */

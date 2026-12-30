@@ -795,7 +795,7 @@ export const configApi = {
 // Element Style types live with the resolver (#element-style); imported for the
 // configApi signatures above and re-exported so callers can import them uniformly.
 import type { ElementStyle, StyleRule } from '../utils/elementStyle';
-import type { DiagramShape } from '../utils/diagramShapes';
+import type { DiagramShape } from '../diagram';
 export type { ElementStyle, StyleRule };
 
 // Actions API (#179)

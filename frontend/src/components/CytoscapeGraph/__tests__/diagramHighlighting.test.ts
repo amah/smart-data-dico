@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import cytoscape, { type Core } from 'cytoscape';
+import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../../diagram';
 import { startModel } from '../../../model/access';
 import { sourceFrom } from '../../../model/operations';
-import { createStylesheet } from '../cytoscapeStylesheet';
+import { headless } from '../../../test/headlessDiagram';
+import { classLooks } from '../classLooks';
 import { repaintFade } from '../fadeLayers';
 import { useCytoscapeInteractions } from '../useCytoscapeInteractions';
 import { useCytoscapeCaseOverlay } from '../useCytoscapeCaseOverlay';
@@ -15,23 +17,19 @@ const painted = (cy: Core, id: string) => (cy.getElementById(id) as any).effecti
 
 describe('highlighting inside package boxes', () => {
   let cy: Core;
+  let view: DiagramView;
 
   beforeEach(() => {
     startModel(sourceFrom({ 'cases.resolved': resolve }));
     const entity = (id: string, parent: string) => ({
-      data: { id, label: id, displayLabel: id, type: 'entity', parent, service: parent, attributes: [], pkCount: 0, attrCount: 0 },
+      id, label: id, displayLabel: id, type: 'entity', parent, service: parent, attributes: [], pkCount: 0, attrCount: 0,
     });
-    cy = cytoscape({
-      headless: true,
-      styleEnabled: true,
-      style: createStylesheet({ orders: '#336699', users: '#996633' }, []),
-      elements: [
-        { data: { id: 'orders', label: 'orders', service: 'orders' } },
-        { data: { id: 'users', label: 'users', service: 'users' } },
-        entity('Order', 'orders'), entity('Item', 'orders'), entity('Quote', 'orders'), entity('User', 'users'),
-        { data: { id: 'e1', source: 'Order', target: 'Item', sourceEndLabel: '', targetEndLabel: '', sourceArrow: 'none', targetArrow: 'none' } },
-      ],
-    });
+    ({ cy, view } = headless([
+      { id: 'orders', label: 'orders', service: 'orders' },
+      { id: 'users', label: 'users', service: 'users' },
+      entity('Order', 'orders'), entity('Item', 'orders'), entity('Quote', 'orders'), entity('User', 'users'),
+      { id: 'e1', source: 'Order', target: 'Item', sourceEndLabel: '', targetEndLabel: '', sourceArrow: 'none', targetArrow: 'none' },
+    ], classLooks({ orders: '#336699', users: '#996633' })));
   });
 
   afterEach(() => {
@@ -40,7 +38,7 @@ describe('highlighting inside package boxes', () => {
   });
 
   it('shows search matches and their neighbours at full strength and fades the rest', () => {
-    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    const { result } = renderHook(() => useCytoscapeInteractions(view));
     act(() => result.current.applySearchFilter('Item'));
 
     expect(painted(cy, 'Item')).toBe(1);
@@ -54,7 +52,7 @@ describe('highlighting inside package boxes', () => {
   });
 
   it('shows the focused entity and its neighbours at full strength', () => {
-    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    const { result } = renderHook(() => useCytoscapeInteractions(view));
     act(() => result.current.enterFocus('Order'));
 
     expect(painted(cy, 'Order')).toBe(1);
@@ -63,7 +61,7 @@ describe('highlighting inside package boxes', () => {
   });
 
   it('shows a focused entity that the current search had faded, then returns to the search', () => {
-    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    const { result } = renderHook(() => useCytoscapeInteractions(view));
     act(() => result.current.applySearchFilter('Quote'));
     act(() => result.current.enterFocus('User'));
     expect(painted(cy, 'User')).toBe(1);
@@ -81,7 +79,7 @@ describe('highlighting inside package boxes', () => {
         { entityUuid: 'Item', isRoot: false, isFrontier: true },
       ],
     });
-    const { rerender } = renderHook(({ id }: { id?: string }) => useCytoscapeCaseOverlay(cy, id), {
+    const { rerender } = renderHook(({ id }: { id?: string }) => useCytoscapeCaseOverlay(view, id), {
       initialProps: { id: 'case-1' } as { id?: string },
     });
 
@@ -91,7 +89,7 @@ describe('highlighting inside package boxes', () => {
     expect(painted(cy, 'Quote')).toBeCloseTo(0.15);
 
     // A search takes over from the case, and hands back to it when cleared.
-    const search = renderHook(() => useCytoscapeInteractions(cy));
+    const search = renderHook(() => useCytoscapeInteractions(view));
     act(() => search.result.current.applySearchFilter('Quote'));
     expect(painted(cy, 'Quote')).toBe(1);
     expect(painted(cy, 'Item')).toBeCloseTo(0.15);
@@ -104,13 +102,13 @@ describe('highlighting inside package boxes', () => {
   });
 
   it('includes entities and relationships added while a search is active', () => {
-    const { result } = renderHook(() => useCytoscapeInteractions(cy));
+    const { result } = renderHook(() => useCytoscapeInteractions(view));
     act(() => result.current.applySearchFilter('Quote'));
-    cy.add([
-      { data: { id: 'QuoteLine', label: 'QuoteLine', type: 'entity' } },
-      { data: { id: 'e2', source: 'Quote', target: 'User' } },
+    view.add([
+      { id: 'QuoteLine', label: 'QuoteLine', type: 'entity' },
+      { id: 'e2', source: 'Quote', target: 'User' },
     ]);
-    repaintFade(cy);
+    repaintFade(view);
     expect(painted(cy, 'User')).toBe(1);
 
     act(() => result.current.enterFocus('Order'));
@@ -121,11 +119,11 @@ describe('highlighting inside package boxes', () => {
   });
 
   it('ends focus mode when the graph is rebuilt', () => {
-    const { result, rerender } = renderHook(({ core }) => useCytoscapeInteractions(core), { initialProps: { core: cy } });
+    const { result, rerender } = renderHook(({ core }) => useCytoscapeInteractions(core), { initialProps: { core: view } });
     act(() => result.current.enterFocus('Order'));
-    const rebuilt = cytoscape({ headless: true, elements: [{ data: { id: 'Order', type: 'entity' } }] });
-    rerender({ core: rebuilt });
+    const rebuilt = headless([{ id: 'Order', type: 'entity' }]);
+    rerender({ core: rebuilt.view });
     expect(result.current.focusedId).toBeNull();
-    rebuilt.destroy();
+    rebuilt.cy.destroy();
   });
 });

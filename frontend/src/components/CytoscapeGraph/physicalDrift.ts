@@ -16,7 +16,7 @@
  *
  * Pure functions of (nodes, edges, tableIndex) — unit-tested in isolation.
  */
-import type { ElementDefinition } from 'cytoscape';
+import type { DiagramLine } from '../../diagram';
 import { tableConstraints, tagText } from '../../utils/umlElement';
 import type { DiagramEdge, DiagramNode } from './diagramModel';
 
@@ -111,19 +111,16 @@ export function detectDrift(
  * flagging the existing FK edge (see physicalElements), not by a new edge, so
  * the canvas never carries two edges for one FK.
  */
-export function buildDriftEdges(drift: DriftResult): ElementDefinition[] {
+export function buildDriftEdges(drift: DriftResult): DiagramLine[] {
   return drift.notEnforced.map((p) => ({
-    group: 'edges' as const,
-    data: {
-      id: `drift:not-enforced:${pairKey(p.sourceId, p.targetId)}`,
-      source: p.sourceId,
-      target: p.targetId,
-      edgeKind: 'drift',
-      driftKind: 'not-enforced',
-      viewMode: 'physical',
-      label: 'not enforced in DB',
-      sourceEndLabel: '',
-      targetEndLabel: '',
-    },
+    id: `drift:not-enforced:${pairKey(p.sourceId, p.targetId)}`,
+    source: p.sourceId,
+    target: p.targetId,
+    edgeKind: 'drift',
+    driftKind: 'not-enforced',
+    viewMode: 'physical',
+    label: 'not enforced in DB',
+    sourceEndLabel: '',
+    targetEndLabel: '',
   }));
 }

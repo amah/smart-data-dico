@@ -82,6 +82,9 @@ jobs:
       - name: Test the plugin package in a small host
         run: cd packages/ui && npm test
       
+      - name: Test the diagram package in an empty React project
+        run: cd packages/diagram && npm test
+      
       - name: Upload coverage reports
         uses: codecov/codecov-action@v3
         with:

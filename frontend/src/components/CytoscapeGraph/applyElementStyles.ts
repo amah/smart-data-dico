@@ -1,13 +1,12 @@
 /**
  * Element Style post-process (#element-style). After the view builders produce
- * the Cytoscape elements, this single pass resolves each entity/table node's
+ * the elements, this single pass resolves each entity/table node's
  * effective style — from its explicit override, a style rule, a detected role
  * (junction / FK-target reference / cross-repo remote-ref), or its stereotype —
- * and stamps `styleName` (+ `styleBadge`) onto the node `data` so the generated
- * `node[styleName="…"]` selectors apply. Keeping it a pure post-pass leaves the
+ * and stamps `styleName` (+ `styleBadge`) onto the node so the look of that style applies. Keeping it a pure post-pass leaves the
  * builders untouched and scales O(nodes + fk-edges).
  */
-import type { ElementDefinition } from 'cytoscape';
+import { isLine, type DiagramItem } from '../../diagram';
 import type { UmlClassifier } from '../../types/uml';
 import { anyTag, tagText } from '../../utils/umlElement';
 import type { DiagramNode } from './diagramModel';
@@ -27,31 +26,26 @@ function isRemote(classifier: UmlClassifier | undefined): boolean {
  * `elements`. No-op when there are no styles defined.
  */
 export function applyElementStyles(
-  elements: ElementDefinition[],
+  elements: DiagramItem[],
   nodes: DiagramNode[],
   styles: ElementStyle[],
   compiledRules: CompiledStyleRule[],
   stereotypes?: StereotypesById,
-): ElementDefinition[] {
+): DiagramItem[] {
   if (!styles.length) return elements;
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
   // FK in/out degree from the fk edges the builders emitted.
   const fkIn = new Map<string, number>();
   const fkOut = new Map<string, number>();
-  for (const e of elements) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d = e.data as any;
-    if (e.group === 'edges' && d?.edgeKind === 'fk' && d.source && d.target) {
+  for (const d of elements) {
+    if (isLine(d) && d.edgeKind === 'fk') {
       fkOut.set(d.source, (fkOut.get(d.source) ?? 0) + 1);
       fkIn.set(d.target, (fkIn.get(d.target) ?? 0) + 1);
     }
   }
 
-  for (const e of elements) {
-    if (e.group !== 'nodes') continue;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d = e.data as any;
+  for (const d of elements) {
     if (d.type !== 'entity' && d.type !== 'jointable') continue;
     const classifier = byId.get(d.id)?.data;
     const signals: RoleSignals = {
@@ -77,8 +71,7 @@ export function applyElementStyles(
       const badge = resolved.style?.badge;
       if (badge) {
         d.styleBadge = badge;
-        // Cytoscape has no native badge; the label is the only text channel.
-        d.displayLabel = nodeLabel(d, resolved.style);
+        d.displayLabel = nodeLabel(d as Parameters<typeof nodeLabel>[0], resolved.style);
       }
     }
   }

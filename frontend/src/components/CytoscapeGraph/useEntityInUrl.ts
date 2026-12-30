@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 import { entityKey, parseEntityKey } from '../../utils/areas';
 import { useEntityParam } from '../../hooks/useEntityParam';
 import type { InfoPanelData } from './CytoscapeGraph.types';
@@ -10,7 +10,7 @@ import type { InfoPanelData } from './CytoscapeGraph.types';
  * entity opens on it.
  */
 export function useEntityInUrl(
-  cy: Core | null,
+  view: DiagramView | null,
   infoPanel: InfoPanelData | null,
   setInfoPanel: (data: InfoPanelData | null) => void,
   enterFocus: (nodeId: string) => void,
@@ -20,13 +20,11 @@ export function useEntityInUrl(
   const shown = useRef<string | null>(null);
 
   // The first layout moves everything, so wait for it before going to an entity.
-  const [settled, setSettled] = useState<Core | null>(null);
+  const [settled, setSettled] = useState<DiagramView | null>(null);
   useEffect(() => {
-    if (!cy) return;
-    const settle = () => setSettled(cy);
-    cy.one('layoutstop', settle);
-    return () => { cy.removeListener('layoutstop', settle); };
-  }, [cy]);
+    if (!view) return;
+    return view.onArranged(() => setSettled(view), { once: true });
+  }, [view]);
 
   useEffect(() => {
     if (open === shown.current) return;
@@ -40,12 +38,11 @@ export function useEntityInUrl(
       setInfoPanel(null);
       return;
     }
-    if (!cy || settled !== cy || cy.destroyed()) return;
+    if (!view || settled !== view || view.isGone) return;
     const { package: path, name } = parseEntityKey(wanted) ?? { package: '', name: '' };
-    const named = cy.nodes('[type = "entity"]').filter((n) => n.data('label') === name);
-    const exact = named.filter((n) => n.data('service') === path);
+    const named = view.boxes().filter(({ item }) => item.type === 'entity' && item.label === name);
     // Links often name only the outermost package.
-    const node = exact.nonempty() ? exact : named.filter((n) => String(n.data('service')).startsWith(`${path}/`));
-    if (node.length > 0) enterFocus(node[0].id());
-  }, [wanted, cy, settled, enterFocus, setInfoPanel]);
+    const box = named.find(({ item }) => item.service === path) ?? named.find(({ item }) => String(item.service).startsWith(`${path}/`));
+    if (box) enterFocus(box.id);
+  }, [wanted, view, settled, enterFocus, setInfoPanel]);
 }

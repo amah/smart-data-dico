@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import type { Core } from 'cytoscape';
+import type { DiagramEvent, DiagramView } from '../../diagram';
 import { model } from '../../model/access';
 import { Cardinality, type AggregationKind, type Relationship, type RelationshipEnd } from '../../types';
 import { setMultiplicity } from '../../utils/uml';
@@ -40,7 +40,7 @@ interface EdgeCreationState {
 
 export function useCytoscapeEdgeCreation(
   /** The live instance (state, not a ref) so handlers bind once it exists. */
-  cy: Core | null,
+  view: DiagramView | null,
   onEdgeCreated?: (edge: DiagramEdge) => void,
 ): EdgeCreationState {
   const [connecting, setConnecting] = useState(false);
@@ -51,8 +51,8 @@ export function useCytoscapeEdgeCreation(
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   // What is on screen now, for use after a save has been awaited.
-  const latest = useRef({ cy, pendingEdge });
-  latest.current = { cy, pendingEdge };
+  const latest = useRef({ view, pendingEdge });
+  latest.current = { view, pendingEdge };
   const connectingRef = useRef(false);
   const sourceNodeRef = useRef<EdgeCreationState['sourceNode']>(null);
 
@@ -63,71 +63,45 @@ export function useCytoscapeEdgeCreation(
   }, [connecting, sourceNode]);
 
   useEffect(() => {
-    if (!cy) return;
+    if (!view) return;
+    const entityOf = ({ box }: DiagramEvent) => (box && !box.isGroup && box.item.type === 'entity' ? box : undefined);
 
     // Right-click context menu
-    const onCxttap = (evt: any) => {
-      const node = evt.target;
-      if (!node.isNode || !node.isNode() || node.isParent()) return;
-
+    const onMenu = (event: DiagramEvent) => {
+      const entity = entityOf(event);
+      if (!entity) return;
       suppressNextContextMenu();
-      const renderedPos = node.renderedPosition();
-      const container = cy.container();
-      const rect = container?.getBoundingClientRect();
-
-      const pointer = evt.originalEvent as MouseEvent | undefined;
-
+      const rect = view.element.getBoundingClientRect();
+      const { zoom, pan } = view;
       setContextMenu({
-        x: pointer?.clientX ?? (rect?.left || 0) + renderedPos.x,
-        y: pointer?.clientY ?? (rect?.top || 0) + renderedPos.y,
-        nodeId: node.id(),
-        nodeLabel: node.data('label'),
-        nodeService: node.data('service'),
+        x: event.pointer?.x ?? rect.left + entity.at.x * zoom + pan.x,
+        y: event.pointer?.y ?? rect.top + entity.at.y * zoom + pan.y,
+        nodeId: entity.id,
+        nodeLabel: entity.item.label,
+        nodeService: entity.item.service,
       });
     };
 
-    // In connect mode, clicking a node completes the connection
-    const onNodeTapForConnect = (evt: any) => {
-      if (!connectingRef.current || !sourceNodeRef.current) return;
-
-      const targetNode = evt.target;
-      if (!targetNode.isNode || !targetNode.isNode() || targetNode.isParent()) return;
-      if (targetNode.id() === sourceNodeRef.current.id) return; // Can't connect to self
-
-      evt.stopPropagation();
-
-      setError(null);
-      setPendingEdge({
-        sourceId: sourceNodeRef.current.id,
-        sourceLabel: sourceNodeRef.current.label,
-        targetId: targetNode.id(),
-        targetLabel: targetNode.data('label'),
-        service: sourceNodeRef.current.service,
-      });
-
+    // While connecting, a click on an entity completes the connection, and one
+    // on the background cancels it.
+    const onTap = (event: DiagramEvent) => {
+      const source = sourceNodeRef.current;
+      if (!connectingRef.current || !source) return;
+      const target = entityOf(event);
+      if (!target) {
+        if (event.box || event.line) return;
+      } else {
+        if (target.id === source.id) return; // Can't connect to self
+        setError(null);
+        setPendingEdge({ sourceId: source.id, sourceLabel: source.label, targetId: target.id, targetLabel: target.item.label, service: source.service });
+      }
       setConnecting(false);
       setSourceNode(null);
     };
 
-    // Background click cancels connect mode
-    const onBgTapForConnect = (evt: any) => {
-      if (!connectingRef.current) return;
-      if (evt.target === cy) {
-        setConnecting(false);
-        setSourceNode(null);
-      }
-    };
-
-    cy.on('cxttap', 'node[type = "entity"]', onCxttap);
-    cy.on('tap', 'node[type = "entity"]', onNodeTapForConnect);
-    cy.on('tap', onBgTapForConnect);
-
-    return () => {
-      cy.off('cxttap', 'node[type = "entity"]', onCxttap);
-      cy.off('tap', 'node[type = "entity"]', onNodeTapForConnect);
-      cy.off('tap', onBgTapForConnect);
-    };
-  }, [cy]);
+    const off = [view.on('menu', onMenu), view.on('tap', onTap)];
+    return () => off.forEach((stop) => stop());
+  }, [view]);
 
   const startConnect = useCallback((source: ConnectSource) => {
     setSourceNode(source);
@@ -144,21 +118,23 @@ export function useCytoscapeEdgeCreation(
   // instance too, so the marks survive the graph being rebuilt.
   const sourceId = connecting ? sourceNode?.id : undefined;
   useEffect(() => {
-    if (!cy || !sourceId) return;
-    const sourceEl = cy.getElementById(sourceId);
-    if (sourceEl.length === 0) {
+    if (!view || !sourceId) return;
+    if (!view.box(sourceId)) {
       cancelConnect();
       return;
     }
-    sourceEl.addClass('connect-source');
-    cy.nodes('[type = "entity"]').not(sourceEl).addClass('connect-target-hint');
-    setFade(cy, 'connect', () => cy.elements());
+    const markThem = (source: string[], targets: string[]) => view.together(() => {
+      view.mark('connect-source', source);
+      view.mark('connect-target-hint', targets);
+    });
+    markThem([sourceId], view.boxes().filter((b) => b.item.type === 'entity' && b.id !== sourceId).map((b) => b.id));
+    setFade(view, 'connect', () => [...view.boxes(), ...view.lines()].map((e) => e.id));
     return () => {
-      if (cy.destroyed()) return;
-      cy.nodes().removeClass('connect-source connect-target-hint');
-      setFade(cy, 'connect', null);
+      if (view.isGone) return;
+      markThem([], []);
+      setFade(view, 'connect', null);
     };
-  }, [cy, sourceId, cancelConnect]);
+  }, [view, sourceId, cancelConnect]);
 
   // Esc leaves connect mode.
   useEffect(() => {
@@ -219,10 +195,10 @@ export function useCytoscapeEdgeCreation(
     try {
       // Add the edge immediately, through the same mapping as fetched edges so
       // it gets its role labels and arrowheads.
-      const { cy } = latest.current;
-      if (cy) {
-        cy.add(mapGraphDataToCytoscape([], [edge]));
-        repaintFade(cy); // it can bring a new neighbour into a search
+      const { view } = latest.current;
+      if (view) {
+        view.add(mapGraphDataToCytoscape([], [edge]));
+        repaintFade(view); // it can bring a new neighbour into a search
       }
     } catch (err) {
       console.error('Relationship saved, but it could not be drawn:', err);

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 import { useAnswer } from '../../model/hooks';
 import { setFade } from './fadeLayers';
 
 export function useCytoscapeCaseOverlay(
-  cy: Core | null,
+  view: DiagramView | null,
   caseId?: string,
 ) {
   const { answer: resolved = null } = useAnswer('cases.resolved', caseId ? [caseId] : undefined);
@@ -12,44 +12,28 @@ export function useCytoscapeCaseOverlay(
   // Apply the overlay whenever the resolved case or the graph instance changes,
   // and clear it when the case goes away.
   useEffect(() => {
-    if (!cy || !resolved) return;
+    if (!view || !resolved) return;
 
-    const entityUuids = new Set(resolved.resolvedNodes.map((n) => n.entityUuid));
-    const rootUuids = new Set(resolved.resolvedNodes.filter((n) => n.isRoot).map((n) => n.entityUuid));
-    const frontierUuids = new Set(resolved.resolvedNodes.filter((n) => n.isFrontier).map((n) => n.entityUuid));
-
-    cy.batch(() => {
-      // Reset all
-      cy.elements().removeClass('case-root case-member case-frontier');
-
-      // Highlight case members
-      cy.nodes().forEach((node) => {
-        const nodeId = node.id();
-        if (!entityUuids.has(nodeId)) return;
-
-        if (rootUuids.has(nodeId)) {
-          node.addClass('case-root');
-        } else if (frontierUuids.has(nodeId)) {
-          node.addClass('case-frontier');
-        } else {
-          node.addClass('case-member');
-        }
-      });
-
+    const members = new Set(resolved.resolvedNodes.map((n) => n.entityUuid));
+    const roots = new Set(resolved.resolvedNodes.filter((n) => n.isRoot).map((n) => n.entityUuid));
+    const frontier = resolved.resolvedNodes.filter((n) => n.isFrontier && !roots.has(n.entityUuid)).map((n) => n.entityUuid);
+    const others = [...members].filter((id) => !roots.has(id) && !frontier.includes(id));
+    const markThem = (root: Iterable<string>, linked: string[], member: string[]) => view.together(() => {
+      view.mark('case-root', root);
+      view.mark('case-frontier', linked);
+      view.mark('case-member', member);
     });
+    markThem(roots, frontier, others);
 
     // Fade everything but the members and the edges between them.
-    setFade(cy, 'case', () => {
-      const members = cy.nodes().filter((n) => entityUuids.has(n.id()));
-      return members.union(members.edgesWith(members));
-    });
+    setFade(view, 'case', () => [...members, ...view.lines().filter(({ item }) => members.has(item.source) && members.has(item.target)).map((l) => l.id)]);
 
     return () => {
-      if (cy.destroyed()) return;
-      cy.elements().removeClass('case-root case-member case-frontier');
-      setFade(cy, 'case', null);
+      if (view.isGone) return;
+      markThem([], [], []);
+      setFade(view, 'case', null);
     };
-  }, [resolved, cy]);
+  }, [resolved, view]);
 
   return { resolved };
 }

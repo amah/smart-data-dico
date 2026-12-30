@@ -10,7 +10,7 @@
  *
  * Pure function of (nodes, edges, parentMapping) — unit-tested in isolation.
  */
-import type { ElementDefinition } from 'cytoscape';
+import type { DiagramItem } from '../../diagram';
 import type { StereotypesById } from '../../utils/uml';
 import { tagFlag, tagList, tagText } from '../../utils/umlElement';
 import { mappedArrows } from './arrowShapes';
@@ -57,40 +57,34 @@ export function buildLogicalElements(
   edges: DiagramEdge[],
   parentMapping?: Record<string, string>,
   options: LogicalOptions = {},
-): ElementDefinition[] {
+): DiagramItem[] {
   const showAnnotations = options.showAnnotations ?? true;
   return [
-    ...nodes.map((node): ElementDefinition => {
+    ...nodes.map((node): DiagramItem => {
       const className = logicalClassName(node);
       const strategy = inheritanceStrategy(node);
       const uml = umlNodeData(node.data, options.stereotypes, logicalBadges(node));
       // The strategy is shown at the root of a hierarchy (#185).
       const labelBody = strategy ? `${className}\n{${strategy}}` : className;
       return {
-        group: 'nodes',
-        data: {
-          // `label` stays the entity name, which its page is found by; `displayLabel` is what is drawn.
-          ...classifierData(node, parentMapping),
-          displayLabel: nodeLabel({ label: node.label, labelBody, ...uml }),
-          labelBody,
-          ...uml,
-          viewMode: 'logical',
-        },
+        // `label` stays the entity name, which its page is found by; `displayLabel` is what is drawn.
+        ...classifierData(node, parentMapping),
+        displayLabel: nodeLabel({ label: node.label, labelBody, ...uml }),
+        labelBody,
+        ...uml,
+        viewMode: 'logical',
       };
     }),
-    ...mergeEdges(edges).map((edge): ElementDefinition => ({
-      group: 'edges',
-      data: {
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        edgeKind: 'association',
-        viewMode: 'logical',
-        // Optional (toggle) — empty hides it.
-        label: showAnnotations ? logicalEdgeAnnotation(edge) : '',
-        ...endData(edge),
-        ...mappedArrows(edge),
-      },
+    ...mergeEdges(edges).map((edge): DiagramItem => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      edgeKind: 'association',
+      viewMode: 'logical',
+      // Optional (toggle) — empty hides it.
+      label: showAnnotations ? logicalEdgeAnnotation(edge) : '',
+      ...endData(edge),
+      ...mappedArrows(edge),
     })),
     ...buildInheritanceEdges(nodes),
     ...buildEmbeddedEdges(nodes, 'logical'),

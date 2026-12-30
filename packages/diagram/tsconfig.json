@@ -1,0 +1,17 @@
+{
+  "extends": "../../frontend/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../frontend/src/diagram",
+    "outDir": "dist/types",
+    "noEmit": false,
+    "noEmitOnError": false,
+    "allowImportingTsExtensions": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "types": ["vite/client"],
+    "typeRoots": ["../../frontend/node_modules/@types", "../../frontend/node_modules"]
+  },
+  "files": ["../../frontend/src/diagram/index.ts"],
+  "include": [],
+  "references": []
+}

@@ -1,5 +1,6 @@
 /** The table view (#186): tables, foreign keys and join tables. */
 import { describe, expect, it } from 'vitest';
+import { isLine } from '../../../diagram';
 import { buildFkEdges, buildJoinTables, buildPhysicalElements, buildTableIndex, physicalTableName } from '../physicalElements';
 import { cls, edge, foreignKey, mapped, persistence, table } from './fixtures';
 
@@ -10,14 +11,14 @@ const USER = cls('User', table('users'));
 describe('tables', () => {
   it('show the table name, and keep the entity name for navigation', () => {
     const [n] = buildPhysicalElements([ORDER, USER], []);
-    expect(n.data).toMatchObject({ label: 'Order', displayLabel: '«table»\norders', viewMode: 'physical' });
-    expect(n.data.constraints.map((c: { kind: string }) => c.kind)).toEqual(['unique', 'foreignKey']);
+    expect(n).toMatchObject({ label: 'Order', displayLabel: '«table»\norders', viewMode: 'physical' });
+    expect(n.constraints.map((c: { kind: string }) => c.kind)).toEqual(['unique', 'foreignKey']);
     expect(physicalTableName(cls('Widget'))).toBe('Widget');
   });
 
   it('leave out embeddable classes, which have no table', () => {
     const address = cls('Address', persistence('MappedClass', { embeddable: true }));
-    const ids = buildPhysicalElements([ORDER, USER, address], []).filter((e) => e.group === 'nodes').map((e) => e.data.id);
+    const ids = buildPhysicalElements([ORDER, USER, address], []).filter((e) => !isLine(e)).map((e) => e.id);
     expect(ids).toEqual(['Order', 'User']);
   });
 });
@@ -26,7 +27,7 @@ describe('foreign keys', () => {
   it('lead to the table they name, labelled with their columns', () => {
     const edges = buildFkEdges([ORDER, USER], buildTableIndex([ORDER, USER]));
     expect(edges).toHaveLength(1);
-    expect(edges[0].data).toMatchObject({ edgeKind: 'fk', source: 'Order', target: 'User', label: 'user_id → id' });
+    expect(edges[0]).toMatchObject({ edgeKind: 'fk', source: 'Order', target: 'User', label: 'user_id → id' });
   });
 
   it('are left out when that table is not on the canvas', () => {
@@ -39,8 +40,8 @@ describe('join tables', () => {
 
   it('stand between the two sides, with a foreign key to each', () => {
     const els = buildJoinTables([edge('Product', 'Category', mapped({ joinTable: 'product_category', joinColumns: 'product_id', inverseJoinColumns: 'category_id' }))], nodes);
-    expect(els.find((e) => e.group === 'nodes')!.data).toMatchObject({ type: 'jointable', displayLabel: 'product_category' });
-    const fks = els.filter((e) => e.group === 'edges').map((e) => [e.data.edgeKind, e.data.target, e.data.label]);
+    expect(els.find((e) => !isLine(e))!).toMatchObject({ type: 'jointable', displayLabel: 'product_category' });
+    const fks = els.filter(isLine).map((e) => [e.edgeKind, e.target, e.label]);
     expect(fks).toEqual([['fk', 'Product', 'product_id'], ['fk', 'Category', 'category_id']]);
   });
 

@@ -5,7 +5,7 @@
  * colours should stay (mostly) distinct rather than cycling through ten.
  */
 import { describe, it, expect } from 'vitest';
-import { packageColor, buildServiceColorMap } from '../cytoscapeStylesheet';
+import { packageColor, buildServiceColorMap } from '../classLooks';
 
 describe('packageColor', () => {
   it('uses the curated palette for the first ten', () => {

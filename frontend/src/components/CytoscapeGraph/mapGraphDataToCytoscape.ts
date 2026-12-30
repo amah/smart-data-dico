@@ -1,4 +1,4 @@
-import type { ElementDefinition } from 'cytoscape';
+import type { DiagramItem } from '../../diagram';
 import type { StereotypesById } from '../../utils/uml';
 import { structuralArrows } from './arrowShapes';
 import type { DiagramEdge, DiagramEnd, DiagramNode } from './diagramModel';
@@ -38,16 +38,16 @@ export function mapGraphDataToCytoscape(
   edges: DiagramEdge[],
   parentMapping?: Record<string, string>,
   stereotypes?: StereotypesById,
-): ElementDefinition[] {
+): DiagramItem[] {
   return [
-    ...nodes.map((node): ElementDefinition => {
+    ...nodes.map((node): DiagramItem => {
       const uml = umlNodeData(node.data, stereotypes);
-      return { group: 'nodes', data: { ...classifierData(node, parentMapping), displayLabel: nodeLabel({ label: node.label, ...uml }), ...uml } };
+      return { ...classifierData(node, parentMapping), displayLabel: nodeLabel({ label: node.label, ...uml }), ...uml };
     }),
-    ...mergeEdges(edges).map((edge): ElementDefinition => ({
-      group: 'edges',
-      // Arrowhead shapes read by the stylesheet ('none' | 'vee' | 'diamond').
-      data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label, ...endData(edge), ...structuralArrows(edge) },
+    ...mergeEdges(edges).map((edge): DiagramItem => ({
+      id: edge.id, source: edge.source, target: edge.target, label: edge.label, ...endData(edge),
+      // What `umlLooks` draws at the ends.
+      ...structuralArrows(edge),
     })),
     ...buildEmbeddedEdges(nodes, 'structural'),
     ...buildInheritanceEdges(nodes),
