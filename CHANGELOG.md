@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`@hamak/smart-data-dico-diagram`**, the diagrams without the rest of the app: a React component that draws
   UML classes, packages and relations, or other boxes and lines, from plain data. It says what was selected,
   opened and moved, and gives SVG and PNG.
+- **As a part of another application** the menu has a link to the search, and the application can choose the font of
+  the headings with `--font-heading` (`@hamak/smart-data-dico-ui` 0.1.2).
 
 ### Security
 - **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
@@ -20,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Keyboard shortcuts and Escape** keep to the pages when they are part of another application
   (`@hamak/smart-data-dico-ui` 0.1.1).
+- **On a phone** the name of a class can be read, tables scroll sideways instead of being cut off, tabs scroll in
+  their own row, and no page is wider than the screen (`@hamak/smart-data-dico-ui` 0.1.2).
+- **Pages that change something** say "not available here" in an application that doesn't offer the change
+  (`@hamak/smart-data-dico-ui` 0.1.2).
 
 ## [2.0.0] — 2026-12-30
 

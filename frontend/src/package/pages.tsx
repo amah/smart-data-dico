@@ -45,7 +45,7 @@ function OwnTheme() {
   return null;
 }
 
-const Frame = () => <ModelLayout top={(toggleMenu) => <MenuButton onClick={toggleMenu} />} />;
+const Frame = () => <ModelLayout searchInMenu top={(toggleMenu) => <MenuButton onClick={toggleMenu} />} />;
 
 /** Where there is no room for the menu beside the page. */
 function MenuButton({ onClick }: { onClick: () => void }) {

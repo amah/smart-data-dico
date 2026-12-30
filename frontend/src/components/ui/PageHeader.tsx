@@ -75,7 +75,7 @@ const PageHeader = ({
     <div className={className} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {/* Where it doesn't all fit in one line, the tools go below the title and the switch. */}
       <div className={`flex items-center gap-2 min-h-7 max-sm:flex-wrap ${tools ? 'flex-wrap !gap-y-1' : ''}`}>
-        <div className={`${tools ? 'flex-auto max-xl:flex-1 max-xl:basis-1/2' : 'flex-1 max-sm:basis-full'} min-w-0 flex items-center gap-1.5`}>
+        <div className={`${tools ? 'flex-auto max-xl:flex-1 max-xl:basis-1/2' : 'flex-1 max-sm:basis-full'} min-w-0 flex items-center gap-1.5 ${tools ? '' : 'max-sm:flex-wrap'}`}>
           <div className={`${tools ? '' : 'flex-1'} min-w-0`}>{breadcrumb}</div>
           {description && (
             <button
@@ -115,7 +115,8 @@ const PageHeader = ({
             </button>
           )}
           {meta && (
-            <div className="flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap">
+            // On a phone below the path, which needs the whole line. A number beside a table's name stays there.
+            <div className={`flex items-center gap-1.5 shrink-0 max-sm:shrink max-sm:flex-wrap ${tools ? '' : 'max-sm:basis-full'}`}>
               {meta}
             </div>
           )}

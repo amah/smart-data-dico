@@ -32,6 +32,7 @@ with `min-width: 0` and `min-height: 0`. The pages fill it, scroll inside it, an
   window, with container queries (Chrome 105, Safari 16, Firefox 110). The variables that `tokens` can set are in
   [`tokens.css`](https://github.com/amah/smart-data-dico/blob/main/frontend/src/styles/tokens.css). Without a `theme`
   the person's own choice counts.
+- **Headings** have a font of their own, `--font-heading`, which is the one for code unless `tokens` sets another.
 - **One place.** The pages can be on the screen once.
 - **Storage.** What the person chose, such as columns, is kept in `localStorage` under names that start with `sdd`.
 - **Errors.** A page that can't be loaded says so and offers to try again. When the first load of the pages themselves

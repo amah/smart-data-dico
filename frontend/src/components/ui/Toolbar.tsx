@@ -21,7 +21,7 @@ export interface ToolbarProps {
 
 const Toolbar = ({ children, className = '', attached }: ToolbarProps) => (
   <div
-    className={`flex items-center gap-2 ${className}`}
+    className={`flex items-center gap-2 max-sm:flex-wrap ${className}`}
     style={{
       padding: '6px 10px',
       background: 'var(--bg-raised)',

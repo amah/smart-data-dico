@@ -168,7 +168,7 @@ export default function ReverseEngineerSettings() {
           </label>
         </div>
 
-        <div className="md:col-span-2 flex items-center gap-3">
+        <div className="md:col-span-2 flex flex-wrap items-center gap-3">
           <button type="button" className="btn btn-primary btn-sm" onClick={handleJiraSave} disabled={jiraSaving}>
             {jiraSaving ? <><span className="loading loading-spinner loading-xs"></span> Saving...</> : 'Save Jira Config'}
           </button>
@@ -233,7 +233,7 @@ export default function ReverseEngineerSettings() {
           </label>
         </div>
 
-        <div className="md:col-span-2 flex items-center gap-3">
+        <div className="md:col-span-2 flex flex-wrap items-center gap-3">
           <button type="button" className="btn btn-primary btn-sm" onClick={handleConfSave} disabled={confSaving}>
             {confSaving ? <><span className="loading loading-spinner loading-xs"></span> Saving...</> : 'Save Confluence Config'}
           </button>

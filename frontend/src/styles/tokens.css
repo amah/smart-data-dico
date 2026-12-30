@@ -17,6 +17,8 @@
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'SF Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+  /* The titles of pages and packages. */
+  --font-heading: var(--font-mono);
 
   /* Scale */
   --fs-xs: 11px;
@@ -305,6 +307,7 @@
   font-family: var(--font-mono);
   font-feature-settings: "zero" 1, "ss01" 1;
 }
+:is(h1, h2, h3).mono { font-family: var(--font-heading); }
 
 /* Focus — spec: 2px accent outline, 1px offset, :focus-visible only.
    Scoped to the variant root so it doesn't disturb surfaces not yet migrated. */

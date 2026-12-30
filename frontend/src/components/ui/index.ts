@@ -44,6 +44,8 @@ export type { InputProps, InputSize } from './Input';
 export { default as DensitySwitcher } from './DensitySwitcher';
 export type { Density, DensitySwitcherProps } from './DensitySwitcher';
 
+export { default as TabList } from './TabList';
+
 export { default as Toolbar } from './Toolbar';
 export type { ToolbarProps } from './Toolbar';
 

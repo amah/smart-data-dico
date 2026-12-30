@@ -344,7 +344,7 @@ export function MetadataBlock({ entries, stereotypes = [], onChange, readOnly }:
 
       {/* Add custom entry */}
       {!readOnly && (
-        <div className="flex items-center gap-2 pt-2 border-t border-base-300">
+        <div className="flex items-center gap-2 max-sm:flex-wrap pt-2 border-t border-base-300">
           <input
             type="text"
             className="input input-bordered input-sm w-36"

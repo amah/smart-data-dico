@@ -124,8 +124,31 @@ test('opens the pages from the model of the host, and the tables without the dia
     await page.waitForTimeout(150);
     assert.equal(await area().getByText(/Page Not Found|not available here/).count(), 0, to);
   }
-  await go('/site/models/cases/create');
-  await area().getByText('This page is not available here').waitFor();
+  assert.ok(links.includes('/site/models/search'), 'the search');
+  for (const to of ['cases/create', 'packages/sales/entities/Order/edit']) {
+    await go(`/site/models/${to}`);
+    await area().getByText('This page is not available here').waitFor();
+  }
+});
+
+test('fits on a phone', async () => {
+  await page.setViewportSize({ width: 690, height: 844 }); // 390 for the pages
+  for (const to of ['packages/sales', 'packages/sales/entities/Order', 'integrity', 'rules', 'documentation', 'types', 'settings']) {
+    await go(`/site/models/${to}`);
+    await page.waitForTimeout(300);
+    assert.equal(await area().getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth), 0, to);
+    await picture(`phone-${to.replace(/\W+/g, '-')}`);
+  }
+  await page.setViewportSize({ width: 1300, height: 850 });
+});
+
+test('has the headings in the font of the host, and code in ours', async () => {
+  await go('/site/models/types');
+  const heading = area().getByRole('heading', { name: 'Data types' });
+  await heading.waitFor();
+  assert.equal(await heading.evaluate((element) => getComputedStyle(element).fontFamily), 'Georgia');
+  await go('/site/models/packages/sales/entities/Order');
+  assert.match(await area().getByRole('main').locator('span.mono').first().evaluate((element) => getComputedStyle(element).fontFamily), /Consolas/);
 });
 
 test('draws every kind of diagram without ELK', async () => {

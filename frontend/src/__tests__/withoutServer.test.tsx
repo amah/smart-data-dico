@@ -68,6 +68,12 @@ describe('without a server', () => {
     expect(asked).toEqual([]);
   });
 
+  it.each(['/packages/sales/entities/create', '/packages/sales/entities/Order/edit', '/packages/sales/entities/Order/attributes/create', '/packages/sales/entities/Order/attributes/status/edit',
+    '/packages/sales/entities/Order/relationships/create', '/packages/sales/entities/Order/relationships/11111111-0000-4000-8000-000000000030/edit', '/cases/11111111-0000-4000-8000-000000000050/edit'])('says that %s is not available', (address) => {
+    open(address);
+    expect(screen.getByText('This page is not available here')).toBeInTheDocument();
+  });
+
   it.each([...PAGES.map(([address]) => address), '/packages', '/types', '/element-styles', '/settings'])('offers no change on %s', async (address) => {
     open(address);
     const main = screen.getByRole('main');

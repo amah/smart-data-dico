@@ -272,7 +272,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
       />
 
       {/* Stats */}
-      <div className="stats stats-horizontal shadow w-full">
+      <div className="stats stats-horizontal shadow w-full max-sm:[&>.stat]:px-3">
         <div className="stat">
           <div className="stat-title">Entities</div>
           <div className="stat-value text-lg">{entityCount}</div>
@@ -292,7 +292,7 @@ export default function PackageDetailPage({ packagePath }: PackageDetailPageProp
         <div className="card-body">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="card-title text-lg">Entities</h2>
-            <div className="flex gap-2 items-center">
+            <div className="flex gap-2 items-center max-sm:flex-wrap">
               {entityCount > 0 && (
                 <input
                   type="text"
