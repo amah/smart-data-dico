@@ -215,10 +215,10 @@ test('keeps its settings under names of its own', async () => {
   assert.deepEqual(names.filter((name) => !name.startsWith('sdd')), []);
 });
 
-test('shows a picture of another site as text, wherever a text of the project names one', async () => {
+test('shows every picture as text, wherever a text of the project names one', async () => {
   await go('/site/models/documentation');
   await area().getByText('How orders work').first().click();
-  for (const text of ['The way of an order (https://outside.invalid/a.png)', 'No scheme (//outside.invalid/b.png)', '(https://outside.invalid/c.png)']) await area().getByText(text).waitFor();
+  for (const text of ['The way of an order (https://outside.invalid/a.png)', 'No scheme (//outside.invalid/b.png)', 'Of the host (/any/path.png)', '(https://outside.invalid/c.png)']) await area().getByText(text).waitFor();
   await picture('outside-pictures');
   await go('/site/models/rules');
   await area().getByText('Paid (https://outside.invalid/e.png)').first().waitFor();
@@ -230,7 +230,7 @@ test('shows a picture of another site as text, wherever a text of the project na
   await page.waitForTimeout(300);
   await picture('outside-colors');
   assert.equal(await area().locator('img').count(), 0);
-  assert.deepEqual(loaded.filter((url) => url.includes('outside.invalid')), []);
+  assert.deepEqual(loaded.filter((url) => /outside\.invalid|any\/path/.test(url)), []);
 });
 
 test('its keys press nothing of the host, and count only in the pages', async () => {

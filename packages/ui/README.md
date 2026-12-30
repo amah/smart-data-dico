@@ -38,8 +38,8 @@ with `min-width: 0` and `min-height: 0`. The pages fill it, scroll inside it, an
   fails, the error goes to the error boundary around the route; showing the route again loads them again.
 - **Keys.** The shortcuts, which are off until the person turns them on in Settings, and Escape count only when the pages
   or nothing at all has the focus, and press only buttons of the pages.
-- **No other site is asked.** A picture in a Markdown text whose address has another origin than the page is shown as its
-  description and address.
+- **No picture of a text is loaded.** A picture in Markdown is shown as its description and address, also one of the
+  application's own site: whoever wrote the text would choose what is asked of it, with the sign-in of the reader.
 - **Content security policy.** They need no `eval`, no worker and no other address: `script-src 'self'`,
   `style-src 'self' 'unsafe-inline'` and `img-src 'self' data: blob:` are enough.
 

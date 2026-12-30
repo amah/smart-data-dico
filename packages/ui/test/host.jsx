@@ -20,10 +20,10 @@ const freeze = (value) => {
   if (value && typeof value === 'object') Object.values(Object.freeze(value)).forEach(freeze);
   return value;
 };
-/** Texts of a project that name pictures of another site, in every way a page could ask for one. */
+/** Texts of a project that name pictures of another site or of the host, in every way a page could ask for one. */
 const OUTSIDE = 'https://outside.invalid';
 const withPictures = (text) => text
-  .replaceAll('An order is paid, then sent.', `An order is paid, then sent. ![The way of an order](${OUTSIDE}/a.png) ![No scheme](//outside.invalid/b.png) ![][c] <img src='${OUTSIDE}/d.png'>\\n\\n[c]: ${OUTSIDE}/c.png`)
+  .replaceAll('An order is paid, then sent.', `An order is paid, then sent. ![The way of an order](${OUTSIDE}/a.png) ![No scheme](//outside.invalid/b.png) ![Of the host](/any/path.png) ![][c] <img src='${OUTSIDE}/d.png'>\\n\\n[c]: ${OUTSIDE}/c.png`)
   .replaceAll('An order is paid before it is sent.', `An order is paid before it is sent. ![Paid](${OUTSIDE}/e.png)`);
 const STYLE = { name: 'from-outside', label: 'From outside', default: true, border: `url(${OUTSIDE}/f.png)`, fill: `url(${OUTSIDE}/g.png)` };
 const names = new Set(Object.keys(known).map((key) => JSON.parse(key)[0]));
