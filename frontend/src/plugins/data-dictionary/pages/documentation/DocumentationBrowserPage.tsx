@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import Markdown from 'react-markdown';
+import Markdown from '../../../../components/ui/Markdown';
 import remarkGfm from 'remark-gfm';
 import { Only } from '../../../../hooks/useCanEdit';
 import { useParams } from '../../../../navigation';

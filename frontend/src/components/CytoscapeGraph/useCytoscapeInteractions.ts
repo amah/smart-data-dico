@@ -4,6 +4,7 @@ import { isCompactScreen } from '../../hooks/useCompactScreen';
 import { fitPadding, showBesidePanel } from './diagramViewport';
 import type { TooltipData, InfoPanelData } from './CytoscapeGraph.types';
 import { setFade } from './fadeLayers';
+import { isKeyForUs } from '../../look';
 
 interface InteractionState {
   tooltip: TooltipData | null;
@@ -234,7 +235,7 @@ export function useCytoscapeInteractions(
   // Esc leaves focus mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') exitFocus();
+      if (e.key === 'Escape' && isKeyForUs(e)) exitFocus();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

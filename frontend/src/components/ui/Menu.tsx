@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isKeyForUs } from '../../look';
 
 export interface MenuProps {
   /** Button that opens the menu. Receives `open` + `toggle`. */
@@ -40,7 +41,7 @@ const Menu = ({ trigger, children, align = 'start', width = 240, className = '',
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !isKeyForUs(e)) return;
       // Focus was in what closes now: back to the button that opened it.
       if (bodyRef.current?.contains(document.activeElement)) rootRef.current?.querySelector('button')?.focus();
       setOpen(false);

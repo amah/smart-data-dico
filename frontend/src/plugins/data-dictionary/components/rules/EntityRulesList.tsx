@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import Markdown from 'react-markdown';
+import Markdown from '../../../../components/ui/Markdown';
 import { Only } from '../../../../hooks/useCanEdit';
 import type { Rule, RuleSeverityValue, RuleEnforcement, Attribute } from '../../../../types';
 import RuleEditor from './RuleEditor';

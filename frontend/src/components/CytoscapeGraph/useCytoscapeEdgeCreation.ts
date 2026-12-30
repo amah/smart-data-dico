@@ -9,6 +9,7 @@ import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { repaintFade, setFade } from './fadeLayers';
 import { suppressNextContextMenu } from './suppressContextMenu';
+import { isKeyForUs } from '../../look';
 
 interface ConnectSource { id: string; label: string; service: string }
 
@@ -163,7 +164,7 @@ export function useCytoscapeEdgeCreation(
   useEffect(() => {
     if (!connecting) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancelConnect();
+      if (e.key === 'Escape' && isKeyForUs(e)) cancelConnect();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
