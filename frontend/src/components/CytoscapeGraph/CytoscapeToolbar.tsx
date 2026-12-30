@@ -9,6 +9,7 @@ import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
 import { elkOffer } from './elk';
 import { exportSvg } from './exportSvg';
 import { Only } from '../../hooks/useCanEdit';
+import { isKeyForUs } from '../../look';
 
 interface CytoscapeToolbarProps {
   cyRef: React.RefObject<Core | null>;
@@ -77,7 +78,7 @@ export default function CytoscapeToolbar({
   useEffect(() => {
     if (!optionsOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !isKeyForUs(e)) return;
       e.stopPropagation(); // leave focus mode and the painter alone
       setOptionsOpen(false);
       optionsButtonRef.current?.focus();

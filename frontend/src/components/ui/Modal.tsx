@@ -9,6 +9,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import Button from './Button';
+import { isKeyForUs } from '../../look';
 
 export interface ModalProps {
   open: boolean;
@@ -25,7 +26,7 @@ const Modal = ({ open, title, onClose, children, width = 480 }: ModalProps) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isKeyForUs(e)) {
         e.preventDefault();
         onClose();
       }

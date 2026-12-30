@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from '../navigation';
+import { isKeyForUs, lookRoot } from '../look';
 import { isOffered } from '../utils/offered';
 
 const STORAGE_KEY = 'sdd-keyboard-shortcuts-enabled';
@@ -36,6 +37,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
     let gTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const handler = (e: KeyboardEvent) => {
+      if (!isKeyForUs(e)) return;
       // Don't fire when typing in inputs
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -47,7 +49,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
       // Cmd+S — save (trigger click on visible save/submit button)
       if (isCmd && key === 's') {
         e.preventDefault();
-        const saveBtn = document.querySelector<HTMLButtonElement>(
+        const saveBtn = lookRoot().querySelector<HTMLButtonElement>(
           'button[type="submit"], button:has(.loading-spinner), [class*="btn-primary"]:not(a)'
         );
         if (saveBtn && !saveBtn.disabled) saveBtn.click();
@@ -69,7 +71,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
         setShowHelp(false);
         setGPending(false);
         // Close any open modal
-        const modal = document.querySelector<HTMLElement>('.modal-open .btn-ghost, .modal-open [class*="cancel"]');
+        const modal = lookRoot().querySelector<HTMLElement>('.modal-open .btn-ghost, .modal-open [class*="cancel"]');
         if (modal) modal.click();
         return;
       }
@@ -94,7 +96,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
       // / — focus search
       if (key === '/') {
         e.preventDefault();
-        const searchInput = document.querySelector<HTMLInputElement>('input[placeholder*="Search"]');
+        const searchInput = lookRoot().querySelector<HTMLInputElement>('input[placeholder*="Search"]');
         if (searchInput) searchInput.focus();
         return;
       }
@@ -105,7 +107,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
       // N — new entity (on package pages)
       if (key === 'n' && path.startsWith('/packages/') && !path.includes('/entities/')) {
         e.preventDefault();
-        const addBtn = document.querySelector<HTMLAnchorElement>('a[href*="/entities/create"]');
+        const addBtn = lookRoot().querySelector<HTMLAnchorElement>('a[href*="/entities/create"]');
         if (addBtn) addBtn.click();
         return;
       }
@@ -113,7 +115,7 @@ export function useKeyboardShortcuts(enabled: boolean) {
       // A — add attribute row (on entity detail pages)
       if (key === 'a' && path.includes('/entities/') && !path.includes('/edit') && !path.includes('/attributes/')) {
         e.preventDefault();
-        const addRowBtn = Array.from(document.querySelectorAll('button')).find(
+        const addRowBtn = Array.from(lookRoot().querySelectorAll('button')).find(
           b => b.textContent?.includes('Add Row')
         );
         if (addRowBtn) addRowBtn.click();
@@ -123,14 +125,14 @@ export function useKeyboardShortcuts(enabled: boolean) {
       // E — edit (on entity detail)
       if (key === 'e' && path.includes('/entities/') && !path.includes('/edit')) {
         e.preventDefault();
-        const editBtn = document.querySelector<HTMLAnchorElement>('a[href*="/edit"]');
+        const editBtn = lookRoot().querySelector<HTMLAnchorElement>('a[href*="/edit"]');
         if (editBtn) editBtn.click();
         return;
       }
 
       // D — the same package or entity as a diagram, or as a table
       if (key === 'd') {
-        const other = document.querySelector<HTMLAnchorElement>('[data-area-switch] a');
+        const other = lookRoot().querySelector<HTMLAnchorElement>('[data-area-switch] a');
         if (other) { e.preventDefault(); other.click(); }
         return;
       }

@@ -14,6 +14,14 @@ const themeListeners = new Set<() => void>();
 
 export const lookRoot = (): HTMLElement => element ?? document.documentElement;
 
+/** Whether the app is a part of another application's page. */
+export const isInHost = (): boolean => lookRoot() !== document.documentElement;
+
+/** Whether a key was pressed in the app, or with nothing focused. In a host, other keys are the host's. */
+export function isKeyForUs({ target }: KeyboardEvent): boolean {
+  return !(target instanceof Element) || target === document.body || lookRoot().contains(target);
+}
+
 /** The theme the host chose, which the app then doesn't change. */
 export const hostTheme = (): Theme | undefined => fixedTheme;
 export function onHostTheme(listener: () => void): () => void {

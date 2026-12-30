@@ -22,6 +22,7 @@ import { useAnswer } from '../model/hooks';
 import { model } from '../model/access';
 import { emphasisLevel, type ElementStyle, type StyleRule } from '../utils/elementStyle';
 import { errorTexts } from '../utils/errorText';
+import { isKeyForUs } from '../look';
 import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
 import {
   Button,
@@ -537,7 +538,7 @@ export const StyleSwatch = ({ style, shapes }: { style: ElementStyle; shapes?: D
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         width: 44, height: 28, flex: '0 0 auto',
         borderRadius: style.shape === 'ellipse' ? 14 : style.shape === 'round-rectangle' ? 7 : 0,
-        background: bg,
+        backgroundColor: bg, // never `background`, which takes the address of a picture
         borderStyle: style.borderStyle ?? 'solid',
         borderWidth: Math.min(borderW, 4),
         borderColor: border.color ?? 'var(--border-strong)',
@@ -570,7 +571,7 @@ export function ColorInput({ value, onChange, placeholder }: { value?: string; o
   // mousedown listener — that conflicted with the preset buttons' own click).
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && isKeyForUs(e)) setOpen(false); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);

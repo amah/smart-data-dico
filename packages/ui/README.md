@@ -36,6 +36,10 @@ with `min-width: 0` and `min-height: 0`. The pages fill it, scroll inside it, an
 - **Storage.** What the person chose, such as columns, is kept in `localStorage` under names that start with `sdd`.
 - **Errors.** A page that can't be loaded says so and offers to try again. When the first load of the pages themselves
   fails, the error goes to the error boundary around the route; showing the route again loads them again.
+- **Keys.** The shortcuts, which are off until the person turns them on in Settings, and Escape count only when the pages
+  or nothing at all has the focus, and press only buttons of the pages.
+- **No picture of a text is loaded.** A picture in Markdown is shown as its description and address, also one of the
+  application's own site: whoever wrote the text would choose what is asked of it, with the sign-in of the reader.
 - **Content security policy.** They need no `eval`, no worker and no other address: `script-src 'self'`,
   `style-src 'self' 'unsafe-inline'` and `img-src 'self' data: blob:` are enough.
 

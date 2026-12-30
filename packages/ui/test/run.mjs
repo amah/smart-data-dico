@@ -96,7 +96,7 @@ sourceFrom({ 'packages.unheardOf': () => 1 });
 test('loads nothing of the pages before one is opened', async () => {
   await page.goto(`${address}/site`);
   await page.getByText('A page of the host').waitFor();
-  assert.deepEqual(await page.evaluate(() => window.log), { asked: [], puts: 0 });
+  assert.deepEqual(await page.evaluate(() => window.log), { asked: [], puts: 0, sent: 0 });
   assert.ok(scripts().length > 0);
   assert.equal(scripts().some(isDiagram), false);
   assert.equal(scripts().some((file) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('Packages and classes')), false, 'the menu');
@@ -213,6 +213,49 @@ test('keeps its settings under names of its own', async () => {
   const names = await page.evaluate(() => Object.keys(localStorage));
   assert.ok(names.length > 0);
   assert.deepEqual(names.filter((name) => !name.startsWith('sdd')), []);
+});
+
+test('shows every picture as text, wherever a text of the project names one', async () => {
+  await go('/site/models/documentation');
+  await area().getByText('How orders work').first().click();
+  for (const text of ['The way of an order (https://outside.invalid/a.png)', 'No scheme (//outside.invalid/b.png)', 'Of the host (/any/path.png)', '(https://outside.invalid/c.png)']) await area().getByText(text).waitFor();
+  await picture('outside-pictures');
+  await go('/site/models/rules');
+  await area().getByText('Paid (https://outside.invalid/e.png)').first().waitFor();
+  // A color of a style, which its preview and its mark in the table show.
+  await go('/site/models/flat/entities');
+  await area().getByTitle('From outside').first().waitFor();
+  await go('/site/models/element-styles');
+  await area().getByTitle('preview').first().waitFor();
+  await page.waitForTimeout(300);
+  await picture('outside-colors');
+  assert.equal(await area().locator('img').count(), 0);
+  assert.deepEqual(loaded.filter((url) => /outside\.invalid|any\/path/.test(url)), []);
+});
+
+test('its keys press nothing of the host, and count only in the pages', async () => {
+  await page.evaluate(() => localStorage.setItem('sdd-keyboard-shortcuts-enabled', 'true'));
+  await page.goto(`${address}/site/models/packages/sales/entities/Order`);
+  await area().getByText('How far it is').first().waitFor();
+  const help = area().getByRole('heading', { name: 'Keyboard Shortcuts' });
+  // Nothing has the focus: the pages answer, with what is theirs.
+  for (const key of ['Control+s', 'e', '/', 'Escape']) await page.keyboard.press(key);
+  assert.equal(await page.evaluate(() => window.log.sent), 0);
+  assert.notEqual(await page.evaluate(() => document.activeElement.placeholder), 'Search the host');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('?');
+  await help.waitFor();
+  // The host has the focus: they do nothing, not even close what is theirs.
+  await page.getByRole('button', { name: 'Send' }).focus();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(200);
+  assert.equal(await help.isVisible(), true);
+  assert.equal(await page.evaluate(() => window.log.sent), 0);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await help.waitFor({ state: 'detached' });
+  await page.evaluate(() => localStorage.removeItem('sdd-keyboard-shortcuts-enabled'));
 });
 
 test('leaves nothing behind when it is taken out', async () => {

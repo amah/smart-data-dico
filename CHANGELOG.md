@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
+  shown instead, and a color of a style can't be the address of a picture. As a part of another
+  application the pages load no picture of a text at all. In `@hamak/smart-data-dico-ui` since 0.1.1.
+
+### Fixed
+- **Keyboard shortcuts and Escape** keep to the pages when they are part of another application
+  (`@hamak/smart-data-dico-ui` 0.1.1).
+
 ## [2.0.0] — 2026-12-30
 
 **Before you upgrade a server** (`PROFILE=team` or `server`): set `JWT_SECRET`, add accounts, and give

@@ -531,7 +531,7 @@ function StyleBadge({ style }: { style?: ElementStyle }): ReactNode {
         width: 8,
         height: 8,
         borderRadius: '50%',
-        background: color,
+        backgroundColor: color, // never `background`, which takes the address of a picture
         flex: '0 0 auto',
       }}
     />

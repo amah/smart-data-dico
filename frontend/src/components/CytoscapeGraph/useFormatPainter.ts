@@ -22,6 +22,7 @@ import { model } from '../../model/access';
 import type { Refusal } from '../../model/operations';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { nodeLabel } from './umlLabel';
+import { isKeyForUs } from '../../look';
 
 /** Sentinel clipboard value meaning "clear the style (back to default)". */
 export const CLEAR_STYLE = '__default__';
@@ -147,7 +148,7 @@ export function useFormatPainter(
 
   // Esc disarms the brush (mirrors focus-mode Esc).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && armedRef.current) disarm(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && armedRef.current && isKeyForUs(e)) disarm(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [disarm]);

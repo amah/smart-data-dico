@@ -5,7 +5,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Outlet, useLocation } from '../navigation';
-import { lookRoot } from '../look';
+import { isInHost } from '../look';
 import { useKeyboardShortcuts, useKeyboardShortcutsEnabled } from '../hooks/useKeyboardShortcuts';
 import { isOffered } from '../utils/offered';
 import AreaSwitch from './AreaSwitch';
@@ -55,7 +55,7 @@ export default function ModelLayout({ top, children, className = 'h-full' }: Mod
       mainRef.current.scrollLeft = 0;
     }
     // The page of a host stays where it is.
-    if (lookRoot() !== document.documentElement) return;
+    if (isInHost()) return;
     document.documentElement.scrollTop = 0;
     document.documentElement.scrollLeft = 0;
     document.body.scrollTop = 0;

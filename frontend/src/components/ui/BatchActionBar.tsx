@@ -15,6 +15,7 @@
 import { useEffect, type ReactNode } from 'react';
 import Button from './Button';
 import type { IconName } from './Icon';
+import { isKeyForUs } from '../../look';
 
 export interface BatchAction {
   label: string;
@@ -45,7 +46,7 @@ const BatchActionBar = ({ count, actions, onClear, label = 'selected', trailing 
   useEffect(() => {
     if (count === 0) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isKeyForUs(e)) {
         e.preventDefault();
         onClear();
       }

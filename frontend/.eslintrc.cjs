@@ -26,7 +26,10 @@ module.exports = {
     // High-signal errors kept as errors
     'no-debugger': 'error',
     // The app may have an address of its own inside a host.
-    'no-restricted-imports': ['error', { paths: [{ name: 'react-router-dom', message: 'Import from src/navigation.' }] }],
+    'no-restricted-imports': ['error', { paths: [
+      { name: 'react-router-dom', message: 'Import from src/navigation.' },
+      { name: 'react-markdown', message: 'Use components/ui/Markdown, which asks no other site for pictures.' },
+    ] }],
     // The rule of the TypeScript plugin allows importing types.
     '@typescript-eslint/no-restricted-imports': ['error', {
       paths: [{ name: 'axios', allowTypeImports: true, message: OWN_SERVER }],
@@ -69,7 +72,7 @@ module.exports = {
       ],
       rules: { '@typescript-eslint/no-restricted-imports': 'off' },
     },
-    { files: ['src/navigation.tsx', 'src/main.tsx', '**/__tests__/**', '**/*.test.*'], rules: { 'no-restricted-imports': 'off' } },
+    { files: ['src/navigation.tsx', 'src/main.tsx', 'src/components/ui/Markdown.tsx', '**/__tests__/**', '**/*.test.*'], rules: { 'no-restricted-imports': 'off' } },
   ],
   ignorePatterns: [
     'dist/',
