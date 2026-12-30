@@ -1,5 +1,5 @@
 /** What activity and state machine diagrams have in common. */
-import type { ElementDefinition } from 'cytoscape';
+import type { DiagramItem } from '../../diagram';
 
 /** UML symbols. `composite` is a state that holds others, `bend` only leads a line around what is in its way. */
 export type UmlSymbol = 'initial' | 'final' | 'decision' | 'action' | 'call' | 'send' | 'accept' | 'state' | 'composite' | 'bend';
@@ -42,11 +42,11 @@ const FIXED: Partial<Record<UmlSymbol, { width: number; height: number }>> = {
   initial: { width: 16, height: 16 }, final: { width: 22, height: 22 }, decision: { width: 26, height: 26 }, bend: { width: 1, height: 1 },
 };
 
-export function toElements({ nodes, edges }: BehaviorGraph): ElementDefinition[] {
+export function toElements({ nodes, edges }: BehaviorGraph): DiagramItem[] {
   const bends = new Set(nodes.filter((n) => n.symbol === 'bend').map((n) => n.id));
   return [
-    ...nodes.map((n) => ({ data: { ...n, ...(FIXED[n.symbol] ?? boxSize(n)) } })),
-    ...edges.map((e) => ({ data: { ...e, ...(bends.has(e.target) && { plain: 1 }) } })),
+    ...nodes.map((n) => ({ ...n, ...(FIXED[n.symbol] ?? boxSize(n)) })),
+    ...edges.map((e) => ({ ...e, ...(bends.has(e.target) && { plain: true }) })),
   ];
 }
 

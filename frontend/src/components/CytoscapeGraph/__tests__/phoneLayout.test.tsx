@@ -2,9 +2,9 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import cytoscape from 'cytoscape';
+import { offerElk } from '../../../diagram';
+import { headless } from '../../../test/headlessDiagram';
 import CytoscapeToolbar from '../CytoscapeToolbar';
-import { offerElk } from '../elk';
 import CytoscapeLegend from '../CytoscapeLegend';
 import CytoscapeInfoPanel from '../CytoscapeInfoPanel';
 import DiagramViewportControl from '../DiagramViewportControl';
@@ -24,7 +24,7 @@ function renderToolbar(props: Partial<ComponentProps<typeof CytoscapeToolbar>> =
   const onLayoutChange = vi.fn();
   render(
     <CytoscapeToolbar
-      cyRef={{ current: null }} layoutName="fcose" layoutDirection="TB"
+      view={null} layoutName="fcose" layoutDirection="TB"
       onLayoutChange={onLayoutChange} onDirectionChange={vi.fn()} onRunLayout={vi.fn()}
       onSearch={vi.fn()} layouts={[]} onSaveLayout={vi.fn()} onLoadLayout={vi.fn()} onDeleteLayout={vi.fn()}
       {...props}
@@ -84,8 +84,8 @@ describe('diagram on a phone', () => {
   });
 
   it('has zoom buttons on the canvas', async () => {
-    const cy = cytoscape({ headless: true });
-    render(<DiagramViewportControl cyRef={{ current: cy }} />);
+    const { cy, view } = headless([{ id: 'o' }]);
+    render(<DiagramViewportControl view={view} />);
     await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     expect(cy.zoom()).toBeCloseTo(1.2);
     await userEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
@@ -126,8 +126,8 @@ describe('diagram on a phone', () => {
 
   it('waits for a possible double tap before opening the details', () => {
     vi.useFakeTimers();
-    const cy = cytoscape({ headless: true, elements: [{ data: { id: 'o', label: 'Order', type: 'entity' } }] });
-    const { result, unmount } = renderHook(() => useCytoscapeInteractions(cy));
+    const { cy, view } = headless([{ id: 'o', label: 'Order', type: 'entity' }]);
+    const { result, unmount } = renderHook(() => useCytoscapeInteractions(view));
     const node = cy.getElementById('o');
 
     act(() => { node.emit('tap'); });
@@ -146,8 +146,8 @@ describe('diagram on a phone', () => {
 
   it('does not open the details when the background is tapped straight after', () => {
     vi.useFakeTimers();
-    const cy = cytoscape({ headless: true, elements: [{ data: { id: 'o', label: 'Order', type: 'entity' } }] });
-    const { result, unmount } = renderHook(() => useCytoscapeInteractions(cy));
+    const { cy, view } = headless([{ id: 'o', label: 'Order', type: 'entity' }]);
+    const { result, unmount } = renderHook(() => useCytoscapeInteractions(view));
 
     act(() => { cy.getElementById('o').emit('tap'); cy.emit('tap'); });
     act(() => { vi.advanceTimersByTime(300); });
@@ -159,14 +159,14 @@ describe('diagram on a phone', () => {
   });
 
   it('centres the selected entity in the space above the sheet', () => {
-    const cy = cytoscape({ headless: true, styleEnabled: true, layout: { name: 'preset' }, elements: [{ data: { id: 'o' }, position: { x: 500, y: 900 } }] });
+    const { cy, view } = headless([{ id: 'o', at: { x: 500, y: 900 } }]);
     const animate = vi.spyOn(cy, 'animate').mockReturnValue(cy);
     vi.spyOn(cy, 'width').mockReturnValue(360);
 
     vi.spyOn(cy, 'height').mockReturnValue(600);
     const resize = vi.spyOn(cy, 'resize');
 
-    showAboveSheet(cy, cy.getElementById('o'), 0.5);
+    showAboveSheet(view, ['o'], 0.5);
 
     expect(resize).toHaveBeenCalled(); // the size is stale right after a rotation
 

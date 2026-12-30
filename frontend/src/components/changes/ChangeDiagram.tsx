@@ -1,67 +1,43 @@
 /** What changed, drawn as one class diagram: a sign, a colour and the outline say what was added, removed or changed. */
-import { useEffect, useMemo, useRef } from 'react';
-import type { ElementDefinition, EventObject, StylesheetStyle } from 'cytoscape';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Diagram, type DiagramItem, type DiagramView, type Look } from '../../diagram';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
-import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import type { ChangeNode } from '../../types/changes';
 import { countsOf, pathTo, STATUS_SIGN } from '../../utils/changeTree';
-import { shapesByName } from '../../utils/diagramShapes';
-import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
-import { fitPadding, PANEL_WIDTH } from '../CytoscapeGraph/diagramViewport';
-import { umlBox } from '../CytoscapeGraph/umlBox';
-import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
-import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
+import { fitPadding, PANEL_WIDTH, uncover } from '../CytoscapeGraph/diagramViewport';
 import { EmptyState, Icon } from '../ui';
 import ChangeTree from './ChangeTree';
-import { changeGraph, type ChangeBox } from './changeGraph';
+import { changeGraph } from './changeGraph';
 
 /** More boxes than this can't be read on one diagram: a package is chosen first. */
 const MAX_BOXES = 80;
-const NO_SHAPES = shapesByName();
 const TOKENS = { added: '--success', removed: '--danger', changed: '--warning', moved: '--accent', unchanged: '--text-muted' };
 
-function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text');
-  const colors = { text, line: resolveColor('--border-strong'), background: resolveColor('--bg-raised') };
-  const accent = resolveColor('--accent');
-  const cache = new Map<string, ReturnType<typeof umlBox>>();
-  const boxOf = (n: { data: () => ChangeBox & { label: string } }) => {
-    const { label, rows } = n.data();
-    const key = JSON.stringify([label, rows]);
-    let box = cache.get(key);
-    if (!box) cache.set(key, (box = umlBox(label, rows.length > 0 ? [rows] : undefined, {}, NO_SHAPES, colors)));
-    return box;
-  };
-  const of = (get: (box: ReturnType<typeof umlBox>) => unknown) => (n: never) => get(boxOf(n));
-  const styles: Record<string, object> = {
-    node: { color: text, 'font-size': 13, 'text-wrap': 'wrap', label: 'data(label)' },
-    'node[!isPackage]': {
-      shape: 'rectangle', width: of((b) => b.width), height: of((b) => b.height), 'text-valign': of((b) => b.valign), 'text-margin-y': of((b) => b.marginY),
-      'background-color': colors.background, 'background-image': of((b) => b.image ?? 'none'), 'background-width': '100%', 'background-height': '100%',
-      'border-width': 2, 'border-color': resolveColor('--text-muted'),
+const TEXT = 'var(--text)';
+
+const LOOKS: Look[] = [
+  { for: 'box', look: { textColor: TEXT, fontSize: 13, labelWidth: Infinity, label: (n) => n.label } },
+  {
+    for: 'box', when: { isPackage: false },
+    look: {
+      uml: { label: (n) => n.label, rows: ({ rows }) => (rows.length > 0 ? [rows] : undefined), text: TEXT, line: 'var(--border-strong)', background: 'var(--bg-raised)' },
+      fill: 'var(--bg-raised)', borderWidth: 2, border: 'var(--text-muted)',
     },
-    'node[?isPackage]': {
-      shape: 'rectangle', 'background-color': resolveColor('--bg-subtle'), 'border-width': 1, 'border-color': colors.line, 'text-valign': 'top', 'text-margin-y': -4, padding: '18px', 'font-weight': 600,
-    },
-    'node[?isContext]': { 'border-width': 1 },
-    edge: {
-      width: 3, 'curve-style': 'bezier', label: 'data(label)', 'text-wrap': 'wrap', 'font-size': 12, color: text,
-      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
-    },
-    'edge[kind != "association"]': { 'target-arrow-shape': 'triangle', 'target-arrow-fill': 'hollow', 'arrow-scale': 1.4 },
-  };
-  for (const [status, token] of Object.entries(TOKENS)) {
-    const color = resolveColor(token);
-    if (status !== 'unchanged') styles[`node[!isPackage][status="${status}"]`] = { 'border-color': color, 'border-width': 3 };
-    styles[`edge[status="${status}"]`] = { 'line-color': color, 'target-arrow-color': color };
-  }
-  styles['node[!isPackage][status="removed"]'] = { ...styles['node[!isPackage][status="removed"]'], 'border-style': 'dashed' };
-  styles['edge[status="removed"], edge[kind="realization"]'] = { 'line-style': 'dashed' };
-  styles['node.chosen'] = { 'outline-color': accent, 'outline-width': 3, 'outline-offset': 3 };
-  styles['edge.chosen'] = { width: 5 };
-  return Object.entries(styles).map(([selector, style]) => ({ selector, style }) as unknown as StylesheetStyle);
-}
+  },
+  { for: 'box', when: { isPackage: true }, look: { shape: 'rectangle', fill: 'var(--bg-subtle)', borderWidth: 1, border: 'var(--border-strong)', labelAt: 'top', labelY: -4, padding: 18, fontWeight: 600 } },
+  { for: 'box', when: { isContext: true }, look: { borderWidth: 1 } },
+  { for: 'line', look: { lineWidth: 3, label: (e) => e.label, labelWidth: Infinity, fontSize: 12, textColor: TEXT, labelBack: 'var(--bg)', labelBackOpacity: 1, labelBackPadding: 3 } },
+  { for: 'line', when: { kind: { not: 'association' } }, look: { endArrow: 'triangle', arrowSize: 1.4 } },
+  ...Object.entries(TOKENS).flatMap(([status, token]): Look[] => [
+    ...(status === 'unchanged' ? [] : [{ for: 'box' as const, when: { isPackage: false, status }, look: { border: `var(${token})`, borderWidth: 3 } }]),
+    { for: 'line', when: { status }, look: { line: `var(${token})` } },
+  ]),
+  { for: 'box', when: { isPackage: false, status: 'removed' }, look: { borderStyle: 'dashed' } },
+  { for: 'line', when: [{ status: 'removed' }, { kind: 'realization' }], look: { lineStyle: 'dashed' } },
+  { for: 'box', marked: 'chosen', look: { outline: 'var(--accent)', outlineWidth: 3, outlineOffset: 3 } },
+  { for: 'line', marked: 'chosen', look: { lineWidth: 5 } },
+];
 
 interface ChangeDiagramProps {
   nodes: ChangeNode[];
@@ -74,63 +50,53 @@ export default function ChangeDiagram({ nodes, chosen, onChoose, onPackage }: Ch
   const graph = useMemo(() => changeGraph(nodes), [nodes]);
   const isTooMany = graph.boxes.length > MAX_BOXES;
   const compact = useCompactScreen();
-  const elements = useMemo((): ElementDefinition[] => (isTooMany ? [] : [
-    ...[...new Set(graph.boxes.map((b) => b.package))].map((name) => ({ data: { id: `in ${name}`, label: name, isPackage: true } })),
+  const elements = useMemo((): DiagramItem[] => (isTooMany ? [] : [
+    ...[...new Set(graph.boxes.map((b) => b.package))].map((name) => ({ id: `in ${name}`, label: name, isPackage: true })),
     ...graph.boxes.map((b) => {
       const sign = b.status === 'unchanged' ? '' : `${STATUS_SIGN[b.status]} `;
-      return { data: { ...b, id: b.key, parent: `in ${b.package}`, label: `${b.keyword ? `«${b.keyword}»\n` : ''}${sign}${b.name}` } };
+      return { ...b, id: b.key, parent: `in ${b.package}`, label: `${b.keyword ? `«${b.keyword}»\n` : ''}${sign}${b.name}` };
     }),
-    ...graph.lines.map((l) => ({ data: { ...l, id: `line ${l.key}`, source: l.from, target: l.to } })),
+    ...graph.lines.map((l) => ({ ...l, id: `line ${l.key}`, source: l.from, target: l.to })),
   ]), [graph, isTooMany]);
 
-  const container = useRef<HTMLDivElement>(null);
-  const refitRef = useRef<(() => void) | null>(null);
-  const { cyRef, cy } = useCytoscapeInstance(container, elements, useThemedStylesheet(stylesheet), refitRef);
-  const { runLayout } = useCytoscapeLayout(cyRef);
+  const [view, setView] = useState<DiagramView | null>(null);
 
   const path = chosen ? pathTo(nodes, chosen) : [];
   // Details are about the class or association around what is chosen.
   const shown = path[1] ?? path[0];
   const hasDetails = !!shown;
 
-  refitRef.current = () => {
-    if (!cy || cy.destroyed()) return;
-    cy.fit(undefined, fitPadding());
-    if (cy.zoom() > 1.25) { cy.zoom(1.25); cy.center(); }
-    const target = cy.elements('.chosen');
-    if (target.empty()) return;
-    // Out from under the details.
-    const box = target.renderedBoundingBox();
-    const by = { x: Math.min(0, cy.width() - (compact ? 0 : PANEL_WIDTH) - 24 - box.x2), y: Math.min(0, cy.height() * (compact ? 0.5 : 1) - 24 - box.y2) };
-    if (by.x || by.y) cy.panBy(by);
-  };
+  const refit = useCallback(() => {
+    if (!view || view.isGone) return;
+    view.fit(undefined, { maxZoom: 1.25 });
+    uncover(view, view.marked('chosen'), { compact });
+  }, [view, compact]);
+  const latestRefit = useRef(refit);
+  latestRefit.current = refit;
 
   useEffect(() => {
-    if (!cy || cy.destroyed()) return;
-    cy.minZoom(0.1);
-    cy.one('layoutstop', () => refitRef.current?.());
-    runLayout('fcose', 'TB', { animate: false, randomize: true, quality: 'proof', idealEdgeLength: 80 });
-  }, [cy, runLayout]);
+    if (!view || view.isGone) return;
+    view.minZoom = 0.1;
+    const off = view.onArranged(() => latestRefit.current(), { once: true });
+    view.arrange({ by: 'force', animate: false, randomize: true, careful: true, lineLength: 80 });
+    return off;
+  }, [view]);
 
   useEffect(() => {
-    if (!cy) return;
-    const pick = (e: EventObject) => {
-      const data = e.target === cy ? undefined : e.target.data();
-      onChoose(data && !data.isPackage && !data.isContext ? data.key.split(' generalization ')[0].split(' realization ')[0] : undefined);
-    };
-    cy.on('tap', pick);
-    return () => { cy.off('tap', pick); };
-  }, [cy, onChoose]);
+    if (!view) return;
+    return view.on('tap', ({ box, line }) => {
+      const item = (box ?? line)?.item;
+      onChoose(item && !item.isPackage && !item.isContext ? item.key.split(' generalization ')[0].split(' realization ')[0] : undefined);
+    });
+  }, [view, onChoose]);
 
   const shownKey = shown?.key;
   useEffect(() => {
-    if (!cy || cy.destroyed()) return;
-    cy.elements().removeClass('chosen');
-    if (!shownKey) return;
-    cy.elements().filter((e) => e.data('key') === shownKey).addClass('chosen');
-    const box = cy.elements('.chosen').renderedBoundingBox();
-    if (cy.elements('.chosen').nonempty() && box.x2 > cy.width() - (compact ? 0 : PANEL_WIDTH)) refitRef.current?.();
-  }, [cy, shownKey, compact]);
+    if (!view || view.isGone) return;
+    const target = shownKey ? [...view.boxes(), ...view.lines()].filter((e) => e.item.key === shownKey).map((e) => e.id) : [];
+    view.mark('chosen', target);
+    if (target.length > 0 && view.bounds(target, true).x2 > view.size.width - (compact ? 0 : PANEL_WIDTH)) latestRefit.current();
+  }, [view, shownKey, compact]);
 
   if (isTooMany) {
     return (
@@ -159,8 +125,8 @@ export default function ChangeDiagram({ nodes, chosen, onChoose, onPackage }: Ch
         ? <EmptyState inline title="Nothing to draw" message="No class or association changed. The list has the other changes." />
         : (
           <div className="relative flex-1 min-h-0">
-            <div ref={container} className="absolute inset-0" role="img" aria-label={`Diagram of ${graph.boxes.length} classes. The list has the same changes as text.`} />
-            <DiagramViewportControl cyRef={cyRef} />
+            <Diagram items={elements} looks={LOOKS} onView={setView} onResize={refit} padding={fitPadding} className="absolute inset-0" role="img" aria-label={`Diagram of ${graph.boxes.length} classes. The list has the same changes as text.`} />
+            <DiagramViewportControl view={view} />
             {hasDetails && (
               <aside
                 aria-label={`What changed in ${shown.name}`}

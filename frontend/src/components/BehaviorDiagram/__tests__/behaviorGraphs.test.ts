@@ -49,7 +49,7 @@ describe('activityGraph', () => {
     const graph = activityGraph({ method: [when('[paid]', [set('a', 1)])] });
     expect(lines(graph)).toEqual(['initial --> decision', 'decision -[paid]-> a := 1', 'decision -[else]-> bend', 'a := 1 --> final', 'bend --> final']);
     // The arrowhead is where the line ends, not where it bends.
-    expect(toElements(graph).filter((e) => e.data.plain).map((e) => e.data.label)).toEqual(['[else]']);
+    expect(toElements(graph).filter((e) => e.plain).map((e) => e.label)).toEqual(['[else]']);
   });
 });
 

@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useMay } from '../../hooks/useCanEdit';
 import { useParams, useNavigate } from '../../navigation';
-import type { ElementDefinition } from 'cytoscape';
+import { Diagram, type DiagramBox, type DiagramItem, type DiagramView } from '../../diagram';
 import type { UmlProperty } from '../../types/uml';
 import { ATTRIBUTES_SHOWN } from './DiagramBoundary';
 import type { CytoscapeGraphProps, LayoutName, LayoutDirection } from './CytoscapeGraph.types';
@@ -10,14 +10,12 @@ import { useCreatedElements } from './useCreatedElements';
 import { model } from '../../model/access';
 import { useAnswer } from '../../model/hooks';
 import { useStoredState } from '../../hooks/useStoredState';
-import { MAX_DETAILED } from './umlBox';
+import { MAX_DETAILED } from './compartments';
 import { compileStyleRules, type ElementStyle } from '../../utils/elementStyle';
 import { isEmbeddable } from './physicalElements';
 import { buildViewElements } from './viewElementBuilders';
 import { stereotypesById } from '../../utils/uml';
-import { useCytoscapeInstance } from './useCytoscapeInstance';
-import { useCytoscapeLayout } from './useCytoscapeLayout';
-import { useCytoscapeStyles } from './useCytoscapeStyles';
+import { buildServiceColorMap, classLooks } from './classLooks';
 import { withEdits, type NodeEdit } from './nodeEdits';
 import { useCytoscapeInteractions } from './useCytoscapeInteractions';
 import { useEntityInUrl } from './useEntityInUrl';
@@ -26,7 +24,7 @@ import { useCytoscapePersistence } from './useCytoscapePersistence';
 import { useCytoscapeCaseOverlay } from './useCytoscapeCaseOverlay';
 import CytoscapeToolbar from './CytoscapeToolbar';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
-import { recenterDiagram, showAboveSheet } from './diagramViewport';
+import { fitPadding, recenterDiagram, showAboveSheet } from './diagramViewport';
 import CytoscapeTooltip from './CytoscapeTooltip';
 import CytoscapeInfoPanel, { SHEET_FRACTION } from './CytoscapeInfoPanel';
 import CytoscapeLegend from './CytoscapeLegend';
@@ -48,7 +46,6 @@ export default function CytoscapeGraph({
 }: CytoscapeGraphProps) {
   const params = useParams<{ service?: string; entity?: string }>();
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const service = serviceProp || params.service;
   const entity = params.entity;
@@ -96,13 +93,12 @@ export default function CytoscapeGraph({
     edits.current.byNode.set(key, { ...edits.current.byNode.get(key), ...edit });
   }, []);
 
-  // Build Cytoscape elements
-  const elements = useMemo<ElementDefinition[]>(() => {
+  const elements = useMemo<DiagramItem[]>(() => {
     const { nodes, edges } = withCreated();
     if (nodes.length === 0) return [];
 
     let parentMapping: Record<string, string> | undefined;
-    let compoundNodes: ElementDefinition[] = [];
+    let compoundNodes: DiagramBox[] = [];
 
     // When more than one package is on the canvas, surround each with a labelled
     // bounding box (compound node) as a delimiter, instead of colouring every
@@ -113,10 +109,7 @@ export default function CytoscapeGraph({
       for (const n of nodes) {
         if (n.service) parentMapping[n.id] = `pkg:${n.service}`;
       }
-      compoundNodes = pkgServices.map((svc) => ({
-        group: 'nodes' as const,
-        data: { id: `pkg:${svc}`, label: svc, service: svc },
-      }));
+      compoundNodes = pkgServices.map((svc) => ({ id: `pkg:${svc}`, label: svc, service: svc }));
     }
 
     // Mode-aware element builder (#183) — structural (± ORM overlay) / physical.
@@ -130,26 +123,19 @@ export default function CytoscapeGraph({
     return [...compoundNodes, ...withEdits(entityElements, edits.current.byNode, elementStyles)];
   }, [withCreated, viewMode, ormOverlay, elementStyles, compiledStyleRules, stereotypes, members]);
 
-  // Styles (theme-aware)
-  const { stylesheet, serviceColorMap } = useCytoscapeStyles(
-    { current: null } as any, // Will be set after instance creation
-    services,
-    elementStyles,
-    shapes,
-  );
-
-  // Create Cytoscape instance
+  const serviceColorMap = useMemo(() => buildServiceColorMap(services), [services]);
+  const looks = useMemo(() => classLooks(serviceColorMap, elementStyles, shapes), [serviceColorMap, elementStyles, shapes]);
+  const [view, setView] = useState<DiagramView | null>(null);
+  /** While set, replaces the fit-everything that follows a resize. */
   const refitRef = useRef<(() => void) | null>(null);
-  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet, refitRef);
+  const refit = useCallback(() => { if (refitRef.current) refitRef.current(); else view?.fit(); }, [view]);
 
-  // Re-apply styles when cyRef changes (for theme sync)
-  useCytoscapeStyles(cyRef, services, elementStyles, shapes);
-
-  // Layout
-  const { runLayout } = useCytoscapeLayout(cyRef);
+  const runLayout = useCallback((name: LayoutName, direction: LayoutDirection) => {
+    view?.arrange(name === 'fcose' ? { by: 'force' } : { by: 'layers', with: name, direction });
+  }, [view]);
 
   // Persistence
-  const persistence = useCytoscapePersistence(cyRef);
+  const persistence = useCytoscapePersistence(view);
 
   // Load layouts list when service changes
   useEffect(() => {
@@ -172,53 +158,50 @@ export default function CytoscapeGraph({
 
   // Format painter (#element-style) — style entities from the diagram: copy a
   // format from an entity or the list, then paint targets. Persists system.style.
-  const painter = useFormatPainter(cy, elementStyles, service, (svc, name, styleName) => remember(svc, name, { styleName }));
+  const painter = useFormatPainter(view, elementStyles, service, (svc, name, styleName) => remember(svc, name, { styleName }));
 
   // Interactions — default tap navigates; Alt/Option click opens info panel.
-  // Pass `cy` (state) so the hook re-runs when the instance is created.
   const { tooltip, infoPanel, setInfoPanel, applySearchFilter, focusedId, enterFocus, exitFocus } =
     useCytoscapeInteractions(
-      cy,
+      view,
       (packageName) => navigate(`/diagram/${encodeURIComponent(packageName)}`),
       painter.interceptTap,
     );
 
-  useEntityInUrl(cy, infoPanel, setInfoPanel, enterFocus);
+  useEntityInUrl(view, infoPanel, setInfoPanel, enterFocus);
 
   const compact = useCompactScreen();
   // Phones need to zoom out further for the whole model to fit.
   useEffect(() => {
-    cy?.minZoom(compact ? 0.15 : 0.3);
-  }, [cy, compact]);
+    if (view) view.minZoom = compact ? 0.15 : 0.3;
+  }, [view, compact]);
 
   // On phones the details open as a bottom sheet: keep what they describe in
   // the visible part of the canvas above it.
   const detailId = infoPanel?.id;
   useEffect(() => {
-    if (!compact || !cy || !detailId) return;
+    if (!compact || !view || !detailId) return;
     const focused = focusedId === detailId;
     const showDetailed = () => {
-      const node = cy.getElementById(detailId);
-      showAboveSheet(cy, focused ? node.closedNeighborhood() : node, SHEET_FRACTION, focused);
+      if (view.box(detailId)) showAboveSheet(view, focused ? view.around(detailId) : [detailId], SHEET_FRACTION, focused);
     };
     showDetailed();
     // Do the same after a rotation, instead of fitting the whole model.
     refitRef.current = showDetailed;
     return () => { refitRef.current = null; };
-  }, [compact, cy, detailId, focusedId]);
+  }, [compact, view, detailId, focusedId]);
 
   // Apply a style to the currently-detailed entity (info-panel list + Paste),
   // reflecting the change back into the panel.
   const applyStyleFromPanel = useCallback(
     async (styleName: string | null) => {
-      if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !cyRef.current) return;
-      const node = cyRef.current.getElementById(infoPanel.id);
-      if (!node || node.length === 0) return;
-      await painter.applyToNode(node as any, styleName);
+      const box = infoPanel?.type === 'node' && infoPanel.id ? view?.box(infoPanel.id) : undefined;
+      if (!infoPanel || !box) return;
+      await painter.applyToNode(box, styleName);
       const cleared = !styleName || styleName === CLEAR_STYLE;
       setInfoPanel({ ...infoPanel, styleName: cleared ? undefined : styleName });
     },
-    [infoPanel, cyRef, painter, setInfoPanel],
+    [infoPanel, view, painter, setInfoPanel],
   );
 
   // All package names, for the info panel's "Move to package" picker (#move-entity).
@@ -229,18 +212,17 @@ export default function CytoscapeGraph({
   // (visible-only) diagram and close the panel.
   const moveEntityFromPanel = useCallback(
     async (targetPackage: string) => {
-      if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !cyRef.current) return;
+      if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !view) return;
       try {
         await model().save('classes.move', [infoPanel.service, infoPanel.label, targetPackage]);
         remember(infoPanel.service, infoPanel.label, { isGone: true });
       } catch {
         return;
       }
-      const node = cyRef.current.getElementById(infoPanel.id);
-      if (node && node.length > 0) node.remove();
+      if (!view.isGone) view.remove(infoPanel.id);
       setInfoPanel(null);
     },
-    [infoPanel, cyRef, setInfoPanel],
+    [infoPanel, view, setInfoPanel],
   );
 
   // Hide / unhide the detailed entity (#hide-model-data). Persists the reserved
@@ -249,7 +231,7 @@ export default function CytoscapeGraph({
   // (visible-only) drops hidden entities as usual.
   const toggleHiddenFromPanel = useCallback(
     async () => {
-      if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !cyRef.current) return;
+      if (!infoPanel || infoPanel.type !== 'node' || !infoPanel.id || !infoPanel.service || !view) return;
       const next = !infoPanel.hidden;
       try {
         await model().save('classes.hide', [infoPanel.service, infoPanel.label, next]);
@@ -257,21 +239,17 @@ export default function CytoscapeGraph({
       } catch {
         return; // leave the panel state untouched on failure
       }
-      const node = cyRef.current.getElementById(infoPanel.id);
-      if (node && node.length > 0) {
-        node.data('hidden', next);
-        node.style('opacity', next ? 0.35 : 1);
-      }
+      if (!view.isGone) view.change(infoPanel.id, { hidden: next });
       setInfoPanel({ ...infoPanel, hidden: next });
     },
-    [infoPanel, cyRef, setInfoPanel],
+    [infoPanel, view, setInfoPanel],
   );
 
   // Case overlay (renamed from perspective in #121)
-  useCytoscapeCaseOverlay(cy, caseId);
+  useCytoscapeCaseOverlay(view, caseId);
 
   // Edge creation (right-click or the info panel → connect)
-  const edgeCreation = useCytoscapeEdgeCreation(cy, addEdge);
+  const edgeCreation = useCytoscapeEdgeCreation(view, addEdge);
   const { startConnect } = edgeCreation;
   // Every entity must be a visible, clickable target, so leave focus mode and
   // close the panel that covers part of the canvas.
@@ -279,14 +257,14 @@ export default function CytoscapeGraph({
     (id: string, label: string, svc: string) => {
       exitFocus();
       setInfoPanel(null);
-      if (compact && cy) {
+      if (compact && view) {
         // Opening the details zoomed in; bring the other entities back into view.
-        cy.stop();
-        recenterDiagram(cy);
+        view.stop();
+        recenterDiagram(view);
       }
       startConnect({ id, label, service: svc });
     },
-    [cy, compact, exitFocus, setInfoPanel, startConnect],
+    [view, compact, exitFocus, setInfoPanel, startConnect],
   );
 
   // Entity creation (background right-click or toolbar "+")
@@ -295,7 +273,7 @@ export default function CytoscapeGraph({
     if (service) set.add(service);
     return Array.from(set).sort();
   }, [services, service]);
-  const entityCreation = useCytoscapeEntityCreation(cy, {
+  const entityCreation = useCytoscapeEntityCreation(view, {
     packageOptions: canAdd ? packageOptions : [],
     defaultPackage: service || packageOptions[0] || '',
     stereotypes,
@@ -304,11 +282,11 @@ export default function CytoscapeGraph({
 
   // Run layout after elements load (once)
   useEffect(() => {
-    if (elements.length > 0 && cyRef.current && !layoutRan) {
+    if (elements.length > 0 && view && !layoutRan) {
       if (initialLayoutId) {
         persistence.loadLayout(initialLayoutId);
       } else {
-        // Small delay to ensure cy has rendered
+        // Once it has been drawn
         const timer = setTimeout(() => {
           runLayout(layoutName, layoutDirection);
         }, 100);
@@ -316,7 +294,7 @@ export default function CytoscapeGraph({
       }
       setLayoutRan(true);
     }
-  }, [elements, cyRef.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [elements, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Handle layout changes
   const handleLayoutChange = useCallback(
@@ -359,7 +337,7 @@ export default function CytoscapeGraph({
   return (
     <div className="flex flex-col h-full">
       <CytoscapeToolbar
-        cyRef={cyRef}
+        view={view}
         layoutName={layoutName}
         layoutDirection={layoutDirection}
         onLayoutChange={handleLayoutChange}
@@ -391,12 +369,11 @@ export default function CytoscapeGraph({
           </div>
         )}
 
-        {/* Cytoscape container */}
-        <div ref={containerRef} className="w-full h-full" style={{ cursor: 'pointer' }} />
+        <Diagram items={elements} looks={looks} shapes={shapes} onView={setView} onResize={refit} padding={fitPadding} className="w-full h-full" style={{ cursor: 'pointer' }} />
 
         {/* Persistent recovery action: remains available even when every model
             element has been panned outside the visible canvas. */}
-        {elements.length > 0 && <DiagramViewportControl cyRef={cyRef} />}
+        {elements.length > 0 && <DiagramViewportControl view={view} />}
 
         {/* Legend overlay */}
         {elements.length > 0 && (

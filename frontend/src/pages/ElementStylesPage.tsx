@@ -23,7 +23,7 @@ import { model } from '../model/access';
 import { emphasisLevel, type ElementStyle, type StyleRule } from '../utils/elementStyle';
 import { errorTexts } from '../utils/errorText';
 import { isKeyForUs } from '../look';
-import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../utils/diagramShapes';
+import { PLAIN_SHAPES, UML_SHAPES, shapeSvg, shapesByName, svgImage, type DiagramShape } from '../diagram';
 import {
   Button,
   Chip,

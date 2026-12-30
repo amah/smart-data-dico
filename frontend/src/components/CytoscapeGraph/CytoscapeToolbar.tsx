@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
-import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 import type { LayoutName, LayoutDirection } from './CytoscapeGraph.types';
 import type { DiagramLayout } from '../../types';
 import type { ElementStyle } from '../../utils/elementStyle';
 import { CLEAR_STYLE, type FormatPainter } from './useFormatPainter';
 import { Button, HeaderTools, Icon, TOOL_BUTTON } from '../ui';
-import { elkOffer } from './elk';
-import { exportSvg } from './exportSvg';
+import { elkOffer } from '../../diagram';
 import { Only } from '../../hooks/useCanEdit';
 import { isKeyForUs } from '../../look';
 
 interface CytoscapeToolbarProps {
-  cyRef: React.RefObject<Core | null>;
+  view: DiagramView | null;
   layoutName: LayoutName;
   layoutDirection: LayoutDirection;
   onLayoutChange: (name: LayoutName) => void;
@@ -49,7 +48,7 @@ function OptionGroup({ label, children }: { label: string; children: React.React
 }
 
 export default function CytoscapeToolbar({
-  cyRef,
+  view,
   layoutName,
   layoutDirection,
   onLayoutChange,
@@ -114,17 +113,15 @@ export default function CytoscapeToolbar({
   const filenameBase = (exportFilenameBase || 'diagram').replace(/[^a-z0-9-_]/gi, '_');
 
   const handleExportPng = () => {
-    const cy = cyRef.current;
-    if (!cy) return;
-    const png = cy.png({ full: true, scale: 2, bg: 'white' });
+    if (!view) return;
     const link = document.createElement('a');
-    link.href = png;
+    link.href = view.toPng();
     link.download = `${filenameBase}.png`;
     link.click();
   };
 
   const handleExportSvg = () => {
-    const svg = cyRef.current && exportSvg(cyRef.current);
+    const svg = view?.toSvg();
     if (!svg) return;
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);

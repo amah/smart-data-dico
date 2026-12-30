@@ -21,8 +21,8 @@ const OWN_SERVER = [
   /src\/plugins\/(ai-assistance|auth|git|remote-fs|reverse-engineer|shell|store)\//,
 ];
 
-/** Only these may bring the diagram library when they are loaded, and Dagre comes later still. */
-const DIAGRAMS = /\/(VisualizationPage|CytoscapeGraph|CytoscapeGraph\/index|BehaviorDiagram|ChangeDiagram)\.tsx?$/;
+/** Only this may bring the library that draws when it is loaded, and Dagre comes later still. */
+const ENGINE = /\/src\/diagram\/engine\/createView\.ts$/;
 
 const problems = [];
 const checked = {
@@ -45,8 +45,8 @@ const checked = {
       for (const name of names) bundle[name]?.imports.forEach((one) => names.add(one));
       const libraries = [...names].filter((name) => name.startsWith('cytoscape'));
       for (const id of chunk.moduleIds.filter((one) => this.getModuleInfo(one).isEntry || this.getModuleInfo(one).dynamicImporters.length > 0)) {
-        const isDiagram = DIAGRAMS.test(id.replaceAll('\\', '/'));
-        const wrong = libraries.filter((name) => !isDiagram || name === 'cytoscape-dagre');
+        const isEngine = ENGINE.test(id.replaceAll('\\', '/'));
+        const wrong = libraries.filter((name) => !isEngine || name === 'cytoscape-dagre');
         if (wrong.length > 0) early.push(`${id} loads ${wrong.join(', ')}`);
       }
     }

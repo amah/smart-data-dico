@@ -11,7 +11,7 @@
  *
  * Pure function of (nodes, edges, parentMapping) — unit-tested in isolation.
  */
-import type { ElementDefinition } from 'cytoscape';
+import type { DiagramItem, DiagramLine } from '../../diagram';
 import { tableConstraints, tagFlag, tagText } from '../../utils/umlElement';
 import type { DiagramEdge, DiagramNode } from './diagramModel';
 import { classifierData } from './mapGraphDataToCytoscape';
@@ -56,8 +56,8 @@ export function buildFkEdges(
   nodes: DiagramNode[],
   tableIndex: Map<string, string>,
   inDbMissingKeys: Set<string> = new Set(),
-): ElementDefinition[] {
-  const edges: ElementDefinition[] = [];
+): DiagramLine[] {
+  const edges: DiagramLine[] = [];
   for (const node of nodes) {
     const fks = tableConstraints(node.data?.ownedRules).filter((c) => c.kind === 'foreignKey');
     fks.forEach((fk, i) => {
@@ -70,21 +70,18 @@ export function buildFkEdges(
       const baseLabel = localCols && refCols ? `${localCols} → ${refCols}` : localCols || refCols || 'FK';
       const driftInDb = inDbMissingKeys.has(pairKey(node.id, targetId));
       edges.push({
-        group: 'edges',
-        data: {
-          id: `fk:${node.id}:${fk.name || `${i}`}`,
-          source: node.id,
-          target: targetId,
-          edgeKind: 'fk',
-          viewMode: 'physical',
-          label: driftInDb ? `${baseLabel}\nin DB, missing from model` : baseLabel,
-          constraintName: fk.name ?? '',
-          // #187 drift flag: FK present in DB with no logical relationship.
-          driftInDb,
-          ...(driftInDb ? { driftKind: 'in-db-missing' } : {}),
-          sourceEndLabel: '',
-          targetEndLabel: '',
-        },
+        id: `fk:${node.id}:${fk.name || `${i}`}`,
+        source: node.id,
+        target: targetId,
+        edgeKind: 'fk',
+        viewMode: 'physical',
+        label: driftInDb ? `${baseLabel}\nin DB, missing from model` : baseLabel,
+        constraintName: fk.name ?? '',
+        // #187 drift flag: FK present in DB with no logical relationship.
+        driftInDb,
+        ...(driftInDb ? { driftKind: 'in-db-missing' } : {}),
+        sourceEndLabel: '',
+        targetEndLabel: '',
       });
     });
   }
@@ -97,9 +94,9 @@ export function buildFkEdges(
  * bridging both endpoint tables, with the join / inverse-join columns labelling
  * each FK edge.
  */
-export function buildJoinTables(edges: DiagramEdge[], nodes: DiagramNode[]): ElementDefinition[] {
+export function buildJoinTables(edges: DiagramEdge[], nodes: DiagramNode[]): DiagramItem[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const out: ElementDefinition[] = [];
+  const out: DiagramItem[] = [];
 
   for (const edge of edges) {
     const joinTable = tagText(edge, ASSOCIATION, 'joinTable');
@@ -108,44 +105,35 @@ export function buildJoinTables(edges: DiagramEdge[], nodes: DiagramNode[]): Ele
 
     const jtId = `jt:${edge.id}`;
     out.push({
-      group: 'nodes',
-      data: {
-        id: jtId,
-        label: joinTable,
-        displayLabel: joinTable,
-        type: 'jointable',
-        viewMode: 'physical',
-        description: `Join table for ${edge.label || 'many-to-many'}`,
-      },
+      id: jtId,
+      label: joinTable,
+      displayLabel: joinTable,
+      type: 'jointable',
+      viewMode: 'physical',
+      description: `Join table for ${edge.label || 'many-to-many'}`,
     });
 
     const joinColumns = tagText(edge, ASSOCIATION, 'joinColumns') ?? '';
     const inverseJoinColumns = tagText(edge, ASSOCIATION, 'inverseJoinColumns') ?? '';
     out.push({
-      group: 'edges',
-      data: {
-        id: `fk:${jtId}:src`,
-        source: jtId,
-        target: edge.source,
-        edgeKind: 'fk',
-        viewMode: 'physical',
-        label: joinColumns,
-        sourceEndLabel: '',
-        targetEndLabel: '',
-      },
+      id: `fk:${jtId}:src`,
+      source: jtId,
+      target: edge.source,
+      edgeKind: 'fk',
+      viewMode: 'physical',
+      label: joinColumns,
+      sourceEndLabel: '',
+      targetEndLabel: '',
     });
     out.push({
-      group: 'edges',
-      data: {
-        id: `fk:${jtId}:tgt`,
-        source: jtId,
-        target: edge.target,
-        edgeKind: 'fk',
-        viewMode: 'physical',
-        label: inverseJoinColumns,
-        sourceEndLabel: '',
-        targetEndLabel: '',
-      },
+      id: `fk:${jtId}:tgt`,
+      source: jtId,
+      target: edge.target,
+      edgeKind: 'fk',
+      viewMode: 'physical',
+      label: inverseJoinColumns,
+      sourceEndLabel: '',
+      targetEndLabel: '',
     });
   }
   return out;
@@ -155,8 +143,8 @@ export function buildPhysicalElements(
   nodes: DiagramNode[],
   edges: DiagramEdge[],
   parentMapping?: Record<string, string>,
-): ElementDefinition[] {
-  const elements: ElementDefinition[] = [];
+): DiagramItem[] {
+  const elements: DiagramItem[] = [];
 
   // Embeddables have no physical table — drop them from the table model entirely
   // (nodes, FK resolution, join tables and drift).
@@ -165,20 +153,17 @@ export function buildPhysicalElements(
   for (const node of tableNodes) {
     const tableName = physicalTableName(node);
     elements.push({
-      group: 'nodes',
-      data: {
-        // `label` stays the entity name, which its page is found by.
-        ...classifierData(node, parentMapping),
-        displayLabel: nodeLabel({ keywords: ['table'], labelBody: tableName }),
-        labelBody: tableName,
-        keywords: ['table'],
-        viewMode: 'physical',
-        constraints: tableConstraints(node.data?.ownedRules),
-      },
+      // `label` stays the entity name, which its page is found by.
+      ...classifierData(node, parentMapping),
+      displayLabel: nodeLabel({ keywords: ['table'], labelBody: tableName }),
+      labelBody: tableName,
+      keywords: ['table'],
+      viewMode: 'physical',
+      constraints: tableConstraints(node.data?.ownedRules),
     });
   }
 
-  // An edge to one of them would lead nowhere, which Cytoscape refuses to draw.
+  // An edge to one of them would lead nowhere, which can't be drawn.
   const tableIds = new Set(tableNodes.map((n) => n.id));
   const tableEdges = edges.filter((e) => tableIds.has(e.source) && tableIds.has(e.target));
 

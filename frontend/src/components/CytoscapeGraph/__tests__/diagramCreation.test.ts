@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
-import cytoscape, { type Core } from 'cytoscape';
+import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../../diagram';
+import { headless } from '../../../test/headlessDiagram';
 import { relationshipApi, servicesApi } from '../../../services/api';
 import { useCytoscapeEdgeCreation } from '../useCytoscapeEdgeCreation';
 import { useCytoscapeEntityCreation } from '../useCytoscapeEntityCreation';
@@ -16,11 +18,12 @@ const rejection = (errors: string[]) => ({ response: { data: { message: 'Failed'
 
 describe('creating from the diagram', () => {
   let cy: Core;
+  let view: DiagramView;
 
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const entity = (id: string, label: string) => ({ data: { id, label, type: 'entity', service: 'orders' } });
-    cy = cytoscape({ headless: true, elements: [entity('o', 'Order'), entity('i', 'Item')] });
+    const entity = (id: string, label: string) => ({ id, label, type: 'entity', service: 'orders' });
+    ({ cy, view } = headless([entity('o', 'Order'), entity('i', 'Item')]));
   });
 
   afterEach(() => {
@@ -31,13 +34,13 @@ describe('creating from the diagram', () => {
   // The graph is created after the first render, once its data has loaded.
   it('binds right-click once the graph appears', () => {
     const { result, rerender } = renderHook(
-      ({ core }: { core: Core | null }) => ({
+      ({ core }: { core: DiagramView | null }) => ({
         edge: useCytoscapeEdgeCreation(core),
         entity: useCytoscapeEntityCreation(core, options),
       }),
-      { initialProps: { core: null } as { core: Core | null } },
+      { initialProps: { core: null } as { core: DiagramView | null } },
     );
-    rerender({ core: cy });
+    rerender({ core: view });
 
     act(() => { cy.getElementById('o').emit('cxttap'); });
     expect(result.current.edge.contextMenu).toMatchObject({ nodeId: 'o', nodeLabel: 'Order', nodeService: 'orders' });
@@ -49,7 +52,7 @@ describe('creating from the diagram', () => {
 
   it('connects two entities and draws the labelled relationship', async () => {
     const create = vi.spyOn(relationshipApi, 'createRelationship').mockResolvedValue({} as never);
-    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy));
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(view));
 
     act(() => result.current.startConnect(order));
     act(() => { cy.getElementById('i').emit('tap'); });
@@ -67,7 +70,7 @@ describe('creating from the diagram', () => {
   });
 
   it('cancels connect mode with Esc', () => {
-    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy));
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(view));
     act(() => result.current.startConnect(order));
     act(() => { fireEvent.keyDown(document, { key: 'Escape' }); });
 
@@ -80,8 +83,8 @@ describe('creating from the diagram', () => {
     const reply = new Promise<void>((resolve) => { finish = resolve; });
     const createEdge = vi.spyOn(relationshipApi, 'createRelationship').mockReturnValue(reply as never);
     const createEntity = vi.spyOn(servicesApi, 'createEntity').mockReturnValue(reply as never);
-    const edge = renderHook(() => useCytoscapeEdgeCreation(cy)).result;
-    const entity = renderHook(() => useCytoscapeEntityCreation(cy, options)).result;
+    const edge = renderHook(() => useCytoscapeEdgeCreation(view)).result;
+    const entity = renderHook(() => useCytoscapeEntityCreation(view, options)).result;
     act(() => edge.current.startConnect(order));
     act(() => { cy.getElementById('i').emit('tap'); });
     act(() => entity.current.startCreate('orders'));
@@ -103,7 +106,7 @@ describe('creating from the diagram', () => {
 
   it('does not report a saved relationship as failed when it cannot be drawn', async () => {
     vi.spyOn(relationshipApi, 'createRelationship').mockResolvedValue({} as never);
-    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy));
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(view));
     act(() => result.current.startConnect(order));
     act(() => { cy.getElementById('i').emit('tap'); });
     vi.spyOn(cy, 'add').mockImplementation(() => { throw new Error('no such node'); });
@@ -114,25 +117,25 @@ describe('creating from the diagram', () => {
   });
 
   it('keeps connect mode marked when the graph is rebuilt', () => {
-    const { result, rerender } = renderHook(({ core }) => useCytoscapeEdgeCreation(core), { initialProps: { core: cy } });
+    const { result, rerender } = renderHook(({ core }) => useCytoscapeEdgeCreation(core), { initialProps: { core: view } });
     act(() => result.current.startConnect(order));
-    const rebuilt = cytoscape({ headless: true, elements: cy.elements().jsons() as never });
-    rerender({ core: rebuilt });
+    const rebuilt = headless(view.boxes().map((b) => b.item));
+    rerender({ core: rebuilt.view });
 
     expect(result.current.connecting).toBe(true);
-    expect(rebuilt.getElementById('o').hasClass('connect-source')).toBe(true);
-    rebuilt.destroy();
+    expect(rebuilt.cy.getElementById('o').hasClass('connect-source')).toBe(true);
+    rebuilt.cy.destroy();
   });
 
   it('does not enter focus mode while connecting', () => {
-    const { result } = renderHook(() => ({ edge: useCytoscapeEdgeCreation(cy), view: useCytoscapeInteractions(cy) }));
+    const { result } = renderHook(() => ({ edge: useCytoscapeEdgeCreation(view), shown: useCytoscapeInteractions(view) }));
     act(() => result.current.edge.startConnect(order));
     act(() => { cy.getElementById('o').emit('dbltap'); });
-    expect(result.current.view.focusedId).toBeNull();
+    expect(result.current.shown.focusedId).toBeNull();
   });
 
   it('cancels the browser menu that follows a right-click, once', () => {
-    renderHook(() => useCytoscapeEntityCreation(cy, options));
+    renderHook(() => useCytoscapeEntityCreation(view, options));
     act(() => { cy.emit('cxttap'); });
     const rightClick = () => fireEvent.contextMenu(document.body); // false when cancelled
     expect(rightClick()).toBe(false);
@@ -141,7 +144,7 @@ describe('creating from the diagram', () => {
 
   it('keeps the entity form open with the reason when saving fails', async () => {
     vi.spyOn(servicesApi, 'createEntity').mockRejectedValue(rejection(['Entity orders.Order already exists']));
-    const { result } = renderHook(() => useCytoscapeEntityCreation(cy, options));
+    const { result } = renderHook(() => useCytoscapeEntityCreation(view, options));
 
     act(() => result.current.startCreate('orders'));
     await act(() => result.current.confirmCreate({ packageName: 'orders', name: 'Order', description: '' }));
@@ -156,7 +159,7 @@ describe('creating from the diagram', () => {
 
   it('keeps the relationship form open with the reason when saving fails', async () => {
     vi.spyOn(relationshipApi, 'createRelationship').mockRejectedValue(rejection(['Target entity not found']));
-    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy));
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(view));
 
     act(() => result.current.startConnect(order));
     act(() => { cy.getElementById('i').emit('tap'); });
@@ -173,7 +176,7 @@ describe('creating from the diagram', () => {
     vi.spyOn(cy, 'height').mockReturnValue(600);
     cy.viewport({ zoom: 2, pan: { x: -300, y: 100 } });
     const onEntityCreated = vi.fn();
-    const { result } = renderHook(() => useCytoscapeEntityCreation(cy, { ...options, onEntityCreated }));
+    const { result } = renderHook(() => useCytoscapeEntityCreation(view, { ...options, onEntityCreated }));
     act(() => result.current.startCreate('orders'));
     await act(() => result.current.confirmCreate({ packageName: 'orders', name: 'Refund', description: '' }));
 
@@ -185,7 +188,7 @@ describe('creating from the diagram', () => {
   it('hands over the saved relationship so a rebuild can draw it', async () => {
     vi.spyOn(relationshipApi, 'createRelationship').mockResolvedValue({} as never);
     const onEdgeCreated = vi.fn();
-    const { result } = renderHook(() => useCytoscapeEdgeCreation(cy, onEdgeCreated));
+    const { result } = renderHook(() => useCytoscapeEdgeCreation(view, onEdgeCreated));
     act(() => result.current.startConnect(order));
     act(() => { cy.getElementById('i').emit('tap'); });
     await act(() => result.current.confirmEdge(form));

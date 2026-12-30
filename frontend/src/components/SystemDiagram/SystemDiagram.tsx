@@ -2,78 +2,58 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Only } from '../../hooks/useCanEdit';
 import { Link, useNavigate } from '../../navigation';
-import type { ElementDefinition, EventObject, NodeSingular, StylesheetStyle } from 'cytoscape';
+import { Diagram, type BoxLook, type DiagramItem, type DiagramView, type Look, type UmlLook } from '../../diagram';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { useSystemModel } from '../../hooks/useSystemModel';
-import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import type { SystemMetaclass } from '../../types/system';
 import { urlIn, type SystemView } from '../../utils/areas';
-import { shapesByName } from '../../utils/diagramShapes';
 import { KIND_LABEL, VIEW_OF, VIEWS } from '../../utils/system';
-import { listen } from '../CytoscapeGraph/listen';
-import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
-import { fitPadding, PANEL_WIDTH, showAboveSheet } from '../CytoscapeGraph/diagramViewport';
-import { umlBox, type BoxStyle } from '../CytoscapeGraph/umlBox';
-import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
-import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
+import { fitPadding, showAboveSheet, uncover } from '../CytoscapeGraph/diagramViewport';
 import { AddMenu, EmptyState, HeaderSelect, HeaderTools } from '../ui';
 import SystemForm from './SystemForm';
 import SystemPanel from './SystemPanel';
 import { systemGraph, type SystemBox } from './systemGraph';
 
-/** Room for the text on a line, also inside a frame: ELK doesn't pass it on to what a node contains. */
-const spacing = (compact: boolean) => ({
-  'elk.spacing.nodeNode': compact ? 24 : 40, 'elk.layered.spacing.nodeNodeBetweenLayers': compact ? 80 : 150, 'elk.padding': '[top=30,left=20,bottom=20,right=20]',
-});
-
 /** More than this can't be read on one diagram: a package is chosen first. */
 const MAX_BOXES = 150;
-const SHAPES = shapesByName();
-const LOOKS: Record<SystemBox['kind'], BoxStyle> = {
+const LOOKS: Record<SystemBox['kind'], UmlLook> = {
   Actor: { shape: 'actor' }, UseCase: { shape: 'ellipse' }, Component: { icon: 'component' }, Artifact: { icon: 'artifact' },
   Node: { icon: 'node' }, Device: { icon: 'node' }, ExecutionEnvironment: { icon: 'node' }, Interface: {},
 };
 const KEYWORDS: Partial<Record<SystemBox['kind'], string>> = { Component: 'component', Artifact: 'artifact', Device: 'device', ExecutionEnvironment: 'executionEnvironment' };
 
-function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text');
-  const muted = resolveColor('--text-muted');
-  const accent = resolveColor('--accent');
-  const colors = { text, line: muted, background: resolveColor('--bg-raised') };
-  const cache = new Map<string, ReturnType<typeof umlBox>>();
-  const boxOf = (n: { data: () => { label: string; kind: SystemBox['kind'] } }) => {
-    const { label, kind } = n.data();
-    let box = cache.get(`${kind} ${label}`);
-    if (!box) cache.set(`${kind} ${label}`, (box = umlBox(label, undefined, LOOKS[kind], SHAPES, colors)));
-    return box;
-  };
-  const of = (get: (box: ReturnType<typeof umlBox>) => unknown) => (n: never) => get(boxOf(n));
-  const styles: Record<string, object> = {
-    node: { label: 'data(label)', color: text, 'font-size': 13, 'text-wrap': 'wrap', 'text-halign': 'center' },
-    'node[!isFrame][kind != "Interface"]': {
-      shape: of((b) => b.shape), width: of((b) => b.width), height: of((b) => b.height), 'text-valign': of((b) => b.valign), 'text-margin-y': of((b) => b.marginY),
-      'background-color': colors.background, 'background-opacity': of((b) => (b.symbol ? 0 : 1)), 'background-image': of((b) => b.image ?? 'none'), 'background-width': '100%', 'background-height': '100%',
-      'border-width': of((b) => (b.symbol ? 0 : 1.5)), 'border-color': muted,
+const TEXT = 'var(--text)';
+const LINE = 'var(--text-muted)';
+const BACK = 'var(--bg-raised)';
+const ACCENT = 'var(--accent)';
+const OUTLINED: BoxLook = { fill: BACK, border: LINE, borderWidth: 1.5 };
+
+const SYSTEM_LOOKS: Look[] = [
+  { for: 'box', look: { label: (n) => n.label, textColor: TEXT, fontSize: 13, labelWidth: Infinity, labelAt: 'center' } },
+  { for: 'box', when: { isFrame: false, kind: { not: 'Interface' } }, look: { ...OUTLINED, uml: { label: (n) => n.label, look: (n) => LOOKS[n.kind as SystemBox['kind']], text: TEXT, line: LINE, background: BACK } } },
+  // A provided interface: UML's lollipop.
+  { for: 'box', when: { kind: 'Interface' }, look: { ...OUTLINED, shape: 'ellipse', width: 18, height: 18, labelAt: 'bottom', labelY: 4 } },
+  { for: 'box', when: { isFrame: true }, look: { ...OUTLINED, fill: 'var(--bg-subtle)', shape: 'rectangle', labelAt: 'top', labelY: -4, padding: 20, fontWeight: 600 } },
+  { for: 'box', when: { isAbstract: true }, look: { italic: true } },
+  { for: 'box', when: { isContext: true }, look: { borderStyle: 'dashed' } },
+  {
+    for: 'line',
+    look: {
+      lineWidth: 1.5, line: LINE, arrowSize: 1.2, label: (e) => e.label, labelWidth: 125, fontSize: 12, textColor: TEXT,
+      labelBack: 'var(--bg)', labelBackOpacity: 1, labelBackPadding: 3,
     },
-    // A provided interface: UML's lollipop.
-    'node[kind = "Interface"]': { shape: 'ellipse', width: 18, height: 18, 'background-color': colors.background, 'border-width': 1.5, 'border-color': muted, 'text-valign': 'bottom', 'text-margin-y': 4 },
-    'node[?isFrame]': { shape: 'rectangle', 'background-color': resolveColor('--bg-subtle'), 'border-width': 1.5, 'border-color': muted, 'text-valign': 'top', 'text-margin-y': -4, padding: '20px', 'font-weight': 600 },
-    'node[?isAbstract]': { 'font-style': 'italic' },
-    'node[?isContext]': { 'border-style': 'dashed' },
-    edge: {
-      width: 1.5, 'curve-style': 'bezier', 'line-color': muted, 'target-arrow-color': muted, 'arrow-scale': 1.2, label: 'data(label)', 'text-wrap': 'wrap', 'text-max-width': '125px', 'font-size': 12, color: text,
-      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
-    },
-    'edge[kind = "dependency"]': { 'line-style': 'dashed', 'target-arrow-shape': 'vee' },
-    'edge[kind = "generalization"]': { 'target-arrow-shape': 'triangle', 'target-arrow-fill': 'hollow', 'arrow-scale': 1.5 },
-    'node.chosen': { 'outline-color': accent, 'outline-width': 3, 'outline-offset': 3 },
-    'edge.near': { 'line-color': accent, 'target-arrow-color': accent, width: 2.5 },
-  };
-  return Object.entries(styles).map(([selector, style]) => ({ selector, style }) as unknown as StylesheetStyle);
-}
+  },
+  { for: 'line', when: { kind: 'dependency' }, look: { lineStyle: 'dashed', endArrow: 'open' } },
+  { for: 'line', when: { kind: 'generalization' }, look: { endArrow: 'triangle', arrowSize: 1.5 } },
+  { for: 'box', marked: 'chosen', look: { outline: ACCENT, outlineWidth: 3, outlineOffset: 3 } },
+  { for: 'line', marked: 'near', look: { line: ACCENT, lineWidth: 2.5 } },
+];
 
 const labelOf = ({ kind, name }: SystemBox): string => (KEYWORDS[kind] ? `«${KEYWORDS[kind]}»\n${name}` : name);
+
+/** An interface can be drawn more than once, for each component. */
+const boxesOf = (view: DiagramView, element: string) => view.boxes().filter((b) => b.item.element === element).map((b) => b.id);
 
 interface SystemDiagramProps {
   service?: string;
@@ -93,15 +73,12 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
   const text = model && JSON.stringify(systemGraph(model, view, service));
   const graph = useMemo(() => (text === undefined ? undefined : (JSON.parse(text) as ReturnType<typeof systemGraph>)), [text]);
   const isTooMany = !!graph && graph.boxes.length > MAX_BOXES;
-  const elements = useMemo((): ElementDefinition[] => (!graph || isTooMany ? [] : [
-    ...graph.boxes.map((b) => ({ data: { ...b, label: labelOf(b) } })),
-    ...graph.lines.map((l) => ({ data: { id: l.id, source: l.from, target: l.to, kind: l.kind, label: l.label ?? '' } })),
+  const elements = useMemo((): DiagramItem[] => (!graph || isTooMany ? [] : [
+    ...graph.boxes.map((b) => ({ ...b, label: labelOf(b) })),
+    ...graph.lines.map((l) => ({ id: l.id, source: l.from, target: l.to, kind: l.kind, label: l.label ?? '' })),
   ]), [graph, isTooMany]);
 
-  const container = useRef<HTMLDivElement>(null);
-  const refitRef = useRef<(() => void) | null>(null);
-  const { cyRef, cy } = useCytoscapeInstance(container, elements, useThemedStylesheet(stylesheet), refitRef);
-  const { runLayout } = useCytoscapeLayout(cyRef);
+  const [drawing, setDrawing] = useState<DiagramView | null>(null);
 
   const element = model?.elements.find((e) => e.id === selected);
   const select = useCallback((id: string | undefined) => {
@@ -111,54 +88,43 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
 
   const chosen = element?.id;
   const showChosen = useCallback(() => {
-    if (!cy || cy.destroyed() || !chosen) return;
-    const target = cy.nodes().filter((n) => n.data('element') === chosen);
-    if (target.empty()) return;
-    if (compact) { showAboveSheet(cy, target, 0.5); return; }
-    // Out from under the details.
-    const box = target.renderedBoundingBox();
-    const by = { x: Math.min(0, cy.width() - PANEL_WIDTH - 24 - box.x2), y: Math.min(0, cy.height() - 24 - box.y2) };
-    if (by.x || by.y) cy.panBy(by);
-  }, [cy, chosen, compact]);
-  refitRef.current = () => {
-    if (!cy || cy.destroyed()) return;
-    cy.fit(undefined, fitPadding());
-    if (cy.zoom() > 1.25) { cy.zoom(1.25); cy.center(); }
+    if (!drawing || drawing.isGone || !chosen) return;
+    const target = boxesOf(drawing, chosen);
+    if (compact) showAboveSheet(drawing, target, 0.5);
+    else uncover(drawing, target, { compact });
+  }, [drawing, chosen, compact]);
+  const refit = useCallback(() => {
+    if (!drawing || drawing.isGone) return;
+    drawing.fit(undefined, { maxZoom: 1.25 });
     showChosen();
-  };
+  }, [drawing, showChosen]);
+  const latestRefit = useRef(refit);
+  latestRefit.current = refit;
 
   useEffect(() => {
-    if (!cy || cy.destroyed()) return;
-    cy.minZoom(0.1);
-    cy.one('layoutstop', () => refitRef.current?.());
-    // A phone is higher than it is wide.
-    const space = spacing(compact);
-    runLayout('elk', compact ? 'TB' : 'LR', {
-      animate: false,
-      elk: { algorithm: 'layered', 'elk.direction': compact ? 'DOWN' : 'RIGHT', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', ...space },
-      nodeLayoutOptions: (n: NodeSingular) => (n.isParent() ? space : {}),
-    });
-  }, [cy, runLayout, compact]);
+    if (!drawing || drawing.isGone) return;
+    drawing.minZoom = 0.1;
+    const off = drawing.onArranged(() => latestRefit.current(), { once: true });
+    // A phone is higher than it is wide. The gaps leave room for the text on a line, also inside a frame.
+    const boxGap = compact ? 24 : 40;
+    drawing.arrange({ by: 'layers', with: 'elk', animate: false, direction: compact ? 'TB' : 'LR', boxGap, groupGap: boxGap, layerGap: compact ? 80 : 150, acrossGroups: true, groupPadding: [30, 20, 20, 20] });
+    return off;
+  }, [drawing, compact]);
 
   useEffect(() => {
-    if (!cy) return;
-    const pick = (e: EventObject) => {
-      const data = e.target === cy ? undefined : e.target.data();
-      if (data?.kind !== 'Interface') select(data?.element);
-    };
-    return listen(cy, [['tap', 'node', pick], ['tap', null, (e: EventObject) => { if (e.target === cy) pick(e); }]]);
-  }, [cy, select]);
+    if (!drawing) return;
+    return drawing.on('tap', ({ box, line }) => { if (!line && box?.item.kind !== 'Interface') select(box?.item.element); });
+  }, [drawing, select]);
 
   useEffect(() => {
-    if (!cy || cy.destroyed()) return;
-    cy.batch(() => {
-      cy.elements().removeClass('chosen near');
-      const target = cy.nodes().filter((n) => !!chosen && n.data('element') === chosen);
-      target.addClass('chosen');
-      target.connectedEdges().addClass('near');
+    if (!drawing || drawing.isGone) return;
+    const target = chosen ? boxesOf(drawing, chosen) : [];
+    drawing.together(() => {
+      drawing.mark('chosen', target);
+      drawing.mark('near', drawing.lines().filter(({ item }) => target.includes(item.source) || target.includes(item.target)).map((l) => l.id));
     });
     showChosen();
-  }, [cy, chosen, showChosen]);
+  }, [drawing, chosen, showChosen]);
 
   if (error) return <EmptyState kind="error" inline title="The model could not be read" message={error} action={{ label: 'Try again', onClick: () => void load() }} />;
   if (!model || !graph) return <EmptyState kind="loading" inline />;
@@ -184,8 +150,8 @@ export default function SystemDiagram({ service, view, selected }: SystemDiagram
           <TooMany count={graph.boxes.length} view={view} packages={model.elements.filter((e) => VIEW_OF[e.metaclass] === view).map((e) => e.package)} current={service} />
         ) : (
           <>
-            <div ref={container} className="absolute inset-0" role="img" aria-label={`${title}: ${drawn} elements. The list above it and the table have the same ones as text.`} />
-            <DiagramViewportControl cyRef={cyRef} />
+            <Diagram items={elements} looks={SYSTEM_LOOKS} onView={setDrawing} onResize={refit} padding={fitPadding} className="absolute inset-0" role="img" aria-label={`${title}: ${drawn} elements. The list above it and the table have the same ones as text.`} />
+            <DiagramViewportControl view={drawing} />
           </>
         )}
         {element && <SystemPanel key={element.id} model={model} element={element} area="diagrams" onSelect={select} onChanged={load} floating />}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { loopAround } from '../selfLoop';
+import { loopAround } from '../engine/selfLoop';
 
 it.each([[140, 50], [360, 60], [200, 300], [40, 40]])('leaves the top and comes back at the right of a box of %i by %i, outside its corner', (width, height) => {
   const { direction, sweep, step } = loopAround(width, height);

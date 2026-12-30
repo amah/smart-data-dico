@@ -5,18 +5,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from '../../navigation';
-import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
+import { Diagram, type DiagramItem, type DiagramView, type Look } from '../../diagram';
 import { useMay } from '../../hooks/useCanEdit';
 import { useCompactScreen } from '../../hooks/useCompactScreen';
 import { usePackageOverview } from '../../hooks/usePackageOverview';
-import { useThemedStylesheet } from '../../hooks/useThemedStylesheet';
 import { urlIn } from '../../utils/areas';
-import { listen } from '../CytoscapeGraph/listen';
-import { resolveColor } from '../../utils/lookColor';
 import DiagramViewportControl from '../CytoscapeGraph/DiagramViewportControl';
-import { PANEL_WIDTH, fitPadding } from '../CytoscapeGraph/diagramViewport';
-import { useCytoscapeInstance } from '../CytoscapeGraph/useCytoscapeInstance';
-import { useCytoscapeLayout } from '../CytoscapeGraph/useCytoscapeLayout';
+import { fitPadding, uncover } from '../CytoscapeGraph/diagramViewport';
 import { EmptyState, HeaderSelect, HeaderTools } from '../ui';
 import PackageDetails from './PackageDetails';
 import { entitiesOf, packageGraph, type PackageGraph } from './packageGraph';
@@ -28,33 +23,33 @@ import { entitiesOf, packageGraph, type PackageGraph } from './packageGraph';
 const MAX_ARROWS = 60;
 const isDense = (graph: PackageGraph) => graph.dependencies.length > MAX_ARROWS;
 
-function stylesheet(): StylesheetStyle[] {
-  const text = resolveColor('--text');
-  const line = resolveColor('--text-muted');
-  const accent = resolveColor('--accent');
-  const styles = {
-    node: {
-      label: 'data(label)', width: 'data(width)', height: 64, shape: 'polygon',
-      // UML's folder: a box with a tab at the top left.
-      'shape-polygon-points': '-1 -1 -0.35 -1 -0.35 -0.68 1 -0.68 1 1 -1 1',
-      'text-valign': 'center', 'text-halign': 'center', 'text-margin-y': 8, 'text-wrap': 'wrap', 'line-height': 1.35,
-      'font-size': 13, color: text, 'background-color': resolveColor('--bg-raised'), 'border-width': 1.5, 'border-color': line,
-    },
-    edge: {
-      width: 1.5, 'line-style': 'dashed', 'line-color': line, 'curve-style': 'bezier',
-      'target-arrow-shape': 'vee', 'target-arrow-color': line, 'arrow-scale': 1.2,
-      label: 'data(count)', 'font-size': 11, color: text,
-      'text-background-color': resolveColor('--bg'), 'text-background-opacity': 1, 'text-background-padding': '3px',
-    },
-    'edge[?dense]': { visibility: 'hidden' },
-    '.away': { opacity: 0.25 },
-    'edge.near': { visibility: 'visible', 'line-color': accent, 'target-arrow-color': accent, width: 2 },
-    'node.chosen': { 'border-color': accent, 'border-width': 3 },
-  };
-  return Object.entries(styles).map(([selector, style]) => ({ selector, style }) as unknown as StylesheetStyle);
-}
+const LINE = 'var(--text-muted)';
+const ACCENT = 'var(--accent)';
 
-function toElements(graph: PackageGraph): ElementDefinition[] {
+const LOOKS: Look[] = [
+  {
+    for: 'box',
+    look: {
+      label: (n) => n.label, width: (n) => n.width, height: 64,
+      // UML's folder: a box with a tab at the top left.
+      shape: 'polygon', points: [-1, -1, -0.35, -1, -0.35, -0.68, 1, -0.68, 1, 1, -1, 1],
+      labelAt: 'center', labelY: 8, labelWidth: Infinity, lineHeight: 1.35, fontSize: 13, textColor: 'var(--text)', fill: 'var(--bg-raised)', borderWidth: 1.5, border: LINE,
+    },
+  },
+  {
+    for: 'line',
+    look: {
+      lineWidth: 1.5, lineStyle: 'dashed', line: LINE, endArrow: 'open', arrowSize: 1.2, label: (e) => String(e.count), fontSize: 11, textColor: 'var(--text)',
+      labelBack: 'var(--bg)', labelBackOpacity: 1, labelBackPadding: 3,
+    },
+  },
+  { for: 'line', when: { dense: true }, look: { hidden: true } },
+  { marked: 'away', look: { opacity: 0.25 } },
+  { for: 'line', marked: 'near', look: { hidden: false, line: ACCENT, lineWidth: 2 } },
+  { for: 'box', marked: 'chosen', look: { border: ACCENT, borderWidth: 3 } },
+];
+
+function toElements(graph: PackageGraph): DiagramItem[] {
   const { packages, dependencies } = graph;
   // Starting from a circle rather than at random gives the same picture each time.
   const position = (i: number) => {
@@ -63,8 +58,8 @@ function toElements(graph: PackageGraph): ElementDefinition[] {
     return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
   };
   return [
-    ...packages.map((p, i) => ({ data: { id: p.name, label: `${p.name}\n${entitiesOf(p)}`, width: Math.max(130, p.name.length * 8 + 32) }, position: position(i) })),
-    ...dependencies.map((d) => ({ data: { id: `${d.from}→${d.to}`, source: d.from, target: d.to, count: d.count, dense: isDense(graph) } })),
+    ...packages.map((p, i) => ({ id: p.name, label: `${p.name}\n${entitiesOf(p)}`, width: Math.max(130, p.name.length * 8 + 32), at: position(i) })),
+    ...dependencies.map((d) => ({ id: `${d.from}→${d.to}`, source: d.from, target: d.to, count: d.count, dense: isDense(graph) })),
   ];
 }
 
@@ -73,15 +68,12 @@ export default function PackageDiagram() {
   const compact = useCompactScreen();
   const canAdd = useMay('packages.add');
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement>(null);
 
   // Read again on every visit: only draw again when something changed.
   const text = overview && JSON.stringify(packageGraph(overview));
   const graph = useMemo(() => (text === undefined ? undefined : (JSON.parse(text) as PackageGraph)), [text]);
   const elements = useMemo(() => (graph ? toElements(graph) : []), [graph]);
-  const refitRef = useRef<(() => void) | null>(null);
-  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, useThemedStylesheet(stylesheet), refitRef);
-  const { runLayout } = useCytoscapeLayout(cyRef);
+  const [view, setView] = useState<DiagramView | null>(null);
 
   // The chosen package is in the address, like the entity in other diagrams.
   const [params, setParams] = useSearchParams();
@@ -99,62 +91,49 @@ export default function PackageDiagram() {
 
   /** Moves the chosen package out from under its details. */
   const showChosen = useCallback((duration: number) => {
-    if (!cy || cy.destroyed() || !chosen) return;
-    const node = cy.getElementById(chosen);
-    if (node.empty()) return;
-    const box = node.renderedBoundingBox();
-    const right = cy.width() - (compact ? 0 : PANEL_WIDTH) - 24;
-    const bottom = cy.height() * (compact ? 0.5 : 1) - 24;
-    const by = { x: Math.min(0, right - box.x2), y: Math.min(0, bottom - box.y2) };
-    if (by.x || by.y) cy.animate({ panBy: by }, { duration });
-  }, [cy, chosen, compact]);
+    if (view && !view.isGone && chosen && view.box(chosen)) uncover(view, [chosen], { compact, duration });
+  }, [view, chosen, compact]);
 
-  refitRef.current = () => {
-    if (!cy || cy.destroyed()) return;
-    cy.fit(undefined, fitPadding());
+  const refit = useCallback(() => {
+    if (!view || view.isGone) return;
     // A few packages would otherwise fill the screen.
-    if (cy.zoom() > 1.25) { cy.zoom(1.25); cy.center(); }
+    view.fit(undefined, { maxZoom: 1.25 });
     showChosen(0);
-  };
+  }, [view, showChosen]);
+  const latestRefit = useRef(refit);
+  latestRefit.current = refit;
 
   useEffect(() => {
-    if (!cy || cy.destroyed() || !graph) return;
-    cy.minZoom(0.1);
-    cy.one('layoutstop', () => refitRef.current?.());
-    if (isDense(graph)) cy.layout({ name: 'grid', avoidOverlapPadding: 28, condense: true, animate: false }).run();
-    else runLayout('fcose', 'TB', { animate: false, randomize: false, quality: 'proof', idealEdgeLength: 170 });
-  }, [cy, graph, runLayout]);
+    if (!view || view.isGone || !graph) return;
+    view.minZoom = 0.1;
+    const off = view.onArranged(() => latestRefit.current(), { once: true });
+    view.arrange(isDense(graph) ? { by: 'rows', gap: 28, animate: false } : { by: 'force', animate: false, randomize: false, careful: true, lineLength: 170 });
+    return off;
+  }, [view, graph]);
 
   useEffect(() => {
-    if (!cy) return;
-    const open = (e: { target: { id: () => string } }) => navigate(urlIn('diagrams', { package: e.target.id() }));
-    const pick = (e: { target: { id: () => string } }) => choose(e.target.id());
-    const pickEdge = (e: { target: { data: (key: string) => string } }) => choose(e.target.data('source'), e.target.data('target'));
-    const background = (e: { target: unknown }) => { if (e.target === cy) choose(null); };
-    const pointer = (cursor: string) => () => { if (containerRef.current) containerRef.current.style.cursor = cursor; };
-    return listen(cy, [
-      ['tap', 'node', pick],
-      ['dbltap', 'node', open],
-      ['tap', 'edge', pickEdge],
-      ['tap', null, background],
-      ['mouseover', 'node, edge', pointer('pointer')],
-      ['mouseout', 'node, edge', pointer('')],
-    ]);
-  }, [cy, choose, navigate]);
+    if (!view) return;
+    const pointer = (cursor: string) => () => { view.element.style.cursor = cursor; };
+    const off = [
+      view.on('tap', ({ box, line }) => { if (line) choose(line.item.source, line.item.target); else choose(box?.id ?? null); }),
+      view.on('open', ({ box }) => { if (box) navigate(urlIn('diagrams', { package: box.id })); }),
+      view.on('over', ({ box, line }) => pointer(box || line ? 'pointer' : '')()),
+      view.on('out', pointer('')),
+    ];
+    return () => off.forEach((stop) => stop());
+  }, [view, choose, navigate]);
 
   useEffect(() => {
-    if (!cy || cy.destroyed()) return;
-    cy.batch(() => {
-      cy.elements().removeClass('chosen near away');
-      const node = chosen ? cy.getElementById(chosen) : cy.collection();
-      if (node.empty()) return;
-      const near = node.closedNeighborhood();
-      node.addClass('chosen');
-      near.edges().addClass('near');
-      cy.elements().not(near).addClass('away');
+    if (!view || view.isGone) return;
+    const near = new Set(chosen ? view.around(chosen) : []);
+    const lines = view.lines().map((l) => l.id);
+    view.together(() => {
+      view.mark('chosen', near.size > 0 ? [chosen!] : []);
+      view.mark('near', lines.filter((id) => near.has(id)));
+      view.mark('away', near.size > 0 ? [...view.boxes().map((b) => b.id), ...lines].filter((id) => !near.has(id)) : []);
     });
     showChosen(200);
-  }, [cy, chosen, showChosen]);
+  }, [view, chosen, showChosen]);
 
   if (!graph) {
     return failed
@@ -173,11 +152,11 @@ export default function PackageDiagram() {
         </HeaderSelect>
       </HeaderTools>
       <div className="relative flex-1 min-h-0">
-        <div ref={containerRef} className="absolute inset-0" />
+        <Diagram items={elements} looks={LOOKS} onView={setView} onResize={refit} padding={fitPadding} className="absolute inset-0" />
         <p className="absolute left-3 bottom-2 m-0 max-sm:hidden pointer-events-none" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
           {isDense(graph) ? 'Click a package to see what it depends on.' : 'An arrow points to a package that is needed.'} Double-click a package to open it.
         </p>
-        <DiagramViewportControl cyRef={cyRef} />
+        <DiagramViewportControl view={view} />
         {node && <PackageDetails key={node.name} node={node} graph={graph} openDependency={openDependency} onSelect={choose} onClose={() => choose(null)} compact={compact} />}
       </div>
     </div>

@@ -4,7 +4,7 @@
  * the diagram's stylesheet uses, not all that Cytoscape can draw.
  */
 import type { BoundingBoxOptions, Core, EdgeSingular, NodeSingular, Position } from 'cytoscape';
-import { escapeXml } from '../../utils/diagramShapes';
+import { escapeXml } from '../shapes';
 
 const MARGIN = 10;
 const PAPER = '#ffffff';

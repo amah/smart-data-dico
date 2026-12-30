@@ -3,19 +3,17 @@
  *
  * Graphs every action + referenced event in a package into the end-to-end
  * command → events → reactions flow (see {@link actionsToSagaGraph}), rendered
- * on the shared Cytoscape stack with a left-to-right dagre layout. Action nodes
+ * with a left-to-right dagre layout. Action nodes
  * are coloured by CQRS classification (command / query / unclassified) and
  * internal actions are dashed; events render as markers. A legend lets you
  * filter commands vs queries. Modeling-only — nothing is executed.
  */
 
-import { resolveColor } from '../../../../utils/lookColor';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ElementDefinition, StylesheetStyle } from 'cytoscape';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Diagram, type BoxLook, type DiagramItem, type DiagramView, type Look } from '../../../../diagram';
+import { fitPadding } from '../../../../components/CytoscapeGraph/diagramViewport';
 import type { Action, Event, ActionKind } from '../../../../types';
 import { useAnswer } from '../../../../model/hooks';
-import { useCytoscapeInstance } from '../../../../components/CytoscapeGraph/useCytoscapeInstance';
-import { useCytoscapeLayout } from '../../../../components/CytoscapeGraph/useCytoscapeLayout';
 import { actionsToSagaGraph, type SagaGraph } from './actionsToSagaGraph';
 
 interface SagaDiagramProps {
@@ -32,11 +30,11 @@ const classOf = (n: { actionKind?: ActionKind }): 'command' | 'query' | 'unclass
   n.actionKind ?? 'unclassified';
 
 /**
- * Map a {@link SagaGraph} to Cytoscape elements, applying the visibility filter:
+ * Map a {@link SagaGraph} to the boxes and lines of a diagram, applying the visibility filter:
  * hidden action classes are dropped along with their incident edges, and events
  * left with no edges are dropped too (keeps the canvas focused).
  */
-export function sagaGraphToElements(graph: SagaGraph, hidden: Hidden = {}): ElementDefinition[] {
+export function sagaGraphToElements(graph: SagaGraph, hidden: Hidden = {}): DiagramItem[] {
   const keptActionIds = new Set(
     graph.nodes
       .filter((n) => n.type === 'action' && !hidden[classOf(n)])
@@ -58,21 +56,17 @@ export function sagaGraphToElements(graph: SagaGraph, hidden: Hidden = {}): Elem
     connectedNodeIds.add(e.target);
   }
 
-  const nodeEls: ElementDefinition[] = graph.nodes
+  const nodeEls: DiagramItem[] = graph.nodes
     .filter((n) => connectedNodeIds.has(n.id))
     .map((n) => ({
-      data: {
-        id: n.id,
-        nodeType: n.type,
-        cls: n.type === 'action' ? classOf(n) : 'event',
-        internal: n.internal ? 1 : 0,
-        label: n.label,
-      },
+      id: n.id,
+      nodeType: n.type,
+      cls: n.type === 'action' ? classOf(n) : 'event',
+      internal: !!n.internal,
+      label: n.label,
     }));
 
-  const edgeEls: ElementDefinition[] = edges.map((e) => ({
-    data: { id: e.id, source: e.source, target: e.target, kind: e.kind, label: e.kind },
-  }));
+  const edgeEls: DiagramItem[] = edges.map((e) => ({ id: e.id, source: e.source, target: e.target, kind: e.kind, label: e.kind }));
 
   return [...nodeEls, ...edgeEls];
 }
@@ -86,87 +80,29 @@ const CLASS_TOKEN: Record<string, string> = {
   event: '--success',
 };
 
-const classColor = (cls: string) => resolveColor(CLASS_TOKEN[cls]);
+const colorOfClass = (cls: string) => `var(${CLASS_TOKEN[cls]})`;
+const tinted = (cls: string): BoxLook => ({ border: colorOfClass(cls), fill: colorOfClass(cls), fillOpacity: 0.14 });
 
-function createSagaStylesheet(): StylesheetStyle[] {
-  const fg = resolveColor('--text');
-  const border = resolveColor('--border');
-  const bgRaised = resolveColor('--bg-raised');
-
-  const sheets: StylesheetStyle[] = [
-    {
-      selector: 'node',
-      style: {
-        label: 'data(label)',
-        'text-valign': 'center',
-        'text-halign': 'center',
-        'text-wrap': 'wrap',
-        'text-max-width': '140px',
-        'font-size': 12,
-        'font-family': 'monospace',
-        color: fg,
-        'background-color': bgRaised,
-        'border-width': 2,
-        width: 150,
-        height: 44,
-        shape: 'roundrectangle',
-      } as any,
+const LOOKS: Look[] = [
+  {
+    for: 'box',
+    look: { label: (n) => n.label, labelAt: 'center', labelWidth: 140, fontSize: 12, fontFamily: 'monospace', textColor: 'var(--text)', fill: 'var(--bg-raised)', borderWidth: 2, width: 150, height: 44, shape: 'roundrectangle' },
+  },
+  { for: 'box', when: { nodeType: 'event' }, look: { ...tinted('event'), shape: 'tag', width: 130, height: 40 } },
+  { for: 'box', when: { internal: true }, look: { borderStyle: 'dashed' } },
+  {
+    for: 'line',
+    look: {
+      lineWidth: 1.5, line: 'var(--border)', endArrow: 'triangle-filled', arrowSize: 1.1, label: (e) => e.label, fontSize: 9, italic: true, textColor: 'var(--text)',
+      labelBack: 'var(--bg-raised)', labelBackOpacity: 0.9, labelBackPadding: 2,
     },
-    {
-      selector: 'node[nodeType = "event"]',
-      style: {
-        shape: 'tag',
-        'border-color': classColor('event'),
-        'background-color': classColor('event'),
-        'background-opacity': 0.14,
-        width: 130,
-        height: 40,
-      } as any,
-    },
-    { selector: 'node.internal-dashed', style: { 'border-style': 'dashed' } as any },
-    {
-      selector: 'edge',
-      style: {
-        width: 1.5,
-        'line-color': border,
-        'target-arrow-color': border,
-        'target-arrow-shape': 'triangle',
-        'arrow-scale': 1.1,
-        'curve-style': 'bezier',
-        label: 'data(label)',
-        'font-size': 9,
-        'font-style': 'italic',
-        color: fg,
-        'text-background-color': bgRaised,
-        'text-background-opacity': 0.9,
-        'text-background-padding': '2px',
-      } as any,
-    },
-    // react edges (event → action) read as reactions: dashed, success-tinted.
-    {
-      selector: 'edge[kind = "react"]',
-      style: { 'line-style': 'dashed', 'line-color': classColor('event'), 'target-arrow-color': classColor('event') } as any,
-    },
-    // invoke edges (action → action) read as orchestration: accent.
-    {
-      selector: 'edge[kind = "invoke"]',
-      style: { 'line-color': classColor('command'), 'target-arrow-color': classColor('command') } as any,
-    },
-  ];
-
-  for (const cls of ['command', 'query', 'unclassified']) {
-    sheets.push({
-      selector: `node[cls = "${cls}"]`,
-      style: {
-        'border-color': classColor(cls),
-        'background-color': classColor(cls),
-        'background-opacity': 0.14,
-      } as any,
-    });
-  }
-
-  return sheets;
-}
+  },
+  // react edges (event → action) read as reactions: dashed, success-tinted.
+  { for: 'line', when: { kind: 'react' }, look: { lineStyle: 'dashed', line: colorOfClass('event') } },
+  // invoke edges (action → action) read as orchestration: accent.
+  { for: 'line', when: { kind: 'invoke' }, look: { line: colorOfClass('command') } },
+  ...['command', 'query', 'unclassified'].map((cls): Look => ({ for: 'box', when: { cls }, look: tinted(cls) })),
+];
 
 // ── Legend + filter ────────────────────────────────────────────────────────────
 
@@ -222,7 +158,6 @@ const NO_ACTIONS: Action[] = [];
 const NO_EVENTS: Event[] = [];
 
 export function SagaDiagram({ service }: SagaDiagramProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const { answer: actions = NO_ACTIONS, refusal: noActions } = useAnswer('actions.ofPackage', service ? [service] : undefined);
   const { answer: events = NO_EVENTS, refusal: noEvents } = useAnswer('events.all', service ? [service] : undefined);
   const loading = !!service && ((actions === NO_ACTIONS && !noActions) || (events === NO_EVENTS && !noEvents));
@@ -230,20 +165,16 @@ export function SagaDiagram({ service }: SagaDiagramProps) {
 
   const graph = useMemo(() => actionsToSagaGraph(actions, events), [actions, events]);
   const elements = useMemo(() => sagaGraphToElements(graph, hidden), [graph, hidden]);
-  const stylesheet = useMemo(() => createSagaStylesheet(), []);
+  const [view, setView] = useState<DiagramView | null>(null);
 
-  const { cyRef, cy } = useCytoscapeInstance(containerRef, elements, stylesheet);
-  const { runLayout } = useCytoscapeLayout(cyRef);
-
-  // Apply the internal-dashed class + run the left-to-right layout when ready.
+  // From left to right, once it has been drawn.
   useEffect(() => {
-    if (!cy || cy.destroyed() || elements.length === 0) return;
-    cy.nodes('[internal = 1]').addClass('internal-dashed');
+    if (!view || view.isGone) return;
     const timer = setTimeout(() => {
-      if (!cy.destroyed()) runLayout('dagre', 'LR');
+      if (!view.isGone) view.arrange({ by: 'layers', direction: 'LR' });
     }, 50);
     return () => clearTimeout(timer);
-  }, [cy, elements, runLayout]);
+  }, [view]);
 
   const toggle = useCallback(
     (c: 'command' | 'query' | 'unclassified') => setHidden((h) => ({ ...h, [c]: !h[c] })),
@@ -254,7 +185,7 @@ export function SagaDiagram({ service }: SagaDiagramProps) {
 
   return (
     <div style={{ position: 'relative', height: '100%', width: '100%' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      <Diagram items={elements} looks={LOOKS} onView={setView} padding={fitPadding} style={{ width: '100%', height: '100%' }} />
       {isEmpty && (
         <div
           style={{

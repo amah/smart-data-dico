@@ -5,16 +5,8 @@
  * Cytoscape gives a node a single text, which is the name. The compartments and
  * the shapes are an image behind it.
  */
-import type { UmlLiteral, UmlOperation, UmlProperty } from '../../types/uml';
-import { PLAIN_SHAPES, aspectOf, escapeXml, shapeSvg, svgImage, type ShapesByName } from '../../utils/diagramShapes';
-import { operationText, typeText, type TableConstraint } from '../../utils/umlElement';
-import type { DetailMode } from './CytoscapeGraph.types';
-import { buildNodeInfo } from './nodeInfo';
-
-/** More rows than this end with a count, as UML allows. The details panel has them all. */
-const MAX_ROWS = 8;
-/** With more classifiers than this, boxes start with only the name, whatever was chosen before. */
-export const MAX_DETAILED = 60;
+import { PLAIN_SHAPES, aspectOf, escapeXml, shapeSvg, svgImage, type ShapesByName } from './shapes';
+import type { UmlLook } from './types';
 
 const FONT = 'ui-sans-serif, system-ui, sans-serif';
 const LINE = 17; // of the name, at 13 px
@@ -22,44 +14,7 @@ const ROW = 15; // of an attribute, at 11 px
 const ICON = 18;
 const PADDING = 8;
 
-interface Members {
-  attributes?: UmlProperty[];
-  operations?: UmlOperation[];
-  literals?: UmlLiteral[];
-  constraints?: TableConstraint[];
-}
-
-const capped = (rows: string[]): string[] =>
-  rows.length > MAX_ROWS ? [...rows.slice(0, MAX_ROWS - 1), `… ${rows.length - MAX_ROWS + 1} more`] : rows;
-
-const withFlags = (text: string, flags: string[]) => (flags.length > 0 ? `${text} {${flags.join(', ')}}` : text);
-
-/** The rows of each compartment under the name, as UML writes them. */
-export function compartments(mode: DetailMode, { attributes = [], operations = [], literals = [], constraints }: Members): string[][] {
-  const typed = (name: string, type: string) => (type ? `${name}: ${type}` : name);
-  if (mode === 'physical') {
-    const info = buildNodeInfo('physical', attributes, constraints);
-    return [info.mode === 'physical' ? capped(info.columns.map((c) => withFlags(typed(c.name, c.dbType), c.flags))) : []];
-  }
-  const signs = { public: '+ ', private: '- ' };
-  return [
-    ...(literals.length > 0 ? [capped(literals.map((l) => l.name))] : []),
-    ...(literals.length > 0 && attributes.length === 0 ? [] : [capped(attributes.map((a) => withFlags(typed(a.name ?? '', typeText(a)), a.isID ? ['id'] : [])))]),
-    ...(operations.length > 0 ? [capped(operations.map((o) => `${signs[o.visibility ?? 'public']}${operationText(o)}`))] : []),
-  ];
-}
-
 export interface BoxColors { text: string; line: string; background: string }
-
-/** What the node's style says, with its colours resolved. */
-export interface BoxStyle {
-  shape?: string;
-  icon?: string;
-  fill?: string;
-  border?: string;
-  borderWidth?: number;
-  borderStyle?: 'solid' | 'dashed' | 'dotted';
-}
 
 export interface Box {
   width: number;
@@ -75,7 +30,7 @@ export interface Box {
 
 const DASH = { solid: undefined, dashed: '6 4', dotted: '1.5 3' };
 
-export function umlBox(label: string, rows: string[][] | undefined, style: BoxStyle, shapes: ShapesByName, colors: BoxColors): Box {
+export function umlBox(label: string, rows: string[][] | undefined, style: UmlLook, shapes: ShapesByName, colors: BoxColors): Box {
   const lines = label.split('\n');
   const own = style.shape ? shapes.get(style.shape) : undefined;
   if (own) {

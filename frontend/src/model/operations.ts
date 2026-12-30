@@ -22,7 +22,7 @@ import type { IntegrityReport } from '../plugins/data-dictionary/services/Integr
 import type { RuleListFilters } from '../plugins/data-dictionary/services/RuleService';
 import type { SearchFilters } from '../plugins/search/services/SearchService';
 import type { IndexRecord } from '../plugins/search/services/searchIndex';
-import type { DiagramShape } from '../utils/diagramShapes';
+import type { DiagramShape } from '../diagram';
 import type { ElementStyle, StyleRule } from '../utils/elementStyle';
 
 /** A class as a page edits it. A package is named by its path, such as `orders` or `orders/billing`. */

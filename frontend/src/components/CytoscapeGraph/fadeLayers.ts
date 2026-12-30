@@ -1,4 +1,4 @@
-import type { Collection, Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 
 /**
  * Features that fade everything except what they are about, strongest first.
@@ -9,36 +9,38 @@ import type { Collection, Core } from 'cytoscape';
 const LAYERS = ['connect', 'focus', 'search', 'case'] as const;
 export type FadeLayer = (typeof LAYERS)[number];
 
-const activeLayers = new WeakMap<Core, Partial<Record<FadeLayer, () => Collection>>>();
+const activeLayers = new WeakMap<DiagramView, Partial<Record<FadeLayer, () => string[]>>>();
 
 /**
- * Fade everything but `visible()` on behalf of `layer`; `null` ends that layer.
+ * Fade everything but the ids of `visible()` on behalf of `layer`; `null` ends that layer.
  * It is a function because entities and relationships can be added later.
  */
-export function setFade(cy: Core, layer: FadeLayer, visible: (() => Collection) | null): void {
-  if (cy.destroyed()) return;
-  const layers = activeLayers.get(cy) ?? {};
+export function setFade(view: DiagramView, layer: FadeLayer, visible: (() => string[]) | null): void {
+  if (view.isGone) return;
+  const layers = activeLayers.get(view) ?? {};
   if (visible) layers[layer] = visible;
   else if (layers[layer]) delete layers[layer];
   else return;
-  activeLayers.set(cy, layers);
-  repaintFade(cy);
+  activeLayers.set(view, layers);
+  repaintFade(view);
 }
 
 /** Work out again what the strongest active layer shows, after the graph changed. */
-export function repaintFade(cy: Core): void {
-  const layers = activeLayers.get(cy);
-  if (!layers || cy.destroyed()) return;
+export function repaintFade(view: DiagramView): void {
+  const layers = activeLayers.get(view);
+  if (!layers || view.isGone) return;
   const top = LAYERS.find((name) => layers[name]);
-  cy.batch(() => {
-    cy.elements().removeClass('dimmed focus-dim');
-    if (!top) return;
-    const fadeClass = top === 'focus' ? 'focus-dim' : 'dimmed';
-    const shown = layers[top]!();
-    cy.elements().addClass(fadeClass);
-    shown.removeClass(fadeClass);
-    // Cytoscape multiplies a compound parent's opacity into its children, so a
-    // faded package box would fade the entities shown inside it too.
-    shown.nodes().parents().removeClass(fadeClass);
+  let faded: string[] = [];
+  if (top) {
+    const shown = new Set(layers[top]!());
+    const boxes = view.boxes();
+    // A faded package box would fade the entities shown inside it too.
+    const parents = new Map(boxes.map((b) => [b.id, b.item.parent]));
+    for (const id of [...shown]) for (let parent = parents.get(id); parent; parent = parents.get(parent)) shown.add(parent);
+    faded = [...boxes, ...view.lines()].map((e) => e.id).filter((id) => !shown.has(id));
+  }
+  view.together(() => {
+    view.mark('focus-dim', top === 'focus' ? faded : []);
+    view.mark('dimmed', top === 'focus' ? [] : faded);
   });
 }

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { Core } from 'cytoscape';
+import type { DiagramView } from '../../diagram';
 import type { DiagramLayout } from '../../types';
 import { model } from '../../model/access';
 
@@ -13,7 +13,7 @@ interface PersistenceResult {
   applyLayout: (layout: DiagramLayout) => void;
 }
 
-export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): PersistenceResult {
+export function useCytoscapePersistence(view: DiagramView | null): PersistenceResult {
   const [layouts, setLayouts] = useState<DiagramLayout[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -30,41 +30,23 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
 
   const applyLayout = useCallback(
     (layout: DiagramLayout) => {
-      const cy = cyRef.current;
-      if (!cy) return;
-
-      cy.batch(() => {
+      if (!view || view.isGone) return;
+      view.together(() => {
         Object.entries(layout.entities).forEach(([uuid, pos]) => {
-          const node = cy.getElementById(uuid);
-          if (node.length) {
-            node.position({ x: pos.x, y: pos.y });
-            node.data('expanded', pos.showProperties);
-          }
+          view.place(uuid, { x: pos.x, y: pos.y });
+          view.change(uuid, { expanded: pos.showProperties });
         });
       });
-
-      cy.zoom(layout.zoom);
-      cy.pan(layout.pan);
+      view.move({ zoom: layout.zoom, pan: layout.pan });
     },
-    [cyRef],
+    [view],
   );
 
   const saveLayout = useCallback(
     async (name: string, service?: string) => {
-      const cy = cyRef.current;
       const entities: DiagramLayout['entities'] = {};
-
-      if (cy) {
-        cy.nodes()
-          .not(':parent')
-          .forEach((node) => {
-            entities[node.id()] = {
-              x: node.position('x'),
-              y: node.position('y'),
-              showProperties: node.data('expanded') ?? false,
-              name: node.data('label'),
-            };
-          });
+      for (const { id, item, at, isGroup } of view?.boxes() ?? []) {
+        if (!isGroup) entities[id] = { x: at.x, y: at.y, showProperties: item.expanded ?? false, name: item.label };
       }
 
       const layout = {
@@ -72,8 +54,8 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
         name,
         service,
         entities,
-        zoom: cy?.zoom() ?? 1,
-        pan: cy?.pan() ?? { x: 0, y: 0 },
+        zoom: view?.zoom ?? 1,
+        pan: view?.pan ?? { x: 0, y: 0 },
       };
 
       try {
@@ -83,7 +65,7 @@ export function useCytoscapePersistence(cyRef: React.RefObject<Core | null>): Pe
         console.error('Failed to save layout:', err);
       }
     },
-    [cyRef],
+    [view],
   );
 
   const loadLayout = useCallback(

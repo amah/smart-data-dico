@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowhead, exportSvg, linePath, outline } from '../exportSvg';
+import { arrowhead, exportSvg, linePath, outline } from '../engine/svg';
 import type { Core } from 'cytoscape';
 import { umlBox } from '../umlBox';
 

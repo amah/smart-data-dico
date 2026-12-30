@@ -1,8 +1,8 @@
 /**
- * Mode-aware Cytoscape element builders (#181/#183).
+ * Mode-aware element builders (#181/#183).
  *
  * One entry point — {@link buildViewElements} — selects a per-mode builder by
- * `viewMode` and produces the `ElementDefinition[]` fed to Cytoscape:
+ * `viewMode` and produces the `DiagramItem[]` for the diagram:
  *
  *   - `structural` → the UML class model, with the ORM mapping as an overlay
  *     (#184 labels/badges/edges)
@@ -13,14 +13,14 @@
  * unit-testable in isolation. They share the package-compound `parentMapping`
  * and the same canvas/layout/export — only element building + styling differ.
  */
-import type { ElementDefinition } from 'cytoscape';
+import { isLine, type DiagramItem, type DiagramLine } from '../../diagram';
 import type { DiagramEdge, DiagramNode } from './diagramModel';
 import type { ViewMode } from './viewMode';
 import { mapGraphDataToCytoscape } from './mapGraphDataToCytoscape';
 import { buildLogicalElements } from './logicalElements';
 import { buildPhysicalElements } from './physicalElements';
 import { applyElementStyles } from './applyElementStyles';
-import { compartments } from './umlBox';
+import { compartments } from './compartments';
 import type { StereotypesById } from '../../utils/uml';
 import type { ElementStyle, CompiledStyleRule } from '../../utils/elementStyle';
 
@@ -47,8 +47,8 @@ export function buildViewElements(
   edges: DiagramEdge[],
   parentMapping?: Record<string, string>,
   options: ViewOptions = {},
-): ElementDefinition[] {
-  let elements: ElementDefinition[];
+): DiagramItem[] {
+  let elements: DiagramItem[];
   switch (viewMode) {
     case 'physical':
       elements = buildPhysicalElements(nodes, edges, parentMapping);
@@ -65,7 +65,7 @@ export function buildViewElements(
   }
   spreadParallelLabels(elements);
   if (options.members) {
-    for (const { data } of elements) {
+    for (const data of elements) {
       if (data.type === 'entity') data.compartments = compartments(viewMode === 'physical' ? 'physical' : 'structural', data as Parameters<typeof compartments>[1]);
     }
   }
@@ -75,14 +75,14 @@ export function buildViewElements(
 const LABEL_LINE = 16;
 
 /** Edges between the same two nodes have their names at the same height, one over the other. Gives each its own line. */
-export function spreadParallelLabels(elements: ElementDefinition[]): void {
-  const pairs = new Map<string, ElementDefinition[]>();
+export function spreadParallelLabels(elements: DiagramItem[]): void {
+  const pairs = new Map<string, DiagramLine[]>();
   for (const e of elements) {
-    if (e.group !== 'edges') continue;
-    const key = [e.data.source, e.data.target].sort().join('|');
+    if (!isLine(e)) continue;
+    const key = [e.source, e.target].sort().join('|');
     pairs.set(key, [...(pairs.get(key) ?? []), e]);
   }
   for (const edges of pairs.values()) {
-    if (edges.length > 1) edges.forEach((e, i) => { e.data.labelShift = (i - (edges.length - 1) / 2) * LABEL_LINE; });
+    if (edges.length > 1) edges.forEach((e, i) => { e.labelShift = (i - (edges.length - 1) / 2) * LABEL_LINE; });
   }
 }

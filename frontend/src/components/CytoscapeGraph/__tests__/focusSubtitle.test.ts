@@ -5,7 +5,7 @@
  * ("PK · 7 attrs" / "3 attrs" / "0 attrs").
  */
 import { describe, it, expect } from 'vitest';
-import { focusSubtitle } from '../useCytoscapeInteractions';
+import { focusSubtitle } from '../classLooks';
 
 describe('focusSubtitle', () => {
   it.each([

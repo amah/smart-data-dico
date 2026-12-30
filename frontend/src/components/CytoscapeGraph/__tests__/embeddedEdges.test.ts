@@ -8,9 +8,9 @@ const ADDRESS = cls('Address');
 
 it('draws one composition per attribute, with the diamond at the owner', () => {
   const edges = buildEmbeddedEdges([ORDER, ADDRESS], 'logical');
-  expect(edges.map((e) => e.data.label)).toEqual(['shippingAddress', 'billingAddress']);
+  expect(edges.map((e) => e.label)).toEqual(['shippingAddress', 'billingAddress']);
   for (const e of edges) {
-    expect(e.data).toMatchObject({ source: 'Order', target: 'Address', edgeType: 'composition', sourceArrow: 'diamond', targetArrow: 'none' });
+    expect(e).toMatchObject({ source: 'Order', target: 'Address', edgeType: 'composition', sourceArrow: 'diamond', targetArrow: 'none' });
   }
 });
 

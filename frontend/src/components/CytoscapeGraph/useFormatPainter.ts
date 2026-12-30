@@ -17,7 +17,7 @@
  * label is composed by the same helper as the diagram's (nodeLabel).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Core, NodeSingular } from 'cytoscape';
+import type { DiagramView, DrawnBox } from '../../diagram';
 import { model } from '../../model/access';
 import type { Refusal } from '../../model/operations';
 import type { ElementStyle } from '../../utils/elementStyle';
@@ -42,16 +42,16 @@ export interface FormatPainter {
   armSticky: () => void;
   disarm: () => void;
   /** Apply a style to one entity node now (used by the info-panel list + Paste). */
-  applyToNode: (node: NodeSingular, styleName: string | null) => Promise<void>;
+  applyToNode: (node: DrawnBox, styleName: string | null) => Promise<void>;
   /** Node-tap interceptor for useCytoscapeInteractions: paints + returns true when armed. */
-  interceptTap: (node: NodeSingular) => boolean;
+  interceptTap: (node: DrawnBox) => boolean;
   /** Last save failure (rolled back on the canvas), or null. Auto-clears after a few seconds. */
   error: string | null;
   clearError: () => void;
 }
 
 export function useFormatPainter(
-  cy: Core | null,
+  view: DiagramView | null,
   styles: ElementStyle[],
   fallbackService?: string,
   onApplied?: (service: string, entity: string, styleName: string | null) => void,
@@ -78,27 +78,23 @@ export function useFormatPainter(
   const fallbackServiceRef = useRef(fallbackService);
   fallbackServiceRef.current = fallbackService;
 
-  const applyToNode = useCallback(async (node: NodeSingular, styleName: string | null) => {
+  const applyToNode = useCallback(async ({ id, item }: DrawnBox, styleName: string | null) => {
+    if (!view) return;
     const clear = !styleName || styleName === CLEAR_STYLE;
-    const service = (node.data('service') as string) || fallbackServiceRef.current || '';
-    const entity = (node.data('name') as string) || (node.data('label') as string);
+    const service = (item.service as string) || fallbackServiceRef.current || '';
+    const entity = (item.name as string) || (item.label as string);
     if (!service || !entity) {
-      setError(`Can't style "${entity || node.id()}" — its package is unknown.`);
+      setError(`Can't style "${entity || id}" — its package is unknown.`);
       return;
     }
 
     // Snapshot for rollback if the save fails (optimistic update below).
-    const prevStyle = node.data('styleName') as string | undefined;
-    const prevDisplay = node.data('displayLabel') as string | undefined;
+    const { label, labelBody, keywords, stereotypes, styleName: prevStyle, displayLabel: prevDisplay } = item;
 
-    // 1) Optimistic live restyle: styleName drives the node[styleName="…"] selectors;
+    // 1) Optimistic live restyle: `styleName` gives it the look of that style;
     //    refresh the «badge» line in the label from the resolved style.
     const style = clear ? undefined : stylesRef.current.get(styleName!);
-    if (clear) node.removeData('styleName');
-    else node.data('styleName', styleName);
-    node.data('displayLabel', nodeLabel({
-      label: node.data('label'), labelBody: node.data('labelBody'), keywords: node.data('keywords'), stereotypes: node.data('stereotypes'),
-    }, style));
+    view.change(id, { styleName: clear ? undefined : styleName, displayLabel: nodeLabel({ label, labelBody, keywords, stereotypes }, style) });
 
     // 2) Persist the override (non-destructive system.style metadata). On failure,
     //    roll the canvas back and surface why — never leave a change that didn't save.
@@ -107,18 +103,16 @@ export function useFormatPainter(
       setError(null);
       onAppliedRef.current?.(service, entity, clear ? null : styleName!);
     } catch (e: unknown) {
-      if (prevStyle == null) node.removeData('styleName');
-      else node.data('styleName', prevStyle);
-      node.data('displayLabel', prevDisplay ?? ((node.data('label') as string) || ''));
+      if (!view.isGone) view.change(id, { styleName: prevStyle ?? undefined, displayLabel: prevDisplay ?? (label || '') });
       const refusal = (e as { refusal?: Refusal })?.refusal;
       const reason = refusal?.kind === 'forbidden' ? 'not authorised (need editor access)'
         : refusal?.kind === 'missing' ? 'entity not found'
         : refusal?.reason.replace(/\.$/, '') ?? 'save failed';
       setError(`Couldn't save style for "${entity}": ${reason}.`);
     }
-  }, []);
+  }, [view]);
 
-  const interceptTap = useCallback((node: NodeSingular): boolean => {
+  const interceptTap = useCallback((node: DrawnBox): boolean => {
     if (!armedRef.current || clipboardRef.current === null) return false;
     void applyToNode(node, clipboardRef.current);
     if (!stickyRef.current) { setArmed(false); }
@@ -155,10 +149,10 @@ export function useFormatPainter(
 
   // Reflect the armed brush as a canvas cursor hint.
   useEffect(() => {
-    const el = cy?.container();
+    const el = view?.element;
     if (el) el.style.cursor = armed ? 'copy' : '';
     return () => { if (el) el.style.cursor = ''; };
-  }, [cy, armed]);
+  }, [view, armed]);
 
   return { clipboard, armed, sticky, copyStyle, copyAndArm, toggle, armSticky, disarm, applyToNode, interceptTap, error, clearError };
 }

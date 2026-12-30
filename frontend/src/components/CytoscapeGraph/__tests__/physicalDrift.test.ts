@@ -4,6 +4,7 @@
  * association with a join table is exempt, as that table carries the keys.
  */
 import { describe, expect, it } from 'vitest';
+import { isLine } from '../../../diagram';
 import type { DiagramEdge, DiagramNode } from '../diagramModel';
 import { buildDriftEdges, detectDrift, pairKey } from '../physicalDrift';
 import { buildPhysicalElements, buildTableIndex } from '../physicalElements';
@@ -36,14 +37,14 @@ describe('drawing drift', () => {
   it('adds a warning edge for an association that is not enforced', () => {
     const edges = buildDriftEdges({ notEnforced: [{ sourceId: 'a', targetId: 'b' }], inDbMissing: [] });
     expect(edges).toHaveLength(1);
-    expect(edges[0].data).toMatchObject({ edgeKind: 'drift', driftKind: 'not-enforced', label: 'not enforced in DB' });
+    expect(edges[0]).toMatchObject({ edgeKind: 'drift', driftKind: 'not-enforced', label: 'not enforced in DB' });
   });
 
   it('flags the foreign key itself when the model lacks the association', () => {
     const between = buildPhysicalElements([ORDER, USER], [])
-      .filter((e) => e.group === 'edges' && pairKey(e.data.source, e.data.target) === pairKey('Order', 'User'));
+      .filter((e) => isLine(e) && pairKey(e.source, e.target) === pairKey('Order', 'User'));
     expect(between).toHaveLength(1);
-    expect(between[0].data).toMatchObject({ edgeKind: 'fk', driftInDb: true, driftKind: 'in-db-missing' });
-    expect(between[0].data.label).toContain('in DB, missing from model');
+    expect(between[0]).toMatchObject({ edgeKind: 'fk', driftInDb: true, driftKind: 'in-db-missing' });
+    expect(between[0].label).toContain('in DB, missing from model');
   });
 });
