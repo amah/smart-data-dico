@@ -7,12 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-30
+
+**Before you upgrade a server** (`PROFILE=team` or `server`): set `JWT_SECRET`, add accounts, and give
+scripts a login, see Security below. On your own computer nothing is needed. Projects in the earlier
+format open as before; convert them when you want to.
+
 ### Added
 - **`@hamak/smart-data-dico-uml`**, a package that reads, checks and writes the UML files without
   the app. Its `engine` also answers everything the pages ask and change, from the texts of a project
-  and without a server. Not published yet.
+  and without a server.
 - **`@hamak/smart-data-dico-ui`**, the pages as a plugin for an application built on `@hamak`.
-  The application answers what they ask, and gets neither our server's parts nor ELK. Not published yet.
+  The application answers what they ask, and gets neither our server's parts nor ELK.
 - **Pages are loaded when they are opened**, so the app starts with much less to download.
 - **The pages can run inside another application**, at an address of its choice
   and with its theme and colors (`AppBase` and `AppLook`).
@@ -81,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Submit, approve and return** say why they were refused.
 - **What changed in the first version** can be shown again, instead of an error.
 - **Large projects open faster**: about 40% less time to read the files, by a better build of the YAML library.
-- **The Docker image** can be built again, runs Node 24 and has Git, so versions work in it.
+- **The Docker image** is built like the npm package, runs Node 24 and has Git, so versions work in it.
 - **Settings** no longer shows choices that did nothing, and saves the AI configuration on a server
   with accounts.
 - **Buttons without their icon** on the actions, events and state machine tabs, and a false warning

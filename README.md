@@ -288,8 +288,7 @@ npm install -g ./smart-data-dico.tgz
 smart-data-dico --data-dir /path/to/your/project
 ```
 
-> v1.11.0 is older than the UML format, and so is every release up to 1.26.1. Until the next release, build from
-> `main` with C2 to use it: `scripts/install-from-git.sh -r main`.
+> v1.11.0 is older than the UML format, which starts with 2.0.0. Use npm, or build 2.0.0 with C2.
 
 For a fully air-gapped machine, download the `.tgz` on a connected host, copy it
 across, and run the `npm install -g ./…tgz` step there — it needs no network.
