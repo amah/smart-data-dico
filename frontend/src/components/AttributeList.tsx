@@ -445,7 +445,8 @@ const AttributeList = ({
         mono: true,
         sortable: true,
         filterable: true,
-        width: 'minmax(160px, 1.4fr)',
+        // As wide as the longest name with its type: the table scrolls sideways, and a type that is cut off says little.
+        width: 'minmax(max-content, 1.4fr)',
         accessor: (a) => a.name,
         render: (a) => {
           // Decorators: type, as UML writes it (when not surfaced as its own column) +
@@ -457,7 +458,7 @@ const AttributeList = ({
           const showRequiredDecorator = !optionalVisible.has('required');
           const umlType = umlTypes?.get(a.uuid);
           return (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, overflow: 'hidden', minWidth: 0 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, overflow: 'hidden', minWidth: 160, maxWidth: '80ch' }}>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: umlType ? 0 : 1, maxWidth: '100%' }}>{a.name}</span>
               {showRequiredDecorator && a.required && (
                 <span

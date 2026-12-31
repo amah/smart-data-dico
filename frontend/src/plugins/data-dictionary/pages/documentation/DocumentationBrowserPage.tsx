@@ -72,7 +72,7 @@ const DocumentationBrowserPage = () => {
         <div className="grid grid-cols-[minmax(280px,34%)_1fr] max-sm:grid-cols-1" style={{ minHeight: 0, flex: 1 }}>
           <div className={selected ? 'max-sm:hidden' : undefined} style={{ overflow: 'auto', borderRight: '1px solid var(--border)' }}>
             {filtered.map(document => (
-              <button key={document.uuid} type="button" onClick={() => { setSelected(document); setEditing(false); }} style={{ display: 'block', width: '100%', padding: 14, textAlign: 'left', border: 0, borderBottom: '1px solid var(--border)', background: selected?.uuid === document.uuid ? 'var(--surface-hover)' : 'transparent', color: 'inherit', cursor: 'pointer' }}>
+              <button key={document.uuid} type="button" aria-current={selected?.uuid === document.uuid || undefined} onClick={() => { setSelected(document); setEditing(false); }} style={{ display: 'block', width: '100%', padding: 14, textAlign: 'left', border: 0, borderBottom: '1px solid var(--border)', background: selected?.uuid === document.uuid ? 'var(--bg-active)' : 'transparent', color: 'inherit', cursor: 'pointer' }}>
                 <strong>{document.title}</strong>
                 <div style={{ marginTop: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-sm)' }}>{document.summary}</div>
                 <div style={{ display: 'flex', gap: 5, marginTop: 8, flexWrap: 'wrap' }}>

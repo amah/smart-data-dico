@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react';
+import remarkGfm from 'remark-gfm';
 import { expect, it } from 'vitest';
 import { AppLook } from '../../../look';
 import Markdown from '../Markdown';
@@ -23,6 +24,11 @@ it('shows every picture in a host as text, also one of its own site', () => {
   const shown = render(<AppLook><Markdown>{'![x](/any/path.png) ![](y.png)'}</Markdown></AppLook>).container;
   expect(shown.querySelector('img')).toBeNull();
   expect(shown.textContent).toBe('x (/any/path.png) (y.png)');
+});
+
+it('puts a table in a box that can scroll', () => {
+  const shown = render(<Markdown remarkPlugins={[remarkGfm]}>{'| a | b |\n|---|---|\n| 1 | 2 |'}</Markdown>).container;
+  expect(shown.querySelector('.sdd-wide > table td')).toHaveTextContent('1');
 });
 
 it('shows a picture of its own site when the app is alone', () => {

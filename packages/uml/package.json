@@ -1,6 +1,6 @@
 {
   "name": "@hamak/smart-data-dico-uml",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Reads, checks and writes the UML models of Smart Data Dictionary, from and to texts",
   "type": "module",
   "sideEffects": [

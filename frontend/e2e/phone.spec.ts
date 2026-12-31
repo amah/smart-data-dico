@@ -69,6 +69,17 @@ for (const [where, base] of [['alone', ''], ['inside a host', '/site/models']]) 
       }
     });
 
+    test('no attribute has its type cut off', async ({ page }) => {
+      await open(page, ORDER);
+      const types = main(page).locator('[role=cell] span[title]', { hasText: /^: / });
+      await expect(types.first()).toBeVisible();
+      const cut = await types.evaluateAll((all) => all.filter((one) => {
+        const right = one.getBoundingClientRect().right;
+        return one.scrollWidth > one.clientWidth || right > one.closest('[role=cell]')!.getBoundingClientRect().right;
+      }).map((one) => one.textContent));
+      expect(cut).toEqual([]);
+    });
+
     test('the open tab is in sight', async ({ page }) => {
       await open(page, `${ORDER}?tab=state-machines`);
       expect(await isInSight(page, 'State Machines', 'tab')).toBe(true);
