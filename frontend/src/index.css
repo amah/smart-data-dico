@@ -55,14 +55,46 @@ body {
   box-shadow: inset -1px 0 0 hsl(var(--b3, var(--bc) / 0.1));
 }
 
-/* A document written in Markdown. Tailwind takes the look of headings away. */
+/* A text written in Markdown, shown in full. Tailwind takes the look of its parts away. */
+.sdd-document { overflow-wrap: anywhere; }
 .sdd-document :is(h1, h2, h3, h4, h5, h6) {
   margin: 1.4em 0 0.4em;
   font-weight: 600;
   line-height: 1.3;
   text-wrap: balance;
 }
+.sdd-document :is(p, ul, ol, blockquote, pre), .sdd-document .sdd-wide { margin: 0 0 0.75em; }
+.sdd-document :is(ul, ol) { padding-left: 1.6em; }
+.sdd-document ul { list-style: disc; }
+.sdd-document ol { list-style: decimal; }
+.sdd-document li { margin: 0.2em 0; }
+.sdd-document li :is(ul, ol) { margin: 0; }
+.sdd-document .task-list-item { list-style: none; margin-left: -1.4em; }
+.sdd-document a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.sdd-document blockquote { padding: 0 1em; color: var(--text-muted); font-style: italic; }
+.sdd-document code {
+  padding: 0.1em 0.3em;
+  font: 0.9em var(--font-mono);
+  background: var(--bg-active);
+  border-radius: var(--radius-sm);
+}
+.sdd-document pre {
+  overflow: auto;
+  padding: 0.75em 1em;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.sdd-document pre code { padding: 0; background: none; }
+/* Around a table, which can be wider than the text. */
+.sdd-document .sdd-wide { overflow: auto; }
+.sdd-document table { border-collapse: collapse; overflow-wrap: normal; }
+.sdd-document :is(th, td) { padding: 0.35em 0.75em; border: 1px solid var(--border-strong); vertical-align: top; }
+.sdd-document th { background: var(--bg-active); font-weight: 600; }
+.sdd-document th:not([style]) { text-align: left; }
+.sdd-document hr { margin: 1.4em 0; border-color: var(--border); }
 .sdd-document > :first-child { margin-top: 0; }
+.sdd-document > :last-child { margin-bottom: 0; }
 .sdd-document h1 { font-size: 1.5em; }
 .sdd-document h2 { font-size: 1.25em; }
 .sdd-document h3 { font-size: 1.1em; }

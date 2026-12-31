@@ -376,6 +376,7 @@ const RuleEditor = ({ rule, onClose, onSaved }: RuleEditorProps) => {
         </div>
         {showPreview ? (
           <div
+            className="sdd-document"
             style={{
               border: '1px solid var(--border)',
               borderRadius: 'var(--radius-md)',

@@ -158,7 +158,7 @@ const EntityRulesList = ({
                 </div>
 
                 <div
-                  className={`prose prose-sm prose-invert max-w-none mt-1 ${
+                  className={`sdd-document mt-1 ${
                     isExpanded ? '' : 'line-clamp-3'
                   }`}
                 >

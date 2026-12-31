@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **The checks of a model report an element in the wrong list**, such as a state machine among the nested classes, with
-  its file and the list it belongs in. The validator, the Quality page and saving use them.
+  its file and the list it belongs in. The validator, the Quality page and saving use them
+  (`@hamak/smart-data-dico-uml` 1.0.1).
+- **Texts written in Markdown** have their paragraphs, lists, quotes, code and tables again, in the documentation and
+  in the descriptions of rules (`@hamak/smart-data-dico-ui` 0.1.4).
 
 ### Security
 - **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
@@ -30,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their own row, and no page is wider than the screen (`@hamak/smart-data-dico-ui` 0.1.2).
 - **Large answers aren't kept in memory** once no page shows them: in a model of 5,000 classes the browser went back to
   21 MB after the largest pages, instead of staying at 32 (`@hamak/smart-data-dico-ui` 0.1.3).
+- **Types in the attribute table** aren't cut off any more, and the chosen document is marked in its list
+  (`@hamak/smart-data-dico-ui` 0.1.4).
 - **Headings in the documentation** look like headings (`@hamak/smart-data-dico-ui` 0.1.3).
 - **No warning in the browser's console** for each diagram (`@hamak/smart-data-dico-ui` 0.1.3).
 - **Pages that change something** say "not available here" in an application that doesn't offer the change

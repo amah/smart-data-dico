@@ -103,7 +103,7 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
                   style={{
                     fontSize: 'var(--fs-md)',
                     fontWeight: 600,
-                    color: 'var(--text-default)',
+                    color: 'var(--text)',
                   }}
                 >
                   {breadcrumb.label}
