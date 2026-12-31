@@ -41,6 +41,6 @@ it('lists what the entity calls each other one, with its exact multiplicity', as
   const cells = screen.getAllByRole('row').map((row) => within(row).queryAllByRole('cell').map((c) => c.textContent).filter(Boolean));
   expect(cells).toEqual(expect.arrayContaining([
     ['items', 'Item', '1..*', 'order [1]', 'owns', 'Order lines'],
-    ['not navigable', 'Paymentxsvc', '*', 'order [1]', 'embedded', 'no description'],
+    ['not navigable', 'Paymentxsvc', '*', 'order [1]', 'association', 'no description'],
   ]));
 });

@@ -38,7 +38,7 @@ import {
   RelationshipKindChip,
 } from '../components/ui';
 import MultiplicityInput from '../components/MultiplicityInput';
-import { multiplicityOf, multiplicityPair, parseMultiplicity, withMultiplicities } from '../utils/uml';
+import { multiplicityOf, multiplicityPair, parseMultiplicity, relationshipKindOf, withMultiplicities } from '../utils/uml';
 import Breadcrumbs from '../components/Breadcrumbs';
 import OrmMappingSection from '../components/OrmMappingSection';
 import ElementStereotypes from '../components/definition/ElementStereotypes';
@@ -133,7 +133,7 @@ const RelationshipDetailPage = () => {
   const toInfo = entityMap[rel.target.entity];
   const fromLabel = fromInfo?.name || rel.source.name || rel.source.entity;
   const toLabel = toInfo?.name || rel.target.name || rel.target.entity;
-  const kind = kindOf(rel);
+  const kind = relationshipKindOf(rel);
 
   const invariants = rules.filter(r =>
     r.targets?.some(t => t.kind === 'relationship' && t.uuid === rel.uuid),
@@ -278,14 +278,6 @@ function parseParams(path: string): { service?: string; entityName?: string; uui
   };
 }
 
-function kindOf(rel: Relationship): 'embedded' | 'reference' | 'lineage' {
-  if (rel.type === 'lineage') return 'lineage';
-  const hasRefs =
-    (rel.source.referenceAttributes?.length ?? 0) > 0 ||
-    (rel.target.referenceAttributes?.length ?? 0) > 0;
-  return hasRefs ? 'reference' : 'embedded';
-}
-
 // ──────────────── Identity visual ────────────────
 
 interface EntityBlobProps {
@@ -341,7 +333,7 @@ const EntityBlob = ({ label, service, currentService, href }: EntityBlobProps) =
   return href ? <Link to={href} style={{ textDecoration: 'none' }}>{body}</Link> : body;
 };
 
-const Arrow = ({ cardinality, kind }: { cardinality: string; kind: 'embedded' | 'reference' | 'lineage' }) => {
+const Arrow = ({ cardinality, kind }: { cardinality: string; kind: ReturnType<typeof relationshipKindOf> }) => {
   const color =
     kind === 'embedded' ? 'var(--accent)' :
     kind === 'lineage'  ? 'var(--text-muted)' :

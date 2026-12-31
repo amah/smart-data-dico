@@ -7,7 +7,7 @@ test.setTimeout(120_000);
 
 const ORDER = '/packages/order-service/entities/Order';
 const PAGES = ['/', '/packages/order-service', ORDER, `${ORDER}?tab=relationships`, `${ORDER}?tab=metadata`, `${ORDER}?tab=state-machines`, `${ORDER}/attributes/id`,
-  '/flat/entities', '/flat/attributes', '/cases', '/integrity', '/quality', '/rules', '/documentation', '/types', '/stereotypes', '/settings'];
+  '/flat/entities', '/flat/attributes', '/cases', '/integrity', '/quality', '/quality?view=findings', '/rules', '/documentation', '/types', '/stereotypes', '/settings'];
 
 for (const [where, base] of [['alone', ''], ['inside a host', '/site/models']]) {
   test.describe(where, () => {

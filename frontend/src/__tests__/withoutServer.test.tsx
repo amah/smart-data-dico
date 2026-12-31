@@ -8,6 +8,7 @@ import { bootstrapApplication, getStore } from '../kernel/bootstrap';
 import { startModel } from '../model/access';
 import { server } from '../test/setup';
 import { smallModel } from '../test/smallModel';
+import type { Relationship } from '../types';
 
 const asked: string[] = [];
 const note = ({ request }: { request: Request }) => { asked.push(`${request.method} ${request.url}`); };
@@ -55,7 +56,21 @@ describe('without a server', () => {
     // The first one also loads the page itself.
     await waitFor(() => expect(page.getAllByText(shows).length).toBeGreaterThan(0), { timeout: 15_000 });
     expect(screen.queryAllByRole('alert').map((one) => one.textContent)).toEqual([]);
+    // A name of one of our own files or tickets tells a reader nothing.
+    expect(screen.getByRole('main').textContent).not.toMatch(/\b[A-Z]+\.md\b|\(#\d+\)/);
     expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ['association', {}],
+    ['embedded', { aggregation: 'composite' }],
+  ])('calls a relationship %s by what it is', async (kind, whole) => {
+    const { uuid, source, target } = { uuid: 'lines', source: { entity: '11111111-0000-4000-8000-000000000020', cardinality: 'one' }, target: { entity: '11111111-0000-4000-8000-000000000010', cardinality: 'many' } };
+    startModel(smallModel({ 'associations.ofPackage': () => [{ uuid, source: { ...source, ...whole }, target }] as unknown as Relationship[] }));
+    open(`/packages/sales/entities/Order/relationships/${uuid}`);
+    const main = within(screen.getByRole('main'));
+    expect((await main.findAllByText(kind, {}, { timeout: 15_000 })).length).toBeGreaterThan(0);
+    expect(main.queryByText(kind === 'embedded' ? 'association' : 'embedded')).toBeNull();
   });
 
   it('hides what it has no answer for, and says so at its address', async () => {

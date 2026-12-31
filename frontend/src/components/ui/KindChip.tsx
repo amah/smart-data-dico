@@ -3,8 +3,8 @@
  *
  *   V / C / R  — single-letter category initials, outlined in category color
  *                (Validation = info, Constraint = warning, Rule = accent)
- *   embedded / reference — relationship kinds; accent for embedded, neutral
- *                for reference.
+ *   embedded / reference / association — relationship kinds; accent for embedded,
+ *                neutral for the others.
  *
  * See /design-system → KindChip.
  */
@@ -12,7 +12,7 @@
 import Chip, { type ChipTone } from './Chip';
 
 export type CategoryKind = 'validation' | 'constraint' | 'rule';
-export type RelationshipKind = 'embedded' | 'reference';
+export type RelationshipKind = 'embedded' | 'reference' | 'association';
 
 const CATEGORY_TONES: Record<CategoryKind, ChipTone> = {
   validation: 'info',
@@ -35,6 +35,7 @@ const CATEGORY_LABEL: Record<CategoryKind, string> = {
 const RELATIONSHIP_TONES: Record<RelationshipKind, ChipTone> = {
   embedded:  'accent',
   reference: 'neutral',
+  association: 'neutral',
 };
 
 export interface CategoryKindChipProps {
