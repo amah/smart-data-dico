@@ -35,6 +35,16 @@ export function aggregationOf(end: Pick<End, 'aggregation' | 'stereotype'>): Agg
   return end.aggregation ?? (end.stereotype === 'composition' ? 'composite' : 'none');
 }
 
+/**
+ * What an association is to a reader: `embedded` when one end is a part that lives inside the other, `reference` when
+ * attributes hold the other end, else a plain `association`.
+ */
+export function relationshipKindOf(rel: Pick<Relationship, 'type' | 'source' | 'target' | 'ends'>): 'embedded' | 'reference' | 'association' | 'lineage' {
+  if (rel.type === 'lineage') return 'lineage';
+  if ([rel.ends?.[0] ?? rel.source, rel.ends?.[1] ?? rel.target].some((end) => aggregationOf(end) === 'composite')) return 'embedded';
+  return [rel.source, rel.target].some((end) => end.referenceAttributes?.length) ? 'reference' : 'association';
+}
+
 /** Superclasses, by uuid or name. */
 export function generalizationsOf(entity: Pick<Entity, 'extends' | 'metadata'> | undefined): string[] {
   if (entity?.extends?.length) return entity.extends;

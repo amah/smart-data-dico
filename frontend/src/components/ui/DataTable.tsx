@@ -380,6 +380,8 @@ function DataTable<Row>({
   // Without them the table is as high as its rows, and only scrolls sideways.
   const needsScroll = !!stickyHeader || !!stickyFirstColumn;
   const resolvedMaxHeight = maxHeight ?? (stickyHeader ? '70vh' : undefined);
+  /** A row is as high as its longest text when a column shows all of it. */
+  const isGrowing = columns.some(col => col.wrap);
   const firstDataCol = standardCols[0];
   const firstDataColKey = firstDataCol?.key;
 
@@ -556,6 +558,7 @@ function DataTable<Row>({
                   <SelectionCell
                     checked={inMultiSelect!}
                     onToggle={(shift) => toggleOne(rowKey, shift)}
+                    isGrowing={isGrowing}
                     stickyLeft={stickyFirstColumn}
                   />
                 )}
@@ -564,11 +567,12 @@ function DataTable<Row>({
                     key={col.key}
                     col={col}
                     row={row}
+                    isGrowing={isGrowing}
                     stickyLeft={stickyFirstColumn && !selectable && col.key === firstDataColKey}
                   />
                 ))}
                 {metadataCols.map((col, i) => (
-                  <Cell key={col.key} col={col} row={row} meta metaFirst={i === 0} />
+                  <Cell key={col.key} col={col} row={row} isGrowing={isGrowing} meta metaFirst={i === 0} />
                 ))}
                 {hasActions && (
                   <div
@@ -579,7 +583,7 @@ function DataTable<Row>({
                     onClick={e => e.stopPropagation()}
                     style={{
                       padding: '0 6px',
-                      height: 'var(--row-height, 36px)',
+                      ...rowHeight(isGrowing),
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'flex-end',
@@ -781,15 +785,19 @@ function ColumnHeaderCell<Row>({ col, sort, onClick, meta, metaFirst, onStartRes
   );
 }
 
+const ROW_HEIGHT = 'var(--row-height, 36px)';
+const rowHeight = (isGrowing: boolean) => (isGrowing ? { minHeight: ROW_HEIGHT } : { height: ROW_HEIGHT });
+
 interface CellProps<Row> {
   col: ColumnDef<Row>;
   row: Row;
+  isGrowing: boolean;
   meta?: boolean;
   metaFirst?: boolean;
   stickyLeft?: boolean;
 }
 
-function Cell<Row>({ col, row, meta, metaFirst, stickyLeft }: CellProps<Row>) {
+function Cell<Row>({ col, row, isGrowing, meta, metaFirst, stickyLeft }: CellProps<Row>) {
   const align = col.align ?? 'left';
   const value = accessorValue(col, row);
   const content = col.render ? col.render(row) : (value as ReactNode);
@@ -803,8 +811,8 @@ function Cell<Row>({ col, row, meta, metaFirst, stickyLeft }: CellProps<Row>) {
         ...(stickyLeft
           ? { position: 'sticky', left: 0, zIndex: 3, background: 'var(--bg-raised)' }
           : null),
-        padding: '0 10px',
-        height: 'var(--row-height, 36px)',
+        padding: col.wrap ? '4px 10px' : '0 10px',
+        ...rowHeight(isGrowing),
         display: 'flex',
         alignItems: 'center',
         justifyContent: align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start',
@@ -812,7 +820,8 @@ function Cell<Row>({ col, row, meta, metaFirst, stickyLeft }: CellProps<Row>) {
         color: 'var(--text)',
         borderBottom: '1px solid var(--border)',
         borderLeft: metaFirst ? '1px dashed var(--meta-border)' : undefined,
-        whiteSpace: 'nowrap',
+        whiteSpace: col.wrap ? 'normal' : 'nowrap',
+        overflowWrap: col.wrap ? 'anywhere' : undefined,
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         minWidth: 0,
@@ -879,11 +888,12 @@ function SelectionHeaderCell({ checked, indeterminate, onToggle, disabled, stick
 
 interface SelectionCellProps {
   checked: boolean;
+  isGrowing: boolean;
   onToggle: (shiftKey: boolean) => void;
   stickyLeft?: boolean;
 }
 
-function SelectionCell({ checked, onToggle, stickyLeft }: SelectionCellProps) {
+function SelectionCell({ checked, isGrowing, onToggle, stickyLeft }: SelectionCellProps) {
   return (
     <div
       role="cell"
@@ -893,7 +903,7 @@ function SelectionCell({ checked, onToggle, stickyLeft }: SelectionCellProps) {
           ? { position: 'sticky', left: 0, zIndex: 3, background: 'var(--bg-raised)' }
           : null),
         padding: '0 10px',
-        height: 'var(--row-height, 36px)',
+        ...rowHeight(isGrowing),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

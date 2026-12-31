@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Only, useMay } from '../hooks/useCanEdit';
 import { Link } from '../navigation';
 import { Relationship, RelationshipType, type AggregationKind } from '../types';
-import { aggregationOf, multiplicityOf, parseMultiplicity, withMultiplicities } from '../utils/uml';
+import { aggregationOf, multiplicityOf, parseMultiplicity, relationshipKindOf, withMultiplicities } from '../utils/uml';
 import MultiplicityInput from './MultiplicityInput';
 import { usePanelForm } from '../hooks/usePanelForm';
 import { model } from '../model/access';
@@ -29,7 +29,6 @@ import {
   Toolbar,
 } from './ui';
 import type { ColumnDef } from './ui';
-import type { RelationshipKind } from './ui';
 
 /**
  * RelationshipList — Phase 4.2 redesign.
@@ -219,7 +218,7 @@ const RelationshipList = ({
         group: 'standard',
         sortable: true,
         width: 130,
-        accessor: (r) => kindOf(r),
+        accessor: (r) => relationshipKindOf(r),
         render: (r) => renderKind(r, entityUuid),
       },
       {
@@ -404,16 +403,8 @@ function renderEntity(uuid: string, entityMap: EntityLookup, currentService: str
   );
 }
 
-function kindOf(rel: Relationship): RelationshipKind | 'lineage' {
-  if (rel.type === 'lineage') return 'lineage';
-  const hasRefs =
-    (rel.source.referenceAttributes?.length ?? 0) > 0 ||
-    (rel.target.referenceAttributes?.length ?? 0) > 0;
-  return hasRefs ? 'reference' : 'embedded';
-}
-
 function renderKind(rel: Relationship, entityUuid: string): ReactNode {
-  const k = kindOf(rel);
+  const k = relationshipKindOf(rel);
   const { aggregation, isSource } = seenFrom(entityUuid, rel);
   if (k === 'lineage') return <Chip tone="info" soft>{isSource ? 'lineage to' : 'lineage from'}</Chip>;
   if (aggregation !== 'none') return <Chip tone="accent" soft>{aggregation === 'composite' ? 'owns' : 'shares'}</Chip>;

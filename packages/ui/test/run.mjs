@@ -32,7 +32,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-ui-package-'));
   npm(['pack', '--silent', '--pack-destination', dir], at('..'));
   const packed = fs.readdirSync(dir).find((name) => name.endsWith('.tgz'));
-  const versions = { react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '6.30.1', 'react-redux': '9.2.0', '@reduxjs/toolkit': '2.9.2', '@hamak/microkernel-impl': '0.29.0', '@hamak/microkernel-spi': '0.29.0', '@hamak/ui-shell': '0.29.0', '@types/react': '18.3.12', '@types/react-dom': '18.3.1', '@hamak/smart-data-dico-uml': '1.0.0' };
+  const versions = { react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '6.30.1', 'react-redux': '9.2.0', '@reduxjs/toolkit': '2.9.2', '@hamak/microkernel-impl': '0.29.0', '@hamak/microkernel-spi': '0.29.0', '@hamak/ui-shell': '0.29.0', '@types/react': '18.3.12', '@types/react-dom': '18.3.1', '@hamak/smart-data-dico-uml': '1.0.1' };
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { ...versions, '@hamak/smart-data-dico-ui': `file:./${packed}` } }));
   npm(['install', '--prefer-offline', '--no-audit', '--no-fund'], dir);
   fs.copyFileSync(at('host.jsx'), path.join(dir, 'host.jsx'));
@@ -138,6 +138,37 @@ test('fits on a phone', async () => {
     await page.waitForTimeout(300);
     assert.equal(await area().getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth), 0, to);
     await picture(`phone-${to.replace(/\W+/g, '-')}`);
+  }
+  await page.setViewportSize({ width: 1300, height: 850 });
+});
+
+test('shows a long text of what to improve as a whole', async () => {
+  const long = "Is a StateMachine, which doesn't belong in `nestedClassifiers`. Move it to `ownedBehaviors` · sales::CustomerSpecificPriceAgreementLineItemHistoryEntryWithApproval::DeliveryToTheCustomer";
+  for (const [width, name] of [[1300, 'wide'], [690, 'phone']]) { // 390 for the pages
+    await page.setViewportSize({ width, height: 844 });
+    await go('/site/models/settings');
+    await area().getByRole('main').getByText('Keyboard Shortcuts').filter({ visible: true }).first().waitFor();
+    await go('/site/models/quality?view=findings');
+    const message = area().getByRole('main').getByRole('cell').filter({ hasText: /Has no description/ }).first();
+    await message.waitFor();
+    const shown = await message.evaluate((cell, text) => {
+      const others = [...cell.parentElement.children];
+      const before = cell.getBoundingClientRect().height;
+      cell.firstElementChild.textContent = text;
+      const range = document.createRange();
+      range.selectNodeContents(cell.firstElementChild);
+      const [inside, box] = [range.getBoundingClientRect(), cell.getBoundingClientRect()];
+      return {
+        before, height: box.height, width: box.width, room: cell.closest('main').clientWidth,
+        isCut: inside.left < box.left || inside.right > box.right || inside.top < box.top || inside.bottom > box.bottom,
+        bottoms: new Set(others.map((one) => Math.round(one.getBoundingClientRect().bottom))).size,
+      };
+    }, long);
+    await picture(`improve-${name}`);
+    assert.equal(shown.isCut, false, name);
+    assert.ok(shown.height > shown.before, `${name}: the row grows`);
+    assert.ok(shown.width <= shown.room, `${name}: it can be read without moving the table`);
+    assert.equal(shown.bottoms, 1, `${name}: the cells of the row end together`);
   }
   await page.setViewportSize({ width: 1300, height: 850 });
 });

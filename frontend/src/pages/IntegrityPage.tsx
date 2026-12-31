@@ -382,9 +382,8 @@ const IntegrityPage = () => {
           Integrity
         </h1>
         <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', marginTop: 4 }}>
-          Everything that must be true of your data — attribute validation, physical
-          database constraints, and functional business rules. Three concepts, three
-          homes (<code className="mono">CLAUDE.md</code>), one pane of glass.
+          Everything that must be true of your data: the validation of attributes, the constraints of the
+          database, and the business rules.
         </p>
       </div>
 

@@ -45,8 +45,8 @@ const COLUMNS: ColumnDef<QualityFinding>[] = [
     },
   },
   {
-    key: 'message', header: 'What to improve', filterable: true, width: 'minmax(260px, 3fr)', accessor: (f) => `${f.message} ${f.at ?? ''}`,
-    render: (f) => <span title={f.at ? `${f.message} (${f.at})` : f.message}>{f.message.charAt(0).toUpperCase() + f.message.slice(1)}{f.at && <span style={{ color: 'var(--text-muted)' }}> · {f.at}</span>}</span>,
+    key: 'message', header: 'What to improve', filterable: true, wrap: true, width: 'minmax(260px, 3fr)', accessor: (f) => `${f.message} ${f.at ?? ''}`,
+    render: (f) => <>{f.message.charAt(0).toUpperCase() + f.message.slice(1)}{f.at && <span style={{ color: 'var(--text-muted)' }}> · {f.at}</span>}</>,
   },
   { key: 'kind', header: 'Kind', sortable: true, filterable: true, width: 140, accessor: (f) => (f.element ? kindLabel(f.element.metaclass) : f.package ? 'Package' : '') },
   { key: 'package', header: 'Package', sortable: true, filterable: true, width: 'minmax(120px, 1fr)', accessor: (f) => f.package ?? '' },

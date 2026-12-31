@@ -27,4 +27,6 @@ export interface ColumnDef<Row> {
   accessor?: (row: Row) => string | number | boolean | null | undefined;
   /** Horizontal alignment for the cell + header. Defaults 'left'. */
   align?: 'left' | 'right' | 'center';
+  /** Show the whole text on several lines. The rows of the table grow with it; without this a cell has one line. */
+  wrap?: boolean;
 }

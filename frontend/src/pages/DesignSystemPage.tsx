@@ -461,7 +461,7 @@ const DesignSystemPage = () => {
         <Surface>
           <Row label="V/C/R full"><CategoryKindChip kind="validation" /><CategoryKindChip kind="constraint" /><CategoryKindChip kind="rule" /></Row>
           <Row label="V/C/R initial"><CategoryKindChip kind="validation" initialOnly /><CategoryKindChip kind="constraint" initialOnly /><CategoryKindChip kind="rule" initialOnly /></Row>
-          <Row label="relationship"><RelationshipKindChip kind="embedded" /><RelationshipKindChip kind="reference" /></Row>
+          <Row label="relationship"><RelationshipKindChip kind="embedded" /><RelationshipKindChip kind="reference" /><RelationshipKindChip kind="association" /></Row>
         </Surface>
       </Section>
 
