@@ -5,7 +5,7 @@ import { profilesOf } from './definitions.js';
 import { aClassifier, joinName, NameIndex, ofMetaclass, packageScope, type Wanted } from './names.js';
 import { isSystemLink, linked, mapReferences, REFERENCES } from './system.js';
 import {
-  isSystemElement, type UmlAction, type UmlClassifier, type UmlConstraint, type UmlElement, type UmlModel, type UmlProperty, type UmlStateMachine,
+  CLASSIFIERS, isClassifier, isSystemElement, type UmlAction, type UmlClassifier, type UmlConstraint, type UmlElement, type PackagedElement, type UmlModel, type UmlProperty, type UmlStateMachine,
   type UmlStereotype, type UmlSystemElement, type UmlVertex,
 } from './types.js';
 
@@ -26,6 +26,25 @@ const SAYS: Record<string, string> = {
 };
 
 const KIND: Record<string, string> = { Class: 'a class', Interface: 'an interface', DataType: 'a data type', Enumeration: 'an enumeration' };
+
+const ACTIONS = ['AddStructuralFeatureValueAction', 'SendSignalAction', 'AcceptEventAction', 'CallOperationAction', 'CallBehaviorAction', 'ConditionalNode', 'OpaqueAction'];
+
+/** What each list of an element is for. Most say it themselves, so an item needn't repeat it. */
+const LISTS: Record<string, readonly string[]> = {
+  nestedClassifiers: CLASSIFIERS, ownedTypes: CLASSIFIERS, ownedAttributes: ['Property'], memberEnds: ['Property'], ownedOperations: ['Operation'],
+  ownedParameters: ['Parameter'], ownedBehaviors: ['StateMachine'], subvertices: ['State', 'FinalState', 'Pseudostate'], transitions: ['Transition'],
+  ownedRules: ['Constraint'], ownedComments: ['Comment'], ownedLiterals: ['EnumerationLiteral'], stereotypes: ['Stereotype'],
+  method: ACTIONS, then: ACTIONS, else: ACTIONS,
+};
+/** The list an element belongs in. */
+const HOME = new Map(['ownedAttributes', 'ownedOperations', 'ownedParameters', 'ownedBehaviors', 'subvertices', 'transitions', 'ownedRules', 'ownedComments',
+  'ownedLiterals', 'stereotypes', 'method', 'nestedClassifiers'].flatMap((list) => LISTS[list].map((metaclass): [string, string] => [metaclass, list])));
+
+function belongsElsewhere(metaclass: string, list: string): string {
+  const home = HOME.get(metaclass) ?? (getMetaclass(metaclass) ? 'packagedElements' : undefined);
+  const move = home ? `Move it to \`${home}\`${home === 'packagedElements' ? ' of a package' : ''}` : 'This format has no such element';
+  return `is ${/^[AEIOU]/.test(metaclass) ? 'an' : 'a'} ${metaclass}, which doesn't belong in ${list}. ${move}`;
+}
 
 export function checkModel(model: UmlModel): Problem[] {
   const problems: Problem[] = [];
@@ -79,6 +98,24 @@ export function checkModel(model: UmlModel): Problem[] {
     }
   };
 
+  // ── Elements in a list that is for others
+  /** They are left out of the other checks, which would take them for what the list is for. */
+  const misplaced = new Set<unknown>();
+  const lists = (owner: object, at: string): void => {
+    for (const [key, items] of Object.entries(owner)) {
+      if (!(key in LISTS) || !Array.isArray(items)) continue;
+      items.forEach((item: unknown, i) => {
+        if (!item || typeof item !== 'object') return;
+        const { metaclass, name } = item as { metaclass?: string; name?: string };
+        const here = joinName(at, name ?? `${key} ${i + 1}`);
+        if (metaclass === undefined || LISTS[key].includes(metaclass)) return lists(item, here);
+        misplaced.add(item);
+        add('error', here, belongsElsewhere(metaclass, `\`${key}\``));
+      });
+    }
+  };
+  const inPlace = <T>(items: T[] | undefined): T[] => (items ?? []).filter((item) => !misplaced.has(item));
+
   // ── References
   const refers = (ref: string | undefined, scope: string, wanted: Wanted, at: string, what: string) => {
     if (ref !== undefined && !index.resolve(ref, scope, wanted)) add('error', at, `${what} '${ref}', which can't be found`);
@@ -100,14 +137,14 @@ export function checkModel(model: UmlModel): Problem[] {
   const action = (a: UmlAction, scope: string, at: string): void => {
     if (a.metaclass === 'SendSignalAction' || a.metaclass === 'AcceptEventAction') refers(a.signal, scope, aSignal, at, 'uses signal');
     if (a.metaclass === 'CallOperationAction') refers(a.operation, scope, anOperation, at, 'calls operation');
-    if (a.metaclass === 'ConditionalNode') [...a.then, ...(a.else ?? [])].forEach((x) => action(x, scope, at));
+    if (a.metaclass === 'ConditionalNode') inPlace([...a.then, ...(a.else ?? [])]).forEach((x) => action(x, scope, at));
   };
   const machine = (m: UmlStateMachine, scope: string, at: string) => {
     element(m, 'StateMachine', at);
-    const all = (list: UmlVertex[]): UmlVertex[] => list.flatMap((v) => [v, ...all(v.subvertices ?? [])]);
+    const all = (list: UmlVertex[]): UmlVertex[] => inPlace(list).flatMap((v) => [v, ...all(v.subvertices ?? [])]);
     const vertices = new Map(all(m.subvertices ?? []).map((v) => [v.name, v]));
     vertices.forEach((v) => element(v, 'State', `${at}, state ${v.name}`));
-    for (const t of m.transitions ?? []) {
+    for (const t of inPlace(m.transitions)) {
       element(t, 'Transition', at);
       for (const end of [t.source, t.target]) if (!vertices.has(end)) add('error', at, `has a transition using state '${end}', which doesn't exist`);
       if (vertices.get(t.source)?.metaclass === 'FinalState') add('error', at, `has a transition leaving final state '${t.source}'`);
@@ -128,20 +165,20 @@ export function checkModel(model: UmlModel): Problem[] {
       if (index.resolve(g, scope, ofMetaclass('Interface'))?.element === c) add('error', at, 'realizes itself');
     });
     if (c.ownedLiterals?.length && c.metaclass !== 'Enumeration') add('error', at, `has literals, but is ${KIND[c.metaclass]}. Only an enumeration can have them`);
-    c.ownedAttributes?.forEach((a) => property(a, at, `${at}::${a.name}`));
-    c.ownedOperations?.forEach((o) => {
+    inPlace(c.ownedAttributes).forEach((a) => property(a, at, `${at}::${a.name}`));
+    inPlace(c.ownedOperations).forEach((o) => {
       const here = `${at}::${o.name}()`;
       element(o, 'Operation', here);
-      o.ownedParameters?.forEach((p) => {
+      inPlace(o.ownedParameters).forEach((p) => {
         element(p, 'Parameter', here);
         multiplicity(p.multiplicity, here);
         refers(p.type, at, aClassifier, here, 'has a parameter of type');
       });
-      o.method?.forEach((x) => action(x, at, here));
+      inPlace(o.method).forEach((x) => action(x, at, here));
     });
-    c.ownedBehaviors?.forEach((m) => machine(m, at, `${at}, state machine ${m.name}`));
-    c.ownedRules?.forEach((r) => constraint(r, at, `${at}, constraint ${r.name ?? ''}`.trim()));
-    c.nestedClassifiers?.forEach((n) => classifier(n, at));
+    inPlace(c.ownedBehaviors).forEach((m) => machine(m, at, `${at}, state machine ${m.name}`));
+    inPlace(c.ownedRules).forEach((r) => constraint(r, at, `${at}, constraint ${r.name ?? ''}`.trim()));
+    inPlace(c.nestedClassifiers).forEach((n) => classifier(n, at));
   };
 
   const system = (e: UmlSystemElement, scope: string) => {
@@ -167,16 +204,25 @@ export function checkModel(model: UmlModel): Problem[] {
   };
 
   // ── The whole model
-  model.packagedElements.forEach((t) => { current = t; classifier(t, ''); });
+  model.packagedElements.forEach((t: PackagedElement) => {
+    current = t;
+    if (!isClassifier(t)) return add('error', t.name ?? t.metaclass, belongsElsewhere(t.metaclass, '`packagedElements` of the model'));
+    lists(t, t.name);
+    classifier(t, '');
+  });
   current = undefined;
-  model.ownedRules?.forEach((r) => constraint(r, '', `constraint ${r.name}`));
+  lists({ ownedRules: model.ownedRules }, '');
+  model.profiles.forEach((p) => lists(p, p.name));
+  inPlace(model.ownedRules).forEach((r) => constraint(r, '', `constraint ${r.name}`));
   for (const p of model.packages) {
     const scope = packageScope(p.path);
     current = p;
+    lists(p, scope);
     element(p, 'Package', scope);
-    p.ownedRules?.forEach((r) => constraint(r, scope, `${scope}, constraint ${r.name}`));
+    inPlace(p.ownedRules).forEach((r) => constraint(r, scope, `${scope}, constraint ${r.name}`));
     for (const e of p.packagedElements) {
       current = e;
+      lists(e, joinName(scope, e.name ?? e.id ?? e.metaclass));
       if ('memberEnds' in e && isSystemLink(e, scope, index)) {
         const at = `${scope}, ${e.metaclass === 'Association' ? 'association' : 'communication path'} ${e.name ?? e.id}`;
         element(e, e.metaclass, at);
@@ -184,13 +230,13 @@ export function checkModel(model: UmlModel): Problem[] {
       } else if ('memberEnds' in e) {
         const at = `${scope}, association ${e.name ?? e.id}`;
         element(e, 'Association', at);
-        e.memberEnds.forEach((end) => property(end, scope, at));
+        inPlace(e.memberEnds).forEach((end) => property(end, scope, at));
         if (e.memberEnds.filter((x) => x.aggregation && x.aggregation !== 'none').length > 1) add('error', at, 'has two wholes. Only one end can have an aggregation');
       } else if (e.metaclass === 'Package') {
         const at = joinName(scope, e.name);
         element(e, 'Package', at);
         e.elementImports?.forEach((r) => refers(r, scope, aClassifier, at, 'imports'));
-        e.ownedRules?.forEach((r) => constraint(r, scope, `${at}, constraint ${r.name}`));
+        inPlace(e.ownedRules).forEach((r) => constraint(r, scope, `${at}, constraint ${r.name}`));
       } else if (isSystemElement(e)) system(e, scope);
       else classifier(e, scope);
     }

@@ -20,6 +20,19 @@ export function withSameParts<T>(before: unknown, now: T): T {
   return (isSame ? before : parts) as T;
 }
 
+/** Whether there are more than `most` values in `value`. Doesn't look at more than that. */
+export function hasMoreParts(value: unknown, most: number): boolean {
+  const open = [value];
+  let count = 0;
+  while (open.length) {
+    count++;
+    if (count + open.length > most + 1) return true;
+    const next = open.pop();
+    if (isObject(next)) for (const key in next) open.push(next[key]);
+  }
+  return false;
+}
+
 /** Calls `tell` for every object in `value`. */
 export function eachPart(value: unknown, tell: (part: object) => void): void {
   if (!isObject(value)) return;

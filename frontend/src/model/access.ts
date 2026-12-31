@@ -2,7 +2,7 @@
 import {
   RefusedError, type AnswerOf, type ArgumentsOf, type ChangeName, type Feature, type ModelSource, type OperationName, type ReadName, type Refusal,
 } from './operations';
-import { eachPart, withSameParts } from './sameParts';
+import { eachPart, hasMoreParts, withSameParts } from './sameParts';
 
 /** What is known of one question. */
 export interface Answered<A = unknown> {
@@ -81,6 +81,13 @@ const NOT_OFFERED: Refusal = { kind: 'notOffered', reason: 'This is not availabl
 
 /** Answers nobody shows any more that are kept, for a page that is opened again. */
 const KEPT = 30;
+/**
+ * An answer with more values than this isn't kept. It is about 1.5 MB in memory: everything of 300 classes, but the diagram
+ * of one package has 6,000. Everything of 5,000 classes has 750,000, 20 MB.
+ */
+const LARGE = 50_000;
+/** How long a large one stays, so that the next page can show the same one without reading it again. */
+const STAYS = 1000;
 
 /** A save is told as done after this time, even when what is shown is still being read. */
 const LONGEST_WAIT = 5000;
@@ -251,6 +258,8 @@ export class ModelAccess {
     this.unseen.delete(key);
     this.unseen.add(key);
     if (this.unseen.size > KEPT) this.forget([...this.unseen].slice(0, this.unseen.size - KEPT));
+    if (!hasMoreParts(this.answers.get(key)?.answer, LARGE)) return;
+    setTimeout(() => { if (!this.isOver && this.unseen.has(key)) this.forget([key]); }, STAYS);
   }
 
   private askAnew<N extends ReadName>(key: string, name: N, args: ArgumentsOf<N>): Promise<Answered> {

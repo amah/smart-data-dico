@@ -1,6 +1,6 @@
 /**
- * The packed package in another application: installs it in an empty project next to `host.jsx`, builds that, and opens
- * the pages in Chrome under a strict content security policy. Needs `npm ci` in `frontend/`, Chrome and the network.
+ * The packed package in another application: installs it in an empty project next to `host.jsx`, with the published engine
+ * to save with, builds that, and opens the pages in Chrome under a strict content security policy. Needs `npm ci` in `frontend/`, Chrome and the network.
  * With a folder as argument, leaves pictures there.
  */
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-ui-package-'));
   npm(['pack', '--silent', '--pack-destination', dir], at('..'));
   const packed = fs.readdirSync(dir).find((name) => name.endsWith('.tgz'));
-  const versions = { react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '6.30.1', 'react-redux': '9.2.0', '@reduxjs/toolkit': '2.9.2', '@hamak/microkernel-impl': '0.29.0', '@hamak/microkernel-spi': '0.29.0', '@hamak/ui-shell': '0.29.0', '@types/react': '18.3.12', '@types/react-dom': '18.3.1' };
+  const versions = { react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '6.30.1', 'react-redux': '9.2.0', '@reduxjs/toolkit': '2.9.2', '@hamak/microkernel-impl': '0.29.0', '@hamak/microkernel-spi': '0.29.0', '@hamak/ui-shell': '0.29.0', '@types/react': '18.3.12', '@types/react-dom': '18.3.1', '@hamak/smart-data-dico-uml': '1.0.0' };
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { ...versions, '@hamak/smart-data-dico-ui': `file:./${packed}` } }));
   npm(['install', '--prefer-offline', '--no-audit', '--no-fund'], dir);
   fs.copyFileSync(at('host.jsx'), path.join(dir, 'host.jsx'));
@@ -57,7 +57,7 @@ before(async () => {
   page = await browser.newPage({ viewport: { width: 1300, height: 850 } });
   page.setDefaultTimeout(8_000);
   page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error' && !/favicon/.test(message.text())) problems.push(message.text()); });
+  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !/favicon/.test(message.text())) problems.push(message.text()); });
   page.on('request', (request) => loaded.push(request.url().replace(address, '')));
 }, { timeout: 300_000 });
 
@@ -214,6 +214,56 @@ test('changes to another project, waits for one, and shows what the host says in
   assert.equal(await area().count(), 0);
   await press('first');
   await area().getByText('What a customer asks for in first').first().waitFor();
+});
+
+test('saves into the files of the host, and tells when it could not', async () => {
+  const file = (name) => page.evaluate((one) => window.disk.files[`sales/${one}.uml.yaml`], name);
+  const row = (text) => area().getByRole('main').getByText(text).filter({ visible: true }).first();
+  await go('/site/models/flat/entities');
+  await press('saving');
+  await row('What a customer asks for').click();
+  const panel = area().getByRole('dialog', { name: 'Edit entity' });
+  const save = async (text) => {
+    await panel.getByLabel('Description').fill(text);
+    await panel.getByRole('button', { name: 'Save' }).click();
+  };
+  await save('What a customer buys');
+  await panel.getByText('Saved', { exact: true }).waitFor();
+  await picture('saved');
+  // Only what was edited, and the comment behind it stays.
+  const order = await file('Order');
+  assert.match(order, /description: What a customer buys # agreed with sales/);
+  assert.match(order, /\{ name: number, type: String \}/);
+
+  // Someone else saved another class: told once, and then it is saved next to theirs.
+  await page.evaluate(() => window.disk.byOthers('sales/Customer.uml.yaml', (text) => text.replace('Who buys', 'Who pays')));
+  await save('Bought by a customer');
+  await panel.getByRole('alert').getByText('Someone else saved meanwhile.').waitFor();
+  assert.equal(await file('Order'), order);
+  await row('Who pays').waitFor();
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await row('Bought by a customer').waitFor();
+  assert.match(await file('Order'), /Bought by a customer/);
+  assert.match(await file('Customer'), /Who pays/);
+
+  // The host can't write: the reason is shown, what was typed stays, and it can be saved later.
+  await page.evaluate(() => { window.disk.isFull = true; });
+  await save('Third');
+  await panel.getByRole('alert').getByText('The disk of the host is full.').waitFor();
+  await picture('not-saved');
+  assert.equal(await panel.getByLabel('Description').inputValue(), 'Third');
+  assert.match(await file('Order'), /Bought by a customer/);
+  await page.evaluate(() => { window.disk.isFull = false; });
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await row('Third').waitFor();
+  assert.match(await file('Order'), /description: Third/);
+  await page.keyboard.press('Escape');
+
+  // Another page has it too.
+  await go('/site/models/packages/sales');
+  await row('Third').waitFor();
+  await picture('saved-page');
+  await press('first');
 });
 
 test('a page that could not be loaded can be tried again', async () => {

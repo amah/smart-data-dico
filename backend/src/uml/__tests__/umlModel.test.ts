@@ -51,6 +51,34 @@ describe('a UML model written by hand', () => {
   });
 
   it.each([
+    ["a state machine among the nested classes", "nestedClassifiers: [{ metaclass: StateMachine, name: B, subvertices: [{ metaclass: State, name: s }] }]", "shop::A::B is a StateMachine, which doesn't belong in `nestedClassifiers`. Move it to `ownedBehaviors`"],
+    ["a component inside a class", "nestedClassifiers: [{ metaclass: Component, name: B }]", "shop::A::B is a Component, which doesn't belong in `nestedClassifiers`. Move it to `packagedElements` of a package"],
+    ["an operation among the attributes", "ownedAttributes: [{ metaclass: Operation, name: b, type: Nope }]", "shop::A::b is an Operation"],
+    ["a class among the state machines", "ownedBehaviors: [{ metaclass: Class, name: B, subvertices: [] }]", "Move it to `nestedClassifiers`"],
+    ["a transition among the states", "ownedBehaviors: [{ name: B, subvertices: [{ metaclass: Transition, name: t }] }]", "shop::A::B::t is a Transition, which doesn't belong in `subvertices`. Move it to `transitions`"],
+    ["a state among the actions", "ownedOperations: [{ name: b, method: [{ metaclass: ConditionalNode, test: x, then: [{ metaclass: State }] }] }]", "which doesn't belong in `then`. Move it to `subvertices`"],
+    ["something the format doesn't know", "nestedClassifiers: [{ metaclass: Klass, name: B }]", "shop::A::B is a Klass, which doesn't belong in `nestedClassifiers`. This format has no such element"],
+  ])("reports %s, once", (_, part, message) => {
+    const found = messages(project(`  - { metaclass: Class, name: A, ${part} }`));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain(message);
+  });
+
+  it("reports an element in the model's own list, or a profile, that belongs elsewhere", () => {
+    const files = project("  - { metaclass: Class, name: A }", "profile: retail\nownedTypes: [{ metaclass: Actor, name: Buyer }]\nstereotypes: []\n");
+    files.set("types.uml.yaml", "model: demo\npackagedElements:\n  - { metaclass: Actor, name: Customer }\n  - { metaclass: Association, memberEnds: [{ type: A }, { type: A }] }\n");
+    expect(messages(files)).toEqual([
+      "Customer is an Actor, which doesn't belong in `packagedElements` of the model. Move it to `packagedElements` of a package",
+      "Association is an Association, which doesn't belong in `packagedElements` of the model. Move it to `packagedElements` of a package",
+      "retail::Buyer is an Actor, which doesn't belong in `ownedTypes`. Move it to `packagedElements` of a package",
+    ]);
+  });
+
+  it("accepts items that say what they are", () => {
+    expect(messages(project("  - { metaclass: Class, name: A, ownedAttributes: [{ metaclass: Property, name: x, type: String }], nestedClassifiers: [{ metaclass: Signal, name: sent }], ownedBehaviors: [{ metaclass: StateMachine, name: M, subvertices: [{ metaclass: Pseudostate, kind: initial, name: i }, { metaclass: State, name: s }], transitions: [{ metaclass: Transition, source: i, target: s }] }] }"))).toEqual([]);
+  });
+
+  it.each([
     ['an unknown metaclass', '  - { metaclass: Klass, name: A }', /all\.uml\.yaml: element 1: `metaclass`/],
     ['an association with one end', '  - { metaclass: Association, memberEnds: [{ type: A }] }', /two `memberEnds`/],
     ['broken YAML', '  - { metaclass: Class', /not valid YAML/],

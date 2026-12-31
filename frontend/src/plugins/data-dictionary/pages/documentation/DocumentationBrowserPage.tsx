@@ -92,7 +92,7 @@ const DocumentationBrowserPage = () => {
                   <Toolbar.Spacer /><Only may="documents.save"><Button size="sm" onClick={() => setEditing(true)}>Edit</Button></Only>
                 </div>
                 <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '18px 0' }} />
-                <Markdown remarkPlugins={[remarkGfm]}>{selected.content.replace(/^\s*<!--\s*chunk:\s*[A-Za-z0-9][\w.-]*\s*-->\s*$/gm, '')}</Markdown>
+                <div className="sdd-document"><Markdown remarkPlugins={[remarkGfm]}>{selected.content.replace(/^\s*<!--\s*chunk:\s*[A-Za-z0-9][\w.-]*\s*-->\s*$/gm, '')}</Markdown></div>
               </>
             )}
           </div>
