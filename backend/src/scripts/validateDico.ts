@@ -146,10 +146,14 @@ function checkUmlProject(root: string, files: Map<string, string>, report: Repor
     return new Map();
   }
   project.problems.forEach((p) => report.error('uml.file', p, path.join(root, p.split(':')[0].split(' is not valid')[0])));
-  checkModel(project.umlModel).forEach((p) => report.add({ severity: p.severity, code: 'uml.model', message: `${p.at} ${p.message}` }));
+  const fileOf = project.filesById();
+  checkModel(project.umlModel).forEach((p) => {
+    const file = fileOf.get(p.element ?? '');
+    report.add({ severity: p.severity, code: 'uml.model', message: `${p.at} ${p.message}`, file: file && path.join(root, file) });
+  });
   project.files.forEach((_, file) => files.delete(file));
   project.view.forEach((doc, file) => files.set(file, JSON.stringify(doc)));
-  return project.filesById();
+  return fileOf;
 }
 
 // ── Checks ───────────────────────────────────────────────────────────────────

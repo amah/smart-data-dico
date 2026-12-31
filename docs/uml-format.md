@@ -79,6 +79,8 @@ packagedElements:
       - { metaclass: Enumeration, name: OrderStatus, ownedLiterals: [PENDING, SHIPPED] }
 ```
 
+Items of a list needn't say what they are, except in `packagedElements`, `nestedClassifiers` and `method`, and states. When one does, it must be what the list is for: the checker reports an element in the wrong list, such as a `StateMachine` under `nestedClassifiers`, and names the right one.
+
 `isID: true` marks the identifier. `description` is short for a UML comment.
 
 ## Association

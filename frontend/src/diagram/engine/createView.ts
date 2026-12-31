@@ -16,6 +16,9 @@ interface ViewOptions {
   padding: () => number;
 }
 
+/** Of the library's own speed, which is too fast to stop at the wanted size. */
+const WHEEL_SPEED = 0.3;
+
 const EVENTS: Record<Gesture, string> = { tap: 'tap', open: 'dbltap', menu: 'cxttap', over: 'mouseover', out: 'mouseout', moved: 'dragfree' };
 
 /** The library writes in the object it is given, so it gets one of its own. */
@@ -40,9 +43,11 @@ export function createView(element: HTMLElement, items: DiagramItem[], options: 
     // With many boxes they stay readable, to pan along, rather than become dots.
     minZoom: 0.3,
     maxZoom: 4,
-    wheelSensitivity: 0.3,
     boxSelectionEnabled: false,
   });
+  // Set here because as an option the library writes a warning to the console for each diagram.
+  const renderer = (cy as unknown as { renderer: () => { wheelSensitivity?: number } | null }).renderer();
+  if (renderer) renderer.wheelSensitivity = WHEEL_SPEED;
   keepPackageTabs(cy);
   // For debugging and for the tests in a browser.
   if (import.meta.env?.DEV) (window as unknown as { __cy?: Core }).__cy = cy;

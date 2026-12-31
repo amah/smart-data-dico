@@ -103,6 +103,34 @@ it('shows nothing of one project in the next', async () => {
   expect(store.get('["packages.all"]')).toBeUndefined();
 });
 
+it('forgets a large answer soon after the last page that shows it, and keeps a small one', async () => {
+  vi.useFakeTimers();
+  try {
+    const store = memoryAnswers();
+    const all = Array.from({ length: 30_000 }, (_, i) => ({ name: `Class${i}` }));
+    startModel(sourceFrom({ 'packages.all': () => all as never, 'packages.names': () => ['sales'] }), store);
+    const useBoth = () => [useAnswer('packages.all', []).answer, useAnswer('packages.names', []).answer];
+    const first = renderHook(useBoth);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    first.unmount();
+    // The next page shows the same one at once.
+    const second = renderHook(useBoth);
+    expect(second.result.current[0]).toHaveLength(30_000);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(second.result.current[0]).toHaveLength(30_000);
+    second.unmount();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.get('["packages.all"]')).toBeUndefined();
+    expect(store.get('["packages.names"]')?.answer).toEqual(['sales']);
+    // One that was only read for a click, and never shown.
+    await model().read('packages.all', []);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.get('["packages.all"]')).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('forgets the oldest answers that nobody shows', async () => {
   const store = memoryAnswers();
   startModel(sourceFrom({ 'search.suggestions': (text) => ({ ready: true, hits: [{ name: text }] as never }) }), store);

@@ -54,3 +54,15 @@ body {
 .sdd-sticky-col {
   box-shadow: inset -1px 0 0 hsl(var(--b3, var(--bc) / 0.1));
 }
+
+/* A document written in Markdown. Tailwind takes the look of headings away. */
+.sdd-document :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.4em 0 0.4em;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.sdd-document > :first-child { margin-top: 0; }
+.sdd-document h1 { font-size: 1.5em; }
+.sdd-document h2 { font-size: 1.25em; }
+.sdd-document h3 { font-size: 1.1em; }

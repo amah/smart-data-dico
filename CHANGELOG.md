@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **As a part of another application** the menu has a link to the search, and the application can choose the font of
   the headings with `--font-heading` (`@hamak/smart-data-dico-ui` 0.1.2).
 
+### Changed
+- **The checks of a model report an element in the wrong list**, such as a state machine among the nested classes, with
+  its file and the list it belongs in. The validator, the Quality page and saving use them.
+
 ### Security
 - **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
   shown instead, and a color of a style can't be the address of a picture. As a part of another
@@ -24,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`@hamak/smart-data-dico-ui` 0.1.1).
 - **On a phone** the name of a class can be read, tables scroll sideways instead of being cut off, tabs scroll in
   their own row, and no page is wider than the screen (`@hamak/smart-data-dico-ui` 0.1.2).
+- **Large answers aren't kept in memory** once no page shows them: in a model of 5,000 classes the browser went back to
+  21 MB after the largest pages, instead of staying at 32 (`@hamak/smart-data-dico-ui` 0.1.3).
+- **Headings in the documentation** look like headings (`@hamak/smart-data-dico-ui` 0.1.3).
+- **No warning in the browser's console** for each diagram (`@hamak/smart-data-dico-ui` 0.1.3).
 - **Pages that change something** say "not available here" in an application that doesn't offer the change
   (`@hamak/smart-data-dico-ui` 0.1.2).
 

@@ -43,6 +43,59 @@ const sourceOf = (project) => sourceFromRemote({
   },
 });
 
+/**
+ * Reads and saves: the engine answers from the files of a project, which the host keeps. It has one version for all of
+ * them, and refuses a save made from an older one.
+ */
+const SHOP = {
+  'dico.config.json': '{ "version": 1, "format": "uml" }',
+  'model.uml.yaml': 'model: shop\numl: 2.5.1\n',
+  'sales/Order.uml.yaml': `package: sales
+packagedElements:
+  - metaclass: Class
+    name: Order
+    description: What a customer asks for # agreed with sales
+    ownedAttributes:
+      - { name: number, type: String }
+`,
+  'sales/Customer.uml.yaml': `package: sales
+packagedElements:
+  - metaclass: Class
+    name: Customer
+    description: Who buys
+`,
+};
+const disk = (window.disk = { files: { ...SHOP }, version: 1, isFull: false });
+let engine;
+const opened = () => (engine ??= import('@hamak/smart-data-dico-uml/engine').then(({ openProject }) => openProject(new Map(Object.entries(disk.files)))));
+/** Someone else saves a file. The pages aren't told. */
+disk.byOthers = async (path, change) => {
+  disk.files[path] = change(disk.files[path]);
+  disk.version++;
+  await (await opened()).update(new Map([[path, disk.files[path]]]));
+};
+const saving = sourceFromRemote({
+  offers: (name) => /^(session\.canEdit|(packages|classes|associations|stereotypes|profiles|settings|diagrams|rules|cases|behaviors|system|search|quality|integrity|events|actions)\..+)$/.test(name),
+  run: async (name, args, { basedOn }) => {
+    if (name === 'session.canEdit') return { answer: true };
+    if (basedOn !== undefined && basedOn !== String(disk.version)) throw new RefusedError({ kind: 'conflict', reason: 'Someone else saved meanwhile.' });
+    const project = await opened();
+    const { answer, files } = await project.run(name, args);
+    if (files.size > 0) {
+      if (disk.isFull) {
+        await project.update(new Map([...files.keys()].map((path) => [path, disk.files[path] ?? null])));
+        throw new RefusedError({ kind: 'unavailable', reason: 'The disk of the host is full.' });
+      }
+      for (const [path, text] of files) {
+        if (text === null) delete disk.files[path];
+        else disk.files[path] = text;
+      }
+      disk.version++;
+    }
+    return { answer: freeze(answer), version: String(disk.version) };
+  },
+});
+
 /** The answers are in the store of the host. */
 const store = configureStore({
   reducer: { ofTheHost: (state = 'mine') => state, dictionary: (state = {}, { type, key, value, keys }) => {
@@ -53,8 +106,8 @@ const store = configureStore({
   middleware: (all) => all({ serializableCheck: false, immutableCheck: false }),
 });
 window.answers = () => Object.keys(store.getState().dictionary);
-const modelOf = (project) => ({
-  source: sourceOf(project),
+const modelOf = (project, source = sourceOf(project)) => ({
+  source,
   answers: {
     get: (key) => store.getState().dictionary[`${project} ${key}`],
     put: (key, value) => { log.puts++; store.dispatch({ type: 'dictionary/put', key: `${project} ${key}`, value }); },
@@ -62,7 +115,7 @@ const modelOf = (project) => ({
     subscribe: store.subscribe,
   },
 });
-const PROJECTS = { first: modelOf('first'), second: modelOf('second'), none: { shows: <p>There is no dictionary in this project</p> }, waiting: undefined };
+const PROJECTS = { first: modelOf('first'), second: modelOf('second'), saving: modelOf('saving', saving), none: { shows: <p>There is no dictionary in this project</p> }, waiting: undefined };
 
 let chosen = { project: 'first', theme: 'light' };
 const listeners = new Set();

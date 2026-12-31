@@ -36,6 +36,7 @@ describe('validateDico', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dico-uml-'));
     const files = handWritten();
     files.set('people/Customer.uml.yaml', files.get('people/Customer.uml.yaml')!.replace('sales::Address', 'sales::Nowhere'));
+    files.set('people/Misplaced.uml.yaml', 'package: people\npackagedElements:\n  - { metaclass: Class, name: Visit, nestedClassifiers: [{ metaclass: StateMachine, name: Flow, subvertices: [] }] }\n');
     files.set('people/Broken.uml.yaml', 'package: people\npackagedElements: [');
     for (const [file, text] of files) {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
@@ -47,6 +48,10 @@ describe('validateDico', () => {
       expect(report.findings).toEqual(expect.arrayContaining([
         expect.objectContaining({ code: 'uml.file', message: expect.stringContaining('people/Broken.uml.yaml') }),
         expect.objectContaining({ code: 'uml.model', message: expect.stringContaining('sales::Nowhere') }),
+        expect.objectContaining({
+          code: 'uml.model', severity: 'error', file: path.join(dir, 'people/Misplaced.uml.yaml'),
+          message: "people::Visit::Flow is a StateMachine, which doesn't belong in `nestedClassifiers`. Move it to `ownedBehaviors`",
+        }),
       ]));
       const shown = report.findings.flatMap(f => (f.file ? [path.relative(dir, f.file)] : []));
       expect(shown.filter(f => !fs.existsSync(path.join(dir, f)))).toEqual([]);

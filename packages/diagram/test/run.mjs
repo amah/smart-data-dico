@@ -53,7 +53,7 @@ before(async () => {
   page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
   page.setDefaultTimeout(8_000);
   page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error' && !/404/.test(message.text())) problems.push(message.text()); });
+  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !/404/.test(message.text())) problems.push(message.text()); });
   page.on('request', (request) => { if (request.url().endsWith('.js')) loaded.push(path.join(site, new URL(request.url()).pathname)); });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
 }, { timeout: 300_000 });
@@ -129,6 +129,17 @@ test('tells what the user selected, opened and moved', async () => {
   assert.ok(to.x > from.x && to.y > from.y);
   const log = await page.evaluate(() => window.log);
   for (const gesture of ['tap', 'open', 'moved']) assert.ok(log.some(([name, id, hasPlace]) => name === gesture && id === 'Customer' && hasPlace), `${gesture} in ${JSON.stringify(log)}`);
+});
+
+test('zooms in small steps with the wheel', async () => {
+  const zoom = () => page.evaluate(() => window.view.zoom);
+  const { x, y } = await middleOf('Customer');
+  await page.mouse.move(x, y);
+  const before = await zoom();
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction((z) => window.view.zoom < z, before);
+  // The library counts the first turns as 5: 10 ^ (-5 / 250 × 0.3). At its own speed it is 0.955.
+  assert.ok(Math.abs(await zoom() / before - 0.986) < 0.005, String(await zoom() / before));
 });
 
 test('follows the theme of the page around it, and goes away', async () => {
