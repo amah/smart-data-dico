@@ -202,7 +202,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
             style={{
               width: '100%',
               padding: '6px 8px',
-              border: '1px solid var(--border)',
+              border: '1px solid var(--border-input)',
               borderRadius: 4,
               background: 'var(--bg)',
               color: 'var(--text)',
@@ -225,7 +225,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
             style={{
               width: '100%',
               padding: '6px 8px',
-              border: '1px solid var(--border)',
+              border: '1px solid var(--border-input)',
               borderRadius: 4,
               background: 'var(--bg)',
               color: 'var(--text)',
@@ -245,7 +245,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
             value={actionKind}
             onChange={e => setActionKind(e.target.value as ActionKind | '')}
             style={{
-              width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 4,
+              width: '100%', padding: '6px 8px', border: '1px solid var(--border-input)', borderRadius: 4,
               background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-sm)', boxSizing: 'border-box',
             }}
           >
@@ -271,7 +271,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
             style={{
               width: '100%',
               padding: '6px 8px',
-              border: '1px solid var(--border)',
+              border: '1px solid var(--border-input)',
               borderRadius: 4,
               background: 'var(--bg)',
               color: 'var(--text)',
@@ -297,7 +297,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                 style={{
                   flex: 1,
                   padding: '4px 6px',
-                  border: '1px solid var(--border)',
+                  border: '1px solid var(--border-input)',
                   borderRadius: 4,
                   background: 'var(--bg)',
                   color: 'var(--text)',
@@ -311,7 +311,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                 style={{
                   flex: 1,
                   padding: '4px 6px',
-                  border: '1px solid var(--border)',
+                  border: '1px solid var(--border-input)',
                   borderRadius: 4,
                   background: 'var(--bg)',
                   color: 'var(--text)',
@@ -387,13 +387,13 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                     value={step.target}
                     onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, target: e.target.value } as FlowStep : s))}
                     placeholder="target"
-                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   />
                   <input
                     value={step.value}
                     onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, value: e.target.value } as FlowStep : s))}
                     placeholder="value"
-                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   />
                 </>
               )}
@@ -407,7 +407,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                         ? { ...s, eventRef: ev?.uuid || undefined, name: ev ? ev.name : (s as { name: string }).name } as FlowStep
                         : s));
                     }}
-                    style={{ flex: '0 0 130px', padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: '0 0 130px', padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   >
                     <option value="">— custom —</option>
                     {events.map(ev => <option key={ev.uuid} value={ev.uuid}>{ev.name}</option>)}
@@ -417,7 +417,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                     disabled={!!step.eventRef}
                     onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, name: e.target.value } as FlowStep : s))}
                     placeholder="event name"
-                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   />
                 </>
               )}
@@ -426,7 +426,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                   value={step.actionRef}
                   onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, actionRef: e.target.value } as FlowStep : s))}
                   placeholder="action UUID"
-                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                 />
               )}
               {step.kind === 'branch' && (
@@ -434,7 +434,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                   value={step.when}
                   onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, when: e.target.value } as FlowStep : s))}
                   placeholder="when expression"
-                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                 />
               )}
               {step.kind === 'wait' && (
@@ -447,7 +447,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                         ? { ...s, eventRef: ev?.uuid || undefined, for: ev ? ev.name : (s as { for: string }).for } as FlowStep
                         : s));
                     }}
-                    style={{ flex: '0 0 130px', padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: '0 0 130px', padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   >
                     <option value="">— custom —</option>
                     {events.map(ev => <option key={ev.uuid} value={ev.uuid}>{ev.name}</option>)}
@@ -457,7 +457,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                     disabled={!!step.eventRef}
                     onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, for: e.target.value } as FlowStep : s))}
                     placeholder="event name or duration"
-                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                    style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                   />
                 </>
               )}
@@ -466,7 +466,7 @@ function ActionPanel({ action, entityUuid, events, onClose, onSaved }: ActionPan
                   value={step.target}
                   onChange={e => setFlow(steps => steps.map((s, idx) => idx === i ? { ...s, target: e.target.value } as FlowStep : s))}
                   placeholder="service.operation"
-                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
+                  style={{ flex: 1, padding: '2px 4px', border: '1px solid var(--border-input)', borderRadius: 3, fontSize: 'var(--fs-xs)', background: 'var(--bg)', color: 'var(--text)' }}
                 />
               )}
               <button

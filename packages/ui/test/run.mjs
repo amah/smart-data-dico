@@ -154,13 +154,15 @@ test('shows a long text of what to improve as a whole', async () => {
     const shown = await message.evaluate((cell, text) => {
       const others = [...cell.parentElement.children];
       const before = cell.getBoundingClientRect().height;
-      cell.firstElementChild.textContent = text;
+      const [all, , phone] = [cell.firstElementChild, ...cell.firstElementChild.children];
+      (cell.parentElement.children.length === 2 ? phone : all).textContent = text;
       const range = document.createRange();
       range.selectNodeContents(cell.firstElementChild);
       const [inside, box] = [range.getBoundingClientRect(), cell.getBoundingClientRect()];
       return {
         before, height: box.height, width: box.width, room: cell.closest('main').clientWidth,
         isCut: inside.left < box.left || inside.right > box.right || inside.top < box.top || inside.bottom > box.bottom,
+        sideways: cell.closest('[role=table]').parentElement.scrollWidth - cell.closest('[role=table]').parentElement.clientWidth,
         bottoms: new Set(others.map((one) => Math.round(one.getBoundingClientRect().bottom))).size,
       };
     }, long);
@@ -168,6 +170,7 @@ test('shows a long text of what to improve as a whole', async () => {
     assert.equal(shown.isCut, false, name);
     assert.ok(shown.height > shown.before, `${name}: the row grows`);
     assert.ok(shown.width <= shown.room, `${name}: it can be read without moving the table`);
+    if (name === 'phone') assert.ok(shown.sideways <= 0, 'nothing of the table is beside the screen');
     assert.equal(shown.bottoms, 1, `${name}: the cells of the row end together`);
   }
   await page.setViewportSize({ width: 1300, height: 850 });
@@ -294,6 +297,29 @@ test('saves into the files of the host, and tells when it could not', async () =
   await go('/site/models/packages/sales');
   await row('Third').waitFor();
   await picture('saved-page');
+  await press('first');
+});
+
+test('asks before unsaved edits are lost, also for a link of the host', async () => {
+  await press('saving');
+  await go('/site/models/packages/sales/entities/Customer?tab=metadata');
+  const kind = area().locator('label', { hasText: /^Kind/ }).locator('select');
+  await kind.waitFor();
+  await kind.selectOption({ label: 'Interface' });
+  await area().getByText('Unsaved changes').waitFor();
+  await picture('unsaved');
+  const asked = [];
+  let answer = false;
+  const reply = (dialog) => { asked.push(dialog.message()); return answer ? dialog.accept() : dialog.dismiss(); };
+  page.on('dialog', reply);
+  await page.getByRole('link', { name: 'Start', exact: true }).click();
+  assert.equal(asked.length, 1);
+  assert.equal(await area().getByText('Unsaved changes').isVisible(), true);
+  answer = true;
+  await page.getByRole('link', { name: 'Start', exact: true }).click();
+  await page.getByText('A page of the host').waitFor();
+  assert.equal(asked.length, 2);
+  page.off('dialog', reply);
   await press('first');
 });
 

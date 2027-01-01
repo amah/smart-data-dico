@@ -95,7 +95,7 @@ const ColumnChooser = ({ columns, visible, onChange, label = 'Columns…' }: Col
                         width: 14,
                         height: 14,
                         borderRadius: 3,
-                        border: `1px solid ${checked ? 'var(--accent)' : 'var(--border-strong)'}`,
+                        border: `1px solid ${checked ? 'var(--accent)' : 'var(--border-input)'}`,
                         background: checked ? 'var(--accent)' : 'transparent',
                         color: 'var(--accent-fg)',
                         display: 'inline-flex',

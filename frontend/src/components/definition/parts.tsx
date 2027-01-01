@@ -1,5 +1,6 @@
 /** The parts of the forms that say what a class is. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { AskBeforeLeaving } from '../../navigation';
 import type { Entity } from '../../types';
 import type { EntityDefinition } from '../../utils/entityDefinition';
 import { Button, Icon } from '../ui';
@@ -102,10 +103,11 @@ export const Remove = ({ label, onClick }: { label: string; onClick: () => void 
   </button>
 );
 
-/** Save and Discard, for a form that writes nothing before Save. */
+/** Save and Discard, for a form that writes nothing before Save. Asks before the person leaves the page with unsaved changes. */
 export function SaveBar({ dirty, saving, error, onSave, onDiscard }: { dirty: boolean; saving: boolean; error: string | null; onSave: () => void; onDiscard: () => void }) {
   return (
     <>
+      <AskBeforeLeaving when={dirty && !saving} />
       {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fs-sm)', margin: 0 }}>Not saved. {error}</p>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Button variant="primary" disabled={!dirty || saving} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</Button>

@@ -26,7 +26,7 @@ export function HeaderSelect({ className = '', style, ...props }: SelectHTMLAttr
       className={`h-7 max-sm:h-11 min-w-0 ${className}`}
       style={{
         padding: '0 6px', fontSize: 'var(--fs-sm)', fontFamily: 'inherit', background: 'var(--bg-raised)', color: 'var(--text)',
-        border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', ...style,
+        border: '1px solid var(--border-input)', borderRadius: 'var(--radius-sm)', ...style,
       }}
     />
   );

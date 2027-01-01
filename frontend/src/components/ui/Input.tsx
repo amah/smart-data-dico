@@ -46,7 +46,7 @@ const Input = ({
     fontFamily: 'inherit',
     background: 'var(--bg-raised)',
     color: 'var(--text)',
-    border: '1px solid var(--border-strong)',
+    border: '1px solid var(--border-input)',
     borderRadius: 'var(--radius-sm)',
     ...style,
   };

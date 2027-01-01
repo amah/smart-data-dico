@@ -23,12 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Texts written in Markdown** have their paragraphs, lists, quotes, code and tables again, in the documentation and
   in the descriptions of rules (`@hamak/smart-data-dico-ui` 0.1.4).
 
+- **The border of every input field** is darker, so that it can be seen in each theme (WCAG 2.2, 3:1). It has a variable of
+  its own, `--border-input` (`@hamak/smart-data-dico-ui` 0.1.6).
+- **On a phone** the row height and the calm or bold look are in the gear menu, so that the name of the project fits.
+
 ### Security
 - **No picture is loaded from another site.** In Markdown texts, also in the AI chat, its description and address are
   shown instead, and a color of a style can't be the address of a picture. As a part of another
   application the pages load no picture of a text at all. In `@hamak/smart-data-dico-ui` since 0.1.1.
 
 ### Fixed
+- **Unsaved edits of a definition** aren't lost without a question any more: leaving the page, going back, closing it and
+  loading it again ask first. The same goes for the stereotypes of an attribute or a relationship, and for links of
+  the application the pages are part of (`@hamak/smart-data-dico-ui` 0.1.6).
+- **Deployment diagrams** show what a package has on the nodes of other packages, and use case diagrams name every system
+  a use case belongs to (`@hamak/smart-data-dico-ui` 0.1.6).
+- **On a phone** what to improve fits in the width of the screen, and a long project name stays on one line
+  (`@hamak/smart-data-dico-ui` 0.1.6).
+- **The Integrity page** shows long details in full (`@hamak/smart-data-dico-ui` 0.1.6).
 - **Keyboard shortcuts and Escape** keep to the pages when they are part of another application
   (`@hamak/smart-data-dico-ui` 0.1.1).
 - **On a phone** the name of a class can be read, tables scroll sideways instead of being cut off, tabs scroll in

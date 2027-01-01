@@ -52,7 +52,7 @@ export function withRef(options: RefOption[], ref: string): RefOption[] {
 }
 
 const field = {
-  minWidth: 0, padding: '0 6px', fontSize: 'var(--fs-sm)', background: 'var(--bg-raised)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
+  minWidth: 0, padding: '0 6px', fontSize: 'var(--fs-sm)', background: 'var(--bg-raised)', color: 'var(--text)', border: '1px solid var(--border-input)', borderRadius: 'var(--radius-sm)',
 } as const;
 const fieldClass = 'h-7 max-sm:h-11 max-sm:w-full';
 /** Two beside each other on a phone. */

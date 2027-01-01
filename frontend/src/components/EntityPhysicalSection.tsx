@@ -85,7 +85,7 @@ export default function EntityPhysicalSection({ metadata, onSave, defaultEditing
 
   const inputStyle: React.CSSProperties = {
     fontSize: 'var(--fs-sm)', padding: '4px 8px', borderRadius: 'var(--radius-sm)',
-    border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', minWidth: 180,
+    border: '1px solid var(--border-input)', background: 'var(--bg)', color: 'var(--text)', minWidth: 180,
   };
 
   return (

@@ -184,7 +184,7 @@ export default function MetamodelPage() {
                 style={{
                   display: 'block', width: '100%', marginTop: 6, padding: 10, resize: 'vertical', whiteSpace: 'pre', overflow: 'auto',
                   fontFamily: 'var(--font-mono, monospace)', fontSize: 'var(--fs-sm)', color: 'var(--text)',
-                  background: 'var(--bg-subtle)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-subtle)', border: '1px solid var(--border-input)', borderRadius: 'var(--radius-sm)',
                 }}
               />
               {!profile?.builtIn && canSave && (

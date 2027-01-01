@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from '../navigation';
 import { useAnswer } from '../model/hooks';
+import { useCompactScreen } from '../hooks/useCompactScreen';
 import PackageFilter, { usePackageParam } from '../components/PackageFilter';
 import TableHeader from '../components/TableHeader';
 import { Chip, DataTable, EmptyState, HeaderSelect, Icon, type ColumnDef } from '../components/ui';
@@ -52,6 +53,21 @@ const COLUMNS: ColumnDef<QualityFinding>[] = [
   { key: 'package', header: 'Package', sortable: true, filterable: true, width: 'minmax(120px, 1fr)', accessor: (f) => f.package ?? '' },
 ];
 
+/** The same on a phone, where the columns would only fit by moving the table sideways. */
+const PHONE_COLUMNS: ColumnDef<QualityFinding>[] = [
+  { ...COLUMNS[0], width: 104 },
+  {
+    key: 'finding', header: 'What to improve', filterable: true, wrap: true, width: 'minmax(0, 1fr)', accessor: (f) => COLUMNS.slice(1).map((column) => column.accessor?.(f)).join(' '),
+    render: (f) => (
+      <>
+        <span style={{ display: 'block' }}>{COLUMNS[1].render?.(f)}</span>
+        <span style={{ display: 'block' }}>{COLUMNS[2].render?.(f)}</span>
+        {f.element && <span style={{ display: 'block', padding: '2px 0 4px', fontSize: 'var(--fs-sm)', color: 'var(--text-muted)' }}>{kindLabel(f.element.metaclass)}{f.package && ` in ${f.package}`}</span>}
+      </>
+    ),
+  },
+];
+
 const matches = (needle: string, ...texts: Array<string | undefined>) => texts.some((t) => t?.toLowerCase().includes(needle));
 
 export default function QualityDashboardPage() {
@@ -62,6 +78,7 @@ export default function QualityDashboardPage() {
   const [params, setParams] = useSearchParams();
   const [packageName, setPackageName] = usePackageParam();
   const isFindings = params.get('view') === 'findings';
+  const isPhone = useCompactScreen();
 
   const needle = search.trim().toLowerCase();
   const packages = useMemo(() => (report?.packages ?? []).filter((p) => isIn(p.name, packageName) && (!needle || matches(needle, p.name, ...p.entities.map((e) => e.name)))), [report, packageName, needle]);
@@ -96,10 +113,12 @@ export default function QualityDashboardPage() {
         : !report ? <EmptyState kind="loading" message="Checking the model…" />
           : isFindings ? (
             <DataTable
-              columns={COLUMNS}
+              // Another table: its columns have no widths in common.
+              key={isPhone ? 'phone' : 'wide'}
+              columns={isPhone ? PHONE_COLUMNS : COLUMNS}
               rows={findings}
               getRowKey={(f) => (f as QualityFinding & { key: number }).key}
-              resizeKey="quality-findings"
+              resizeKey={isPhone ? undefined : 'quality-findings'}
               stickyHeader
               maxHeight="none"
               showFilterRow

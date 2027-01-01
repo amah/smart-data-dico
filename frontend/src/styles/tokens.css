@@ -78,6 +78,7 @@
 
   --border:        #e7e6e1;
   --border-strong: #d4d3cd;
+  --border-input:  #8a8981;
   --border-focus:  #8b7fd8;
 
   --text:          #1a1a17;
@@ -153,6 +154,7 @@
 
   --border:        #2c2a26;
   --border-strong: #3d3a33;
+  --border-input:  #757268;
   --border-focus:  #a89cdf;
 
   --text:          #edece4;
@@ -235,6 +237,7 @@
 
   --border:        #272a32;
   --border-strong: #363a44;
+  --border-input:  #6b707c;
   --border-focus:  #5ce1a8;
 
   --text:          #e8e9ec;

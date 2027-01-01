@@ -150,14 +150,41 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
     navigate('/login');
   };
 
+  // Calm or bold: the default warm neutral, or a dark palette of its own.
+  const variantButton = (
+    <button
+      onClick={() => setVariant(variant === 'bold' ? 'calm' : 'bold')}
+      title={`Switch to ${variant === 'bold' ? 'Calm' : 'Bold'} variant`}
+      aria-label="Toggle variant"
+      style={{
+        background: variant === 'bold' ? 'var(--accent-soft)' : 'transparent',
+        color: variant === 'bold' ? 'var(--accent)' : 'var(--text-muted)',
+        border: 'none',
+        padding: 6,
+        borderRadius: 'var(--radius-sm)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        cursor: 'pointer',
+        fontSize: 'var(--fs-xs)',
+        fontFamily: 'var(--font-mono)',
+        fontWeight: 500,
+        letterSpacing: '0.04em',
+        textTransform: 'uppercase',
+      }}
+    >
+      <Icon name="sparkle" size={11} />
+      {variant === 'bold' ? 'bold' : 'calm'}
+    </button>
+  );
+
   return (
     <div
+      className="gap-2.5 px-3 max-sm:gap-1.5 max-sm:px-2"
       style={{
         height: 48,
         display: 'flex',
         alignItems: 'center',
-        gap: 10,
-        padding: '0 12px',
         background: 'var(--bg-raised)',
         borderBottom: '1px solid var(--border)',
         color: 'var(--text)',
@@ -199,7 +226,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
       )}
       {/* Mobile sidebar toggle */}
       <button
-        className="md:hidden"
+        className="md:hidden shrink-0"
         onClick={toggleSidebar}
         aria-label="Open navigation"
         style={{
@@ -216,6 +243,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
       <Link
         to="/"
         title="Home"
+        className="shrink-0"
         style={{
           display: 'inline-flex', alignItems: 'center', gap: 8,
           textDecoration: 'none', color: 'var(--text)',
@@ -232,7 +260,7 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
         >
           DD
         </span>
-        <span style={{ fontSize: 'var(--fs-md)', fontWeight: 600, letterSpacing: '-0.01em' }}>
+        <span className="max-sm:sr-only" style={{ fontSize: 'var(--fs-md)', fontWeight: 600, letterSpacing: '-0.01em' }}>
           Dictionary
         </span>
       </Link>
@@ -241,12 +269,14 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
       {projectName && (
         <>
           <span style={{ color: 'var(--text-subtle)' }}>/</span>
-          <div style={{ position: 'relative' }}>
+          <div style={{ position: 'relative', minWidth: 96 }}>
             <button
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              title={projectPath}
+              title={`${projectName}\n${projectPath}`}
+              aria-label={`Project ${projectName}`}
+              aria-expanded={showProjectMenu}
               style={{
-                display: 'inline-flex', alignItems: 'center', gap: 5,
+                display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: '100%',
                 background: 'transparent', border: 'none',
                 color: 'var(--text-muted)', fontSize: 'var(--fs-sm)',
                 padding: '4px 6px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
@@ -254,9 +284,9 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
               onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
               onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
             >
-              <Icon name="folder" size={13} />
-              <span style={{ fontWeight: 500, color: 'var(--text)' }}>{projectName}</span>
-              <Icon name="chevron" size={11} />
+              <span className="max-sm:hidden shrink-0"><Icon name="folder" size={13} /></span>
+              <span className="truncate" style={{ fontWeight: 500, color: 'var(--text)' }}>{projectName}</span>
+              <span className="shrink-0"><Icon name="chevron" size={11} /></span>
             </button>
 
             {showProjectMenu && (
@@ -344,12 +374,12 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
       )}
 
       {/* Center — ⌘K live search */}
-      <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+      <div className="max-md:min-w-0" style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
         <SpotlightSearch />
       </div>
 
       {/* Right-side controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="flex items-center shrink-0 gap-1.5 max-sm:gap-0.5">
         {isOffered('/version/save') && <GitStatusIndicator />}
 
         {/* Mobile search shortcut */}
@@ -382,34 +412,11 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
           </button>
         )}
 
-        <DensitySwitcher value={density} onChange={setDensity} />
-
-        {/* Variant switcher — cycles calm ↔ bold. Bold is the handoff's
-            dev-tool dark palette; Calm is the default warm neutral. */}
-        <button
-          onClick={() => setVariant(variant === 'bold' ? 'calm' : 'bold')}
-          title={`Switch to ${variant === 'bold' ? 'Calm' : 'Bold'} variant`}
-          aria-label="Toggle variant"
-          style={{
-            background: variant === 'bold' ? 'var(--accent-soft)' : 'transparent',
-            color: variant === 'bold' ? 'var(--accent)' : 'var(--text-muted)',
-            border: 'none',
-            padding: 6,
-            borderRadius: 'var(--radius-sm)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            cursor: 'pointer',
-            fontSize: 'var(--fs-xs)',
-            fontFamily: 'var(--font-mono)',
-            fontWeight: 500,
-            letterSpacing: '0.04em',
-            textTransform: 'uppercase',
-          }}
-        >
-          <Icon name="sparkle" size={11} />
-          {variant === 'bold' ? 'bold' : 'calm'}
-        </button>
+        {/* On a phone these are in the menu, to leave room for the name of the project. */}
+        <div className="flex items-center gap-1.5 max-sm:hidden">
+          <DensitySwitcher value={density} onChange={setDensity} />
+          {variantButton}
+        </div>
 
         <button
           onClick={toggleTheme}
@@ -455,6 +462,12 @@ const Navbar = ({ toggleSidebar, toggleChat, chatOpen }: NavbarProps) => {
             )}
             <li className="border-t border-base-300 mt-1 pt-1">
               <button onClick={() => setShowAbout(true)}>About</button>
+            </li>
+            <li className="sm:hidden border-t border-base-300 mt-1 pt-1">
+              <div className="flex items-center gap-2">
+                <DensitySwitcher value={density} onChange={setDensity} />
+                {variantButton}
+              </div>
             </li>
           </ul>
         </div>

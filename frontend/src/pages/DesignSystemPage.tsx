@@ -54,6 +54,7 @@ const PALETTE: Array<{ group: string; tokens: Array<{ name: string; cssVar: stri
   { group: 'Border', tokens: [
     { name: 'border',        cssVar: '--border' },
     { name: 'border-strong', cssVar: '--border-strong' },
+    { name: 'border-input', cssVar: '--border-input' },
     { name: 'border-focus',  cssVar: '--border-focus' },
   ]},
   { group: 'Text', tokens: [

@@ -10,9 +10,8 @@ import {
 } from '../utils/entityDefinition';
 import { KIND_LABELS, stereotypeFitsKind, type EntityKind } from '../utils/uml';
 import MetadataEditor from './MetadataEditor';
-import { asOption, Group, hint, Literals, RefList } from './definition/parts';
+import { asOption, Group, hint, Literals, RefList, SaveBar } from './definition/parts';
 import { useDraft } from './definition/useDraft';
-import { Button } from './ui';
 import { Field, fieldStyle } from './ui/Field';
 
 interface Props {
@@ -113,12 +112,7 @@ export default function EntityDefinitionEditor({ entity, all, stereotypes, onSav
         <MetadataEditor entries={draft.metadata} stereotypes={applied} onChange={(metadata) => set({ metadata })} />
       </Group>
 
-      {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fs-sm)', margin: 0 }}>Not saved. {error}</p>}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Button variant="primary" disabled={!dirty || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
-        <Button variant="ghost" disabled={!dirty || saving} onClick={() => { setDraft(saved); setError(null); }}>Discard</Button>
-        {dirty && !saving && <span style={hint}>Unsaved changes</span>}
-      </div>
+      <SaveBar dirty={dirty} saving={saving} error={error} onSave={() => void save()} onDiscard={() => { setDraft(saved); setError(null); }} />
     </div>
   );
 }
