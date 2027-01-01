@@ -96,7 +96,7 @@ export default function OrmMappingSection({ scope, metadata, onSave, entities, d
 
   const inputStyle: React.CSSProperties = {
     fontSize: 'var(--fs-sm)', padding: '4px 8px', borderRadius: 'var(--radius-sm)',
-    border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', minWidth: 180,
+    border: '1px solid var(--border-input)', background: 'var(--bg)', color: 'var(--text)', minWidth: 180,
   };
 
   const renderField = (def: OrmKeyDef) => {

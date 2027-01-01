@@ -99,7 +99,7 @@ export default function GitStatusIndicator() {
           onMouseLeave={e => { if (!open) e.currentTarget.style.background = 'transparent'; }}
         >
           <Icon name="branch" size={13} />
-          <span className="mono" style={{ color: 'var(--text)', fontSize: 'var(--fs-xs)' }}>
+          <span className="mono max-sm:sr-only" style={{ color: 'var(--text)', fontSize: 'var(--fs-xs)' }}>
             {status.branch || 'main'}
           </span>
           {isClean ? (

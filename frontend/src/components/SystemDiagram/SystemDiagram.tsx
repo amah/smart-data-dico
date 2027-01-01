@@ -50,7 +50,8 @@ const SYSTEM_LOOKS: Look[] = [
   { for: 'line', marked: 'near', look: { line: ACCENT, lineWidth: 2.5 } },
 ];
 
-const labelOf = ({ kind, name }: SystemBox): string => (KEYWORDS[kind] ? `«${KEYWORDS[kind]}»\n${name}` : name);
+const labelOf = ({ kind, name, alsoIn }: SystemBox): string =>
+  [KEYWORDS[kind] && `«${KEYWORDS[kind]}»`, name, alsoIn && `(also in ${alsoIn.join(', ')})`].filter(Boolean).join('\n');
 
 /** An interface can be drawn more than once, for each component. */
 const boxesOf = (view: DiagramView, element: string) => view.boxes().filter((b) => b.item.element === element).map((b) => b.id);

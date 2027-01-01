@@ -120,7 +120,7 @@ function EventPanel({ event, entityUuid, onClose, onSaved }: EventPanelProps) {
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             style={{
-              width: '100%', padding: '6px 8px', border: '1px solid var(--border)', borderRadius: 4,
+              width: '100%', padding: '6px 8px', border: '1px solid var(--border-input)', borderRadius: 4,
               background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-sm)', resize: 'vertical', boxSizing: 'border-box',
             }}
           />

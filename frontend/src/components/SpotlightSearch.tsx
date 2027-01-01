@@ -232,7 +232,7 @@ export default function SpotlightSearch() {
         className="hidden md:flex"
         style={{
           alignItems: 'center', gap: 8, padding: '4px 10px', height: 32,
-          background: 'var(--bg-subtle)', border: '1px solid var(--border)',
+          background: 'var(--bg-subtle)', border: '1px solid var(--border-input)',
           borderRadius: 'var(--radius-sm)',
         }}
       >

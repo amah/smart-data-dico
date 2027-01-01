@@ -52,3 +52,25 @@ it('knows what refers to an element', () => {
   expect(linkedTo(model, 'Order')).toEqual(['Customer']);
   expect(usersOf(model, 'Shop').map((u) => [u.label, u.elements.map((e) => e.id)])).toEqual([['Use cases', ['Order']], ['Packaged in', ['shop.war']]]);
 });
+
+it('shows an artifact on the node of another package, with nothing else of that node', () => {
+  const shared: SystemModel = { ...model, links: [], elements: [
+    el('Artifact', 'orders.jar'),
+    el('Artifact', 'users.jar', { package: 'users' }),
+    el('Node', 'Server', { package: 'users', deployments: [ref('orders.jar'), ref('users.jar')] }),
+    el('Node', 'Empty', { package: 'users' }),
+  ] };
+  const { boxes } = systemGraph(shared, 'deployment', 'sales');
+  expect(boxes.map((b) => [b.element, b.parent])).toEqual([['Server', undefined], ['orders.jar', 'Server']]);
+  expect(boxes[0]).toMatchObject({ isContext: true, isFrame: true });
+});
+
+it('names the other systems of a use case', () => {
+  const several: SystemModel = { ...model, links: [], elements: [
+    el('Component', 'Shop'), el('Component', 'Backoffice'),
+    el('UseCase', 'Refund', { subjects: [ref('gone'), ref('Shop'), ref('Backoffice')] }), el('UseCase', 'Order', { subjects: [ref('Shop')] }),
+  ] };
+  const { boxes } = systemGraph(several, 'use-case', 'sales');
+  expect(boxes.find((b) => b.id === 'Refund')).toMatchObject({ parent: 'in Shop', alsoIn: ['gone', 'Backoffice'] });
+  expect(boxes.find((b) => b.id === 'Order')).not.toHaveProperty('alsoIn');
+});

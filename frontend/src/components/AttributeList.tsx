@@ -850,7 +850,7 @@ const TypeFilter = ({ value, onChange }: TypeFilterProps) => (
         fontFamily: 'inherit',
         background: 'var(--bg-raised)',
         color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
+        border: '1px solid var(--border-input)',
         borderRadius: 'var(--radius-sm)',
       }}
     >
@@ -927,7 +927,7 @@ const fieldStyle = {
   fontFamily: 'inherit',
   background: 'var(--bg-raised)',
   color: 'var(--text)',
-  border: '1px solid var(--border-strong)',
+  border: '1px solid var(--border-input)',
   borderRadius: 'var(--radius-sm)',
   outline: 'none',
 } as const;

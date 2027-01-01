@@ -95,7 +95,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
   const inputStyle = {
     width: '100%',
     padding: '5px 8px',
-    border: '1px solid var(--border)',
+    border: '1px solid var(--border-input)',
     borderRadius: 4,
     background: 'var(--bg)',
     color: 'var(--text)',
@@ -170,7 +170,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                 value={s.name}
                 onChange={e => updateState(i, 'name', e.target.value)}
                 placeholder="state name"
-                style={{ flex: 1, padding: '4px 6px', border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
+                style={{ flex: 1, padding: '4px 6px', border: '1px solid var(--border-input)', borderRadius: 4, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
               />
               <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-xs)', whiteSpace: 'nowrap' }}>
                 <input type="checkbox" checked={!!s.terminal} onChange={e => updateState(i, 'terminal', e.target.checked)} />
@@ -196,14 +196,14 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                   value={t.from}
                   onChange={e => updateTransition(i, 'from', e.target.value)}
                   placeholder='from (* for any)'
-                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
+                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border-input)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
                 />
                 <span style={{ fontSize: 'var(--fs-xs)', alignSelf: 'center', color: 'var(--text-muted)' }}>→</span>
                 <input
                   value={t.to}
                   onChange={e => updateTransition(i, 'to', e.target.value)}
                   placeholder="to"
-                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
+                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border-input)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', fontFamily: 'var(--font-mono)' }}
                 />
                 <button onClick={() => removeTransition(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: 2 }}>
                   <Icon name="close" size={12} />
@@ -214,13 +214,13 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                   value={t.on}
                   onChange={e => updateTransition(i, 'on', e.target.value)}
                   placeholder="event (on)"
-                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)' }}
+                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border-input)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)' }}
                 />
                 <input
                   value={t.guard ?? ''}
                   onChange={e => updateTransition(i, 'guard', e.target.value)}
                   placeholder="guard (optional)"
-                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)' }}
+                  style={{ flex: 1, padding: '3px 5px', border: '1px solid var(--border-input)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)' }}
                 />
               </div>
               <div style={{ marginTop: 4 }}>
@@ -228,7 +228,7 @@ function StateMachinePanel({ machine, entityUuid, onClose, onSaved }: StateMachi
                   value={(t.invoke ?? []).join(', ')}
                   onChange={e => updateTransition(i, 'invoke', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
                   placeholder="invoke: action UUIDs, comma-separated"
-                  style={{ width: '100%', padding: '3px 5px', border: '1px solid var(--border)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '3px 5px', border: '1px solid var(--border-input)', borderRadius: 3, background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-xs)', boxSizing: 'border-box' }}
                 />
               </div>
             </div>

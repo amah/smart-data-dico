@@ -69,7 +69,7 @@ const sampleReport = {
     {
       uuid: 'r-1',
       name: 'order-total-positive',
-      description: 'Order total must be positive.',
+      description: `Order total must be positive. ${'It is the sum of its lines. '.repeat(8)}\nThe last line.`,
       severity: 'error' as const,
       enforcement: 'save' as const,
       scope: 'package' as const,
@@ -244,5 +244,14 @@ describe('IntegrityPage — error state', () => {
         screen.getByText(/Failed to load the Integrity report/i),
       ).toBeInTheDocument(),
     );
+  });
+});
+
+describe('IntegrityPage — details', () => {
+  it('shows the description of a rule in full', async () => {
+    renderPage();
+    const detail = await screen.findByText(/Order total must be positive/);
+    expect(detail.textContent).toMatch(/The last line\.$/);
+    expect(detail.closest<HTMLElement>('[role=cell]')!.style.whiteSpace).toBe('normal');
   });
 });

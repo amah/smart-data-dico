@@ -39,7 +39,7 @@ export default function PackageFilter({ value, packages, onChange }: PackageFilt
           fontFamily: 'inherit',
           background: 'var(--bg-raised)',
           color: 'var(--text)',
-          border: '1px solid var(--border-strong)',
+          border: '1px solid var(--border-input)',
           borderRadius: 'var(--radius-sm)',
         }}
       >

@@ -59,7 +59,7 @@ export default function MergePage() {
             disabled={isMerging}
             style={{
               height: 34, padding: '0 8px', maxWidth: '100%', fontSize: 'var(--fs-md)', color: 'var(--text)',
-              background: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)',
+              background: 'var(--bg-raised)', border: '1px solid var(--border-input)', borderRadius: 'var(--radius-sm)',
             }}
           >
             <option value="">Choose a workspace…</option>

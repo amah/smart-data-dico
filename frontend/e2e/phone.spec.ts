@@ -88,5 +88,77 @@ for (const [where, base] of [['alone', ''], ['inside a host', '/site/models']]) 
       await main(page).getByRole('tab', { name: 'Impact' }).click();
       await expect.poll(() => isInSight(page, 'Impact', 'tab')).toBe(true);
     });
+
+    test('what to improve fits in the width of the screen', async ({ page }) => {
+      await open(page, '/quality?view=findings');
+      const table = main(page).getByRole('table').first();
+      await expect(table.getByRole('cell').first()).toBeVisible();
+      expect(await table.evaluate((element) => element.parentElement!.scrollWidth - element.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+    });
+
+    test('asks before unsaved edits of a definition are lost', async ({ page }) => {
+      const asked: string[] = [];
+      let answer = false;
+      page.on('dialog', (dialog) => { asked.push(dialog.type()); void (answer ? dialog.accept() : dialog.dismiss()); });
+      const path = () => new URL(page.url()).pathname;
+      const edit = async () => {
+        await main(page).locator('label', { hasText: /^Kind/ }).locator('select').selectOption({ label: 'Interface' });
+        await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      };
+      const leave = () => main(page).locator('.breadcrumbs a').first().evaluate((link: HTMLElement) => link.click());
+
+      await open(page, `${ORDER}?tab=metadata`);
+      await edit();
+      // Another tab keeps them.
+      await main(page).getByRole('tab', { name: 'Attributes' }).click();
+      await main(page).getByRole('tab', { name: 'Definition' }).click();
+      await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      expect(asked).toEqual([]);
+
+      await leave();
+      await expect.poll(() => asked).toEqual(['confirm']);
+      expect(path()).toBe(base + ORDER);
+      await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      answer = true;
+      await leave();
+      await expect.poll(path).not.toBe(base + ORDER);
+      expect(asked).toEqual(['confirm', 'confirm']);
+
+      // The same for a step in the history of the browser.
+      await page.evaluate(() => history.back());
+      await expect.poll(path).toBe(base + ORDER);
+      await edit();
+      answer = false;
+      await page.evaluate(() => history.forward());
+      await expect.poll(() => asked.length).toBe(3);
+      await expect.poll(path).toBe(base + ORDER);
+      await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      await main(page).getByRole('button', { name: 'Discard' }).click();
+      await page.evaluate(() => history.forward());
+      await expect.poll(path).not.toBe(base + ORDER);
+      expect(asked).toHaveLength(3);
+    });
   });
 }
+
+test('a long project name ends with dots, on one line of the top bar', async ({ page }) => {
+  await page.goto('/');
+  const project = page.getByRole('button', { name: /^Project / });
+  await expect(project).toBeVisible({ timeout: 60_000 });
+  const shown = await project.locator('.truncate').evaluate((name) => {
+    name.textContent = 'customer-relationship-management-data-dictionary';
+    const bar = name.closest('div[class*="gap-2.5"]')!;
+    const ends = [...bar.querySelectorAll('button, a, label')].map((one) => one.getBoundingClientRect()).filter((box) => box.width > 0);
+    return {
+      dots: getComputedStyle(name).textOverflow, hidden: name.scrollWidth - name.clientWidth, width: name.clientWidth,
+      lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)),
+      end: Math.max(...ends.map((box) => box.right)) - innerWidth, high: Math.max(...ends.map((box) => box.height)),
+    };
+  });
+  expect(shown.dots).toBe('ellipsis');
+  expect(shown.hidden).toBeGreaterThan(0);
+  expect(shown.width).toBeGreaterThan(60);
+  expect(shown.lines).toBe(1);
+  expect(shown.end).toBeLessThanOrEqual(0);
+  expect(shown.high).toBeLessThanOrEqual(48);
+});

@@ -145,7 +145,7 @@ function toRow(
     kind: r.enforcement,
     severity: r.severity,
     status: 'pass',
-    detail: (r.description || '').split('\n')[0].slice(0, 140),
+    detail: (r.description || '').trim(),
     violationCount: 0,
     href: '/rules',
     payload,
@@ -358,10 +358,11 @@ const IntegrityPage = () => {
         header: 'Detail',
         group: 'standard',
         filterable: true,
+        wrap: true,
         width: 'minmax(220px, 1.6fr)',
         accessor: (r) => r.detail,
         render: (r) => r.detail
-          ? <span style={{ color: 'var(--text-muted)' }}>{r.detail}</span>
+          ? <span style={{ color: 'var(--text-muted)', whiteSpace: 'pre-line' }}>{r.detail}</span>
           : <span style={{ color: 'var(--text-subtle)' }}>—</span>,
       },
     );
@@ -596,7 +597,7 @@ const SeverityFilter = ({
         fontFamily: 'inherit',
         background: 'var(--bg-raised)',
         color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
+        border: '1px solid var(--border-input)',
         borderRadius: 'var(--radius-sm)',
       }}
     >

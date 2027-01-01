@@ -3044,7 +3044,7 @@ export default function AIChatPanel({ open, onClose }: AIChatPanelProps) {
          * focus ring.
          */}
         <div
-          className="flex flex-col border border-base-content/30 rounded-lg bg-base-100 shadow-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary/30 transition-colors"
+          className="flex flex-col border border-[color:var(--border-input)] rounded-lg bg-base-100 shadow-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary/30 transition-colors"
           data-testid="ai-composer-wrapper"
         >
           <textarea

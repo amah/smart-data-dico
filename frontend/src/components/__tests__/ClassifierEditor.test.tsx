@@ -92,3 +92,13 @@ it('asks for nothing when nothing changed', () => {
   expect(patchOf(formOf(literals), formOf(literals))).toEqual({});
   expect(patchOf(formOf(classifier), formOf(classifier))).toEqual({});
 });
+
+it('asks before the page is left, until the changes are saved or discarded', () => {
+  const isAsked = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  show();
+  expect(isAsked()).toBe(false);
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'enumeration' } });
+  expect(isAsked()).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(isAsked()).toBe(false);
+});

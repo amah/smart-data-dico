@@ -335,7 +335,7 @@ function FilterSelect<T extends string>({ value, onChange, options, label }: Fil
           fontFamily: 'inherit',
           background: 'var(--bg-raised)',
           color: 'var(--text)',
-          border: '1px solid var(--border-strong)',
+          border: '1px solid var(--border-input)',
           borderRadius: 'var(--radius-sm)',
         }}
       >

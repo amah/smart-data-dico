@@ -35,6 +35,11 @@ body {
   min-height: 100%;
 }
 
+/* A field is known by its border, which needs 3:1 against what is around it (WCAG 1.4.11). */
+:is(.input-bordered, .select-bordered, .textarea-bordered, .file-input-bordered, .checkbox):where(:not(.input-error, .select-error, .textarea-error, .checkbox-primary, .checkbox-success)) {
+  border-color: var(--border-input);
+}
+
 /*
  * Sticky table helpers (#101). DaisyUI's .table-zebra applies an alternating
  * background on every other tbody row via --b2; the pinned first column

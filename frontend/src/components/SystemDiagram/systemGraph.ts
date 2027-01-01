@@ -16,7 +16,9 @@ export interface SystemBox {
   parent?: string;
   /** It has others in it. */
   isFrame?: boolean;
-  /** Of another package: only there because of a line. */
+  /** Names of the other systems it belongs to: it can only be drawn in one. */
+  alsoIn?: string[];
+  /** Of another package: only there because of what it has to do with this one. */
   isContext?: boolean;
 }
 export interface SystemLine { id: string; from: string; to: string; kind: 'link' | 'generalization' | 'dependency' | 'provides'; label?: string }
@@ -41,8 +43,12 @@ export function systemGraph(model: SystemModel, view: SystemView, packageName?: 
 
   if (view === 'use-case') {
     const draw = (e: SystemElement): string => {
-      const subject = known(e.subjects?.[0]);
-      return box(e, subject && { parent: box(subject, { id: `in ${subject.id}`, isFrame: true, isContext: undefined }) });
+      const [subject] = (e.subjects ?? []).flatMap((ref) => known(ref) ?? []);
+      const others = (e.subjects ?? []).filter((ref) => ref.id !== subject?.id).map((ref) => ref.name);
+      return box(e, {
+        ...(subject && { parent: box(subject, { id: `in ${subject.id}`, isFrame: true, isContext: undefined }) }),
+        ...(others.length > 0 && { alsoIn: others }),
+      });
     };
     own.forEach(draw);
     for (const e of model.elements.filter((x) => VIEW_OF[x.metaclass] === view)) {
@@ -70,9 +76,9 @@ export function systemGraph(model: SystemModel, view: SystemView, packageName?: 
       }
     }
   } else {
-    const draw = (e: SystemElement): string => {
+    const draw = (e: SystemElement, deployments = e.deployments): string => {
       const id = box(e, isNode(e.metaclass) && e.deployments?.some(known) ? { isFrame: true } : {});
-      e.deployments?.forEach((ref) => {
+      deployments?.forEach((ref) => {
         const artifact = known(ref);
         if (artifact) manifest(artifact, box(artifact, { id: `${artifact.id} on ${e.id}`, parent: id }));
       });
@@ -82,7 +88,12 @@ export function systemGraph(model: SystemModel, view: SystemView, packageName?: 
       const component = known(ref);
       if (component) line(at, box(component), 'dependency', '«manifest»');
     });
-    own.filter((e) => isNode(e.metaclass)).forEach(draw);
+    own.filter((e) => isNode(e.metaclass)).forEach((e) => draw(e));
+    // A node of another package that has something of this one on it: only that, as there may be much more.
+    for (const e of model.elements.filter((x) => isNode(x.metaclass) && !isOwn.has(x.id))) {
+      const ours = e.deployments?.filter((ref) => ref.id && isOwn.has(ref.id)) ?? [];
+      if (ours.length > 0) draw(e, ours);
+    }
     const installed = new Set([...boxes.values()].map((b) => b.element));
     own.filter((e) => e.metaclass === 'Artifact' && !installed.has(e.id)).forEach((e) => manifest(e, box(e)));
     linksBetween(draw);

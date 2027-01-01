@@ -50,3 +50,15 @@ it('can be tried again after a failure', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('All packages')).toBeInTheDocument();
 });
+
+it('has everything about a finding in two columns on a phone', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  show('/quality?view=findings');
+  const link = await screen.findByRole('link', { name: 'Order' });
+  expect(screen.getAllByRole('columnheader').map((head) => head.textContent)).toEqual(['Severity', 'What to improve']);
+  expect(link.closest('[role=cell]')).toHaveTextContent("OrderHas type 'Money', which can't be found · sales::Order::totalClass in sales");
+  fireEvent.change(screen.getAllByPlaceholderText('filter…')[1], { target: { value: 'buy' } });
+  expect(screen.queryByRole('link', { name: 'Order' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Buy' })).toBeInTheDocument();
+  vi.unstubAllGlobals();
+});
