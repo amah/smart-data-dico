@@ -1,10 +1,13 @@
-import { StrictMode, useState } from 'react';
+import { lazy, StrictMode, Suspense, useState, type ComponentType } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, createBrowserRouter, Link as HostLink, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppBase, AskBeforeLeaving, Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from '../navigation';
 
 const ask = vi.fn<[string?], boolean>();
+
+/** A page that is still being loaded. */
+const Slow = lazy(() => new Promise<{ default: ComponentType }>(() => {}));
 
 function Form({ dirty: given }: { dirty: boolean }) {
   const [dirty, setDirty] = useState(given);
@@ -19,6 +22,7 @@ function Form({ dirty: given }: { dirty: boolean }) {
       <button onClick={() => setDirty(false)}>discard</button>
       <Link to="/other">link</Link>
       <Link to="/old">moved</Link>
+      <Link to="/slow">slow</Link>
       <button onClick={() => navigate('/other', { replace: true })}>button</button>
       <button onClick={() => setParams({ tab: 'rules' })}>tab</button>
     </>
@@ -26,11 +30,12 @@ function Form({ dirty: given }: { dirty: boolean }) {
 }
 const Pages = ({ dirty }: { dirty: boolean }) => (
   <AppBase base="/models">
-    <Routes>
+    <Suspense fallback={<p>loading</p>}><Routes>
       <Route path="/models/form" element={<Form dirty={dirty} />} />
+      <Route path="/models/slow" element={<Slow />} />
       <Route path="/models/old" element={<Navigate to="/other" replace />} />
       <Route path="*" element={<><output>other</output><Link to="/form">to the form</Link></>} />
-    </Routes>
+    </Routes></Suspense>
   </AppBase>
 );
 const shown = () => screen.getByRole('status').textContent;
@@ -94,6 +99,24 @@ for (const [name, show] of routers) {
     press('moved');
     await waitFor(() => expect(shown()).toBe('other'));
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it(`${name}: asks nothing on the way back from a page that is still being loaded`, async () => {
+    await open(true);
+    ask.mockReturnValue(true);
+    press('slow');
+    await settled();
+    expect(window.location.pathname).toBe('/models/slow');
+    step(-1);
+    await waitFor(() => expect(shown()).toBe('form'));
+    await settled();
+    expect(ask).toHaveBeenCalledTimes(1);
+    // And is there again for the form.
+    ask.mockReturnValue(false);
+    step(-1);
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    await settled();
+    expect(window.location.pathname).toBe('/models/form');
   });
 
   it(`${name}: asks before Back, and is where it was after a no`, async () => {

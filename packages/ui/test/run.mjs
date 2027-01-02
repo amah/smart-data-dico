@@ -301,7 +301,7 @@ test('saves into the files of the host, and tells when it could not', async () =
 });
 
 for (const router of ['BrowserRouter', 'createBrowserRouter']) {
-  test(`asks before unsaved edits are lost by a link of the host, Back or Forward, with ${router}`, async () => {
+  test(`asks before unsaved edits are lost by a link of the host, Back or Forward, with ${router}`, async (t) => {
     await page.goto(`${address}/site?router=${router}`);
     const start = () => page.getByRole('link', { name: 'Start', exact: true }).click();
     const step = (by) => page.evaluate((steps) => history.go(steps), by);
@@ -321,6 +321,7 @@ for (const router of ['BrowserRouter', 'createBrowserRouter']) {
     let answer = false;
     const reply = (dialog) => { asked.push(dialog.message()); return answer ? dialog.accept() : dialog.dismiss(); };
     page.on('dialog', reply);
+    t.after(() => page.off('dialog', reply));
     /** Asked once more, and still there with what was edited. */
     const stays = async (times) => {
       await isAt(customer);
@@ -359,7 +360,6 @@ for (const router of ['BrowserRouter', 'createBrowserRouter']) {
     await step(1);
     await isAt('/site');
     assert.equal(asked.length, 5);
-    page.off('dialog', reply);
     await press('first');
   });
 }

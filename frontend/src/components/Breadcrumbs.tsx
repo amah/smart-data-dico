@@ -92,10 +92,10 @@ const Breadcrumbs = ({ items: itemsProp }: BreadcrumbsProps = {}) => {
         {breadcrumbs.map((breadcrumb, index) => {
           const isLast = index === breadcrumbs.length - 1;
           return (
-            // A phone only has room for the last two, and for the start of a long name. Elsewhere, the name keeps its room longest.
-            <li key={index} className={isLast ? 'min-w-0' : `sm:before:shrink-0 sm:shrink-[100] ${index === 0 ? 'sm:min-w-5' : 'sm:min-w-10'} ${index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : 'max-sm:before:!hidden max-sm:max-w-[40%] max-sm:shrink-0'}`}>
+            // A phone only has room for the last two, and for the start of a long name.
+            <li key={index} className={index < breadcrumbs.length - 2 ? 'max-sm:!hidden' : isLast ? 'min-w-0' : 'max-sm:before:!hidden max-sm:max-w-[40%] max-sm:shrink-0'}>
               {!isLast ? (
-                <Link to={breadcrumb.path} title={breadcrumb.label} className="!block truncate">{breadcrumb.label}</Link>
+                <Link to={breadcrumb.path} title={breadcrumb.label} className="max-sm:!block max-sm:truncate">{breadcrumb.label}</Link>
               ) : (
                 <span
                   title={breadcrumb.label}

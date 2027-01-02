@@ -6,7 +6,7 @@
  * it again when the app asks where it is. Import from here, not from
  * `react-router-dom`.
  */
-import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo } from 'react';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import * as router from 'react-router-dom';
 import type { LinkProps, NavigateFunction, NavigateOptions, NavigateProps, To } from 'react-router-dom';
@@ -68,7 +68,8 @@ const pageOf = (href: string): string => { const { pathname, hash } = new URL(hr
 
 /**
  * Asks before the person goes to another page, or closes this one, while `when` is true. Another tab or filter of the
- * same page is no other page. In a host it also asks for the host's own links.
+ * same page is no other page. In a host it also asks for the host's own links. It asks only about its own page: after a
+ * yes, React keeps the form, hidden, until the next page is loaded.
  */
 export function AskBeforeLeaving({ when }: { when: boolean }) {
   const hasRouter = useContext(router.UNSAFE_NavigationContext) !== null;
@@ -85,8 +86,18 @@ export function AskBeforeLeaving({ when }: { when: boolean }) {
 
 /** In a host with a router made by `createBrowserRouter`. */
 function AskByBlocker({ when }: { when: boolean }) {
-  const blocker = router.useBlocker(({ currentLocation, nextLocation }) =>
-    when && currentLocation.pathname !== nextLocation.pathname && !window.confirm(LEAVE));
+  const left = useRef<string>();
+  useEffect(() => { left.current = undefined; }, [when]);
+  const blocker = router.useBlocker(({ currentLocation: { pathname: here }, nextLocation: { pathname: next } }) => {
+    if (!when || here === next) return false;
+    if (left.current !== undefined) {
+      if (next === left.current) left.current = undefined;
+      return false;
+    }
+    if (!window.confirm(LEAVE)) return true;
+    left.current = here;
+    return false;
+  });
   useEffect(() => { if (blocker.state === 'blocked') blocker.reset(); }, [blocker]);
   return null;
 }
@@ -110,6 +121,8 @@ function AskByHistory({ when }: { when: boolean }) {
     let isOn = true;
     /** What the router shows, and its place in the history. */
     let here = { location: read(), index: indexOf(window.history.state) };
+    const own = pageAt(here.location.pathname);
+    const isLeaving = (pathname: string) => pageAt(here.location.pathname) === own && pageAt(pathname) !== own;
     /** The place that was refused, until the browser is back from there. */
     let refused: number | undefined;
     let isGoing = false;
@@ -117,8 +130,7 @@ function AskByHistory({ when }: { when: boolean }) {
     const { push, replace } = navigator;
     const asking = (go: typeof push): typeof push => (to, ...rest) => {
       const { pathname } = typeof to === 'string' ? router.parsePath(to) : to;
-      const isOther = !!pathname && pageAt(pathname) !== pageAt(here.location.pathname);
-      if (isOn && isOther && !window.confirm(LEAVE)) return;
+      if (isOn && pathname && isLeaving(pathname) && !window.confirm(LEAVE)) return;
       const wasGoing = isGoing;
       isGoing = true;
       try { go.call(navigator, to, ...rest); } finally { isGoing = wasGoing; }
@@ -133,7 +145,7 @@ function AskByHistory({ when }: { when: boolean }) {
       const next = read();
       // The browser has moved already. A step that can't be taken back isn't asked about.
       const isStep = isOn && !isGoing && here.index !== undefined && index !== undefined && index !== here.index;
-      if (isStep && pageAt(next.pathname) !== pageAt(here.location.pathname) && !window.confirm(LEAVE)) {
+      if (isStep && isLeaving(next.pathname) && !window.confirm(LEAVE)) {
         refused = index;
         window.history.go(here.index! - index!);
         return here.location;
