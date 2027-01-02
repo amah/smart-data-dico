@@ -96,6 +96,37 @@ for (const [where, base] of [['alone', ''], ['inside a host', '/site/models']]) 
       expect(await table.evaluate((element) => element.parentElement!.scrollWidth - element.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
     });
 
+    test('asks before Back leaves unsaved edits for the page before', async ({ page }) => {
+      const asked: string[] = [];
+      let answer = false;
+      page.on('dialog', (dialog) => { asked.push(dialog.message()); void (answer ? dialog.accept() : dialog.dismiss()); });
+      const path = () => new URL(page.url()).pathname;
+      const kind = main(page).locator('label', { hasText: /^Kind/ }).locator('select');
+      const back = () => page.evaluate(() => history.back());
+
+      await open(page, '/');
+      const home = path();
+      await main(page).locator('a[href$="/packages/order-service/entities/Order"]').first().click();
+      await main(page).getByRole('tab', { name: 'Definition' }).click();
+      await kind.selectOption({ label: 'Interface' });
+      await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      const edited = await kind.inputValue();
+
+      for (const times of [1, 2]) {
+        await back();
+        await expect.poll(() => asked.length).toBe(times);
+        await expect.poll(path).toBe(base + ORDER);
+        await expect(kind).toHaveValue(edited);
+        await expect(main(page).getByText('Unsaved changes')).toBeVisible();
+      }
+      expect(asked[0]).toContain('You have unsaved changes on this page');
+      answer = true;
+      await back();
+      await expect.poll(path).toBe(home);
+      await expect(main(page).getByRole('heading', { name: 'Data Dictionary' })).toBeVisible();
+      expect(asked).toHaveLength(3);
+    });
+
     test('asks before unsaved edits of a definition are lost', async ({ page }) => {
       const asked: string[] = [];
       let answer = false;

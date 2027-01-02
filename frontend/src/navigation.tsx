@@ -68,7 +68,8 @@ const pageOf = (href: string): string => { const { pathname, hash } = new URL(hr
 
 /**
  * Asks before the person goes to another page, or closes this one, while `when` is true. Another tab or filter of the
- * same page is no other page. In a host it also asks for the host's own links.
+ * same page is no other page. In a host it also asks for the host's own links. It asks only about its own page: after a
+ * yes, React keeps the form, hidden, until the next page is loaded.
  */
 export function AskBeforeLeaving({ when }: { when: boolean }) {
   const hasRouter = useContext(router.UNSAFE_NavigationContext) !== null;
@@ -85,54 +86,80 @@ export function AskBeforeLeaving({ when }: { when: boolean }) {
 
 /** In a host with a router made by `createBrowserRouter`. */
 function AskByBlocker({ when }: { when: boolean }) {
-  const blocker = router.useBlocker(({ currentLocation, nextLocation }) =>
-    when && currentLocation.pathname !== nextLocation.pathname && !window.confirm(LEAVE));
+  const left = useRef<string>();
+  useEffect(() => { left.current = undefined; }, [when]);
+  const blocker = router.useBlocker(({ currentLocation: { pathname: here }, nextLocation: { pathname: next } }) => {
+    if (!when || here === next) return false;
+    if (left.current !== undefined) {
+      if (next === left.current) left.current = undefined;
+      return false;
+    }
+    if (!window.confirm(LEAVE)) return true;
+    left.current = here;
+    return false;
+  });
   useEffect(() => { if (blocker.state === 'blocked') blocker.reset(); }, [blocker]);
   return null;
 }
 
-/** With `<BrowserRouter>`, which can't block: everything that changes the page goes through its `navigator`, or is a step in the browser's history. */
+/** What the routers give as their `navigator`, more than its type says. */
+type History = router.Navigator & { readonly location: router.Location };
+
+/**
+ * With `<BrowserRouter>`, which can't block: everything that changes the page goes through its `navigator`, or is a step
+ * in the browser's history. The router then reads from `navigator.location` where it is, so that is where a step is
+ * asked about. A listener of our own would come too late: the router, maybe the host's, has listened for longer.
+ */
 function AskByHistory({ when }: { when: boolean }) {
-  const { navigator } = useContext(router.UNSAFE_NavigationContext);
-  const location = router.useLocation();
-  const here = pageOf(router.useHref(location.pathname));
-  const current = useRef({ here, index: undefined as number | undefined });
-  useEffect(() => { current.current = { here, index: indexOf(window.history.state) }; }, [here, location]);
+  const navigator = useContext(router.UNSAFE_NavigationContext).navigator as History;
 
   useEffect(() => {
-    if (!when) return;
+    const location = Object.getOwnPropertyDescriptor(navigator, 'location');
+    if (!when || !location?.get || !location.configurable) return;
+    const read = (): router.Location => location.get!.call(navigator);
+    const pageAt = (pathname: string) => pageOf(navigator.createHref({ pathname }));
     let isOn = true;
+    /** What the router shows, and its place in the history. */
+    let here = { location: read(), index: indexOf(window.history.state) };
+    const own = pageAt(here.location.pathname);
+    const isLeaving = (pathname: string) => pageAt(here.location.pathname) === own && pageAt(pathname) !== own;
+    /** The place that was refused, until the browser is back from there. */
+    let refused: number | undefined;
+    let isGoing = false;
+
     const { push, replace } = navigator;
     const asking = (go: typeof push): typeof push => (to, ...rest) => {
       const { pathname } = typeof to === 'string' ? router.parsePath(to) : to;
-      const isOther = !!pathname && pageOf(navigator.createHref({ pathname })) !== current.current.here;
-      if (!isOn || !isOther || window.confirm(LEAVE)) go.call(navigator, to, ...rest);
+      if (isOn && pathname && isLeaving(pathname) && !window.confirm(LEAVE)) return;
+      const wasGoing = isGoing;
+      isGoing = true;
+      try { go.call(navigator, to, ...rest); } finally { isGoing = wasGoing; }
     };
     const mine = { push: asking(push), replace: asking(replace) };
     Object.assign(navigator, mine);
 
-    let isUndoing = false;
-    const onStep = (event: PopStateEvent) => {
-      const before = current.current;
-      const index = indexOf(event.state);
-      if (isUndoing) {
-        isUndoing = false;
-        event.stopImmediatePropagation();
-        return;
-      }
+    const whereItIs = (): router.Location => {
+      const index = indexOf(window.history.state);
+      if (isOn && !isGoing && refused !== undefined && index === refused) return here.location;
+      refused = undefined;
+      const next = read();
       // The browser has moved already. A step that can't be taken back isn't asked about.
-      const isOther = window.location.pathname !== before.here;
-      if (!isOther || before.index === undefined || index === undefined || index === before.index || window.confirm(LEAVE)) return;
-      event.stopImmediatePropagation();
-      isUndoing = true;
-      window.history.go(before.index - index);
+      const isStep = isOn && !isGoing && here.index !== undefined && index !== undefined && index !== here.index;
+      if (isStep && isLeaving(next.pathname) && !window.confirm(LEAVE)) {
+        refused = index;
+        window.history.go(here.index! - index!);
+        return here.location;
+      }
+      here = { location: next, index };
+      return next;
     };
-    // Before the router hears of it.
-    window.addEventListener('popstate', onStep, true);
+    Object.defineProperty(navigator, 'location', { ...location, get: whereItIs });
+
     return () => {
       isOn = false;
+      // Not when another one came on top, which still uses these.
       if (navigator.push === mine.push) Object.assign(navigator, { push, replace });
-      window.removeEventListener('popstate', onStep, true);
+      if (Object.getOwnPropertyDescriptor(navigator, 'location')?.get === whereItIs) Object.defineProperty(navigator, 'location', location);
     };
   }, [when, navigator]);
   return null;

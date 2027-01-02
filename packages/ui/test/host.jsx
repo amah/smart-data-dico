@@ -5,7 +5,7 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useSelector } from 'react-redux';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, createBrowserRouter, Link, Route, RouterProvider, Routes } from 'react-router-dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { Host } from '@hamak/microkernel-impl';
 import { createViewRoutingPlugin, ROUTE_REGISTRY_TOKEN } from '@hamak/ui-shell';
@@ -170,4 +170,8 @@ function Page() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<StrictMode><Provider store={store}><BrowserRouter><Page /></BrowserRouter></Provider></StrictMode>);
+// A host may have either kind of router: `?router=createBrowserRouter` when the page is loaded.
+const routed = new URLSearchParams(window.location.search).get('router') === 'createBrowserRouter'
+  ? <RouterProvider router={createBrowserRouter([{ path: '*', element: <Page /> }])} />
+  : <BrowserRouter><Page /></BrowserRouter>;
+createRoot(document.getElementById('root')).render(<StrictMode><Provider store={store}>{routed}</Provider></StrictMode>);

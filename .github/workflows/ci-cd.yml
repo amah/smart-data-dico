@@ -80,9 +80,22 @@ jobs:
         run: cd frontend && npm test
       
       - name: Test the plugin package in a small host
-        run: cd packages/ui && npm test
+        if: ${{ !cancelled() }} # also when the tests above failed: it says something else
+        run: mkdir -p "$PICTURES" && cd packages/ui && npm test
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+      
+      - name: Keep the pictures of the pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-of-the-package
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
       
       - name: Test the diagram package in an empty React project
+        if: ${{ !cancelled() }}
         run: cd packages/diagram && npm test
       
       - name: Upload coverage reports
@@ -90,6 +103,44 @@ jobs:
         with:
           directory: ./frontend/coverage/
           flags: frontend
+
+  test-browser:
+    name: Test Pages in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: (cd backend && npm ci) && (cd frontend && npm ci)
+
+      # On a copy of the sample, which the tests may change.
+      - name: Start the app
+        run: |
+          cp -R samples/eshop "$RUNNER_TEMP/eshop"
+          (cd backend && DATA_DIR="$RUNNER_TEMP/eshop" PORT=3001 nohup npx tsx src/server.ts > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          (cd frontend && nohup npx vite --port 3000 --strictPort > "$RUNNER_TEMP/frontend.log" 2>&1 &)
+          for url in http://localhost:3001/api/status http://localhost:3000/; do
+            curl --silent --fail --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors "$url"
+          done
+
+      - name: Run tests
+        run: cd frontend && npx playwright test e2e/phone.spec.ts e2e/inside-host.spec.ts --workers=2
+        env:
+          E2E_CHANNEL: chrome
+
+      - name: Show what the servers said
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/frontend.log"
 
   build:
     name: Build

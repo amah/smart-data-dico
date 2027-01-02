@@ -28,7 +28,7 @@ Smart Data Dictionary Management System — a full-stack app for creating, editi
 - **Build:** `npm run build` (vite build only — it does **not** type-check; use `npx tsc --noEmit`)
 - **Test all:** `npm test`
 - **Single test:** `npx vitest run path/to/test.ts`
-- **E2E:** `npm run e2e` (Playwright; needs both dev servers already running)
+- **E2E:** `npm run e2e` (Playwright; needs both dev servers already running). The checks on GitHub run `phone.spec.ts` and `inside-host.spec.ts`
 - **Test watch mode:** `npm run test:watch`
 - **Test with coverage:** `npm run test:coverage`
 - **Lint:** `npm run lint`
