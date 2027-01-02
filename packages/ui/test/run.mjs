@@ -70,8 +70,8 @@ after(async () => {
 const area = () => page.locator('.sdd-look');
 const picture = async (name) => { if (pictures) await page.screenshot({ path: path.join(pictures, `${name}.png`) }); };
 const press = (name) => page.locator('header').getByRole('button', { name, exact: true }).click();
-/** Follows a link of the host's router, so that the page isn't loaded anew. */
-const go = (to) => page.evaluate((next) => { history.pushState(null, '', next); dispatchEvent(new PopStateEvent('popstate')); }, to);
+/** Goes where a link of the host's router would, so that the page isn't loaded anew. The router counts its pages in `idx`. */
+const go = (to) => page.evaluate((next) => { history.pushState({ idx: history.state.idx + 1 }, '', next); dispatchEvent(new PopStateEvent('popstate')); }, to);
 /** The class that the diagram library gives its element. */
 const isDiagram = (file) => fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('__________cytoscape_container');
 const isDagre = (file) => /rankdir/i.test(fs.readFileSync(path.join(dir, 'dist', file), 'utf8')) && fs.readFileSync(path.join(dir, 'dist', file), 'utf8').includes('network-simplex');
@@ -300,28 +300,69 @@ test('saves into the files of the host, and tells when it could not', async () =
   await press('first');
 });
 
-test('asks before unsaved edits are lost, also for a link of the host', async () => {
-  await press('saving');
-  await go('/site/models/packages/sales/entities/Customer?tab=metadata');
-  const kind = area().locator('label', { hasText: /^Kind/ }).locator('select');
-  await kind.waitFor();
-  await kind.selectOption({ label: 'Interface' });
-  await area().getByText('Unsaved changes').waitFor();
-  await picture('unsaved');
-  const asked = [];
-  let answer = false;
-  const reply = (dialog) => { asked.push(dialog.message()); return answer ? dialog.accept() : dialog.dismiss(); };
-  page.on('dialog', reply);
-  await page.getByRole('link', { name: 'Start', exact: true }).click();
-  assert.equal(asked.length, 1);
-  assert.equal(await area().getByText('Unsaved changes').isVisible(), true);
-  answer = true;
-  await page.getByRole('link', { name: 'Start', exact: true }).click();
-  await page.getByText('A page of the host').waitFor();
-  assert.equal(asked.length, 2);
-  page.off('dialog', reply);
-  await press('first');
-});
+for (const router of ['BrowserRouter', 'createBrowserRouter']) {
+  test(`asks before unsaved edits are lost by a link of the host, Back or Forward, with ${router}`, async () => {
+    await page.goto(`${address}/site?router=${router}`);
+    const start = () => page.getByRole('link', { name: 'Start', exact: true }).click();
+    const step = (by) => page.evaluate((steps) => history.go(steps), by);
+    const isAt = async (place) => {
+      await page.waitForURL((url) => url.pathname === place);
+      await page.waitForTimeout(300); // a step that is taken back
+      assert.equal(new URL(page.url()).pathname, place);
+    };
+    const kind = area().locator('label', { hasText: /^Kind/ }).locator('select');
+    const customer = '/site/models/packages/sales/entities/Customer';
+    const edit = async () => {
+      await kind.waitFor();
+      await kind.selectOption({ label: 'Interface' });
+      await area().getByText('Unsaved changes').waitFor();
+    };
+    const asked = [];
+    let answer = false;
+    const reply = (dialog) => { asked.push(dialog.message()); return answer ? dialog.accept() : dialog.dismiss(); };
+    page.on('dialog', reply);
+    /** Asked once more, and still there with what was edited. */
+    const stays = async (times) => {
+      await isAt(customer);
+      assert.equal(asked.length, times);
+      assert.equal(await kind.locator('option:checked').innerText(), 'Interface');
+      assert.equal(await area().getByText('Unsaved changes').isVisible(), true);
+    };
+
+    await press('saving');
+    await page.getByRole('link', { name: 'Dictionary', exact: true }).click();
+    await area().getByText('What a customer asks for').first().waitFor();
+    await go(`${customer}?tab=metadata`);
+    await edit();
+    if (router === 'BrowserRouter') await picture('unsaved');
+    await start();
+    await stays(1);
+    await step(-1);
+    await stays(2);
+    answer = true;
+    await step(-1);
+    await isAt('/site/models/flat/entities');
+    assert.equal(asked.length, 3);
+
+    await step(1);
+    await edit();
+    await start();
+    await isAt('/site');
+    await page.getByText('A page of the host').waitFor();
+    assert.equal(asked.length, 4);
+    await step(-1);
+    await edit();
+    answer = false;
+    await step(1);
+    await stays(5);
+    await area().getByRole('button', { name: 'Discard' }).click();
+    await step(1);
+    await isAt('/site');
+    assert.equal(asked.length, 5);
+    page.off('dialog', reply);
+    await press('first');
+  });
+}
 
 test('a page that could not be loaded can be tried again', async () => {
   await page.route(/DerivedTypesPage.*\.js/, (route) => route.abort());
