@@ -80,6 +80,7 @@ jobs:
         run: cd frontend && npm test
       
       - name: Test the plugin package in a small host
+        if: ${{ !cancelled() }} # also when the tests above failed: it says something else
         run: mkdir -p "$PICTURES" && cd packages/ui && npm test
         env:
           PICTURES: ${{ runner.temp }}/pictures
@@ -94,6 +95,7 @@ jobs:
           retention-days: 7
       
       - name: Test the diagram package in an empty React project
+        if: ${{ !cancelled() }}
         run: cd packages/diagram && npm test
       
       - name: Upload coverage reports
